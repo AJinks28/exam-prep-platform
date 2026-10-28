@@ -1,0 +1,17 @@
+# Exam Preparation Platform: agent instructions
+Read docs/PROJECT_APPROACH.md first (§0 rules, §1 current status, §3 scope). It is the source of truth; this file only holds the essentials.
+
+## Non-negotiables
+- Git identity: this repo uses a repo-local identity and SSH key. Before any commit, run `git config --show-origin user.email` and confirm it comes from `.git/config`. Never edit global git config, the remote, or the identity.
+- Do not push, force-push, merge to main, deploy, or run destructive commands (dropping data, `git reset --hard`, `rm -rf`) unless I explicitly ask in the current conversation.
+- Never read, print, log, or commit secrets. `.env*` files are git-ignored. Server-only keys never go in client code or NEXT_PUBLIC_ variables.
+- Scope is fixed by §3 of the approach doc. Ask before adding features, pages, tables, or libraries.
+- Database changes only through new files in supabase/migrations/. Enable RLS on every new table in the same migration.
+
+## Workflow
+- Work on a feature branch (feat/<area>-<short-name>) with small conventional commits (feat:, fix:, chore:, docs:, refactor:, test:).
+- Work one step at a time. Give short explanations with each change.
+- Before ending a session: update §1 and the checkboxes in §19 of the approach doc, record new decisions in §22 and open questions in §21, and make sure lint, typecheck, and build pass (or say clearly that they do not).
+
+## Commands
+To be filled in after the project is scaffolded (task W1-02).
