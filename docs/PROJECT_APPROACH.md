@@ -38,13 +38,14 @@ This document is the shared reference for everyone working on this repo, includi
 
 *Agents: update this section at the end of every session.*
 
-**As of 2026-10-28, ~13:00 IST**
+**As of 2026-10-29**
 
 - Done: private GitHub repo created on the owner's personal account; local repo set up with repo-local identity and SSH key; initial commit (`README.md`, `.gitignore`) pushed to `main`.
 - Done: this approach document written, reviewed, and approved by the owner; added at `docs/PROJECT_APPROACH.md`.
-- Not started: everything else. There is no Next.js project, Supabase project, or schema yet. No code was carried over from the previous developer; this is a build from scratch.
-- Owner target: complete all Week 1 work (§19, W1-xx) on 28 Oct 2026.
-- Next action: W1-02 (scaffold Next.js). First confirm Node.js is 20.9 or newer.
+- Done (local branches, not pushed): `CLAUDE.md` and `.claude/settings.json` on `chore/claude-setup`; W1-02 Next.js scaffold on `feat/setup-nextjs-scaffold` (Next 16.4.3, React 19.3.0, Tailwind 4, ESLint, Prettier; lint, typecheck, and build pass). shadcn/ui is not installed yet.
+- Not started: Supabase project, schema, auth, homepage. No code was carried over from the previous developer; this is a build from scratch.
+- Owner target: complete all Week 1 work (§19, W1-xx); the original 28 Oct date has slipped by a day.
+- Next action: W1-03 (Supabase dev project, env vars, `src/lib/env.ts`, Supabase clients). Needs the owner to create the Supabase dev project.
 
 ---
 
@@ -615,7 +616,7 @@ Legend: `[ ]` to do · `[~]` in progress · `[x]` done. *Agents: tick items and 
 **Week 1 — target: Wed 28 Oct 2026 (owner decision)**
 
 - [x] W1-01 GitHub repo, local identity and SSH key, initial commit
-- [ ] W1-02 Scaffold Next.js (TypeScript, Tailwind, App Router, `src/`, `@/*`), ESLint/Prettier, `.env.example`, commit
+- [x] W1-02 (2026-10-29) Scaffold Next.js (TypeScript, Tailwind, App Router, `src/`, `@/*`), ESLint/Prettier, `.env.example`, commit
 - [ ] W1-03 Create Supabase dev project; env vars; `src/lib/env.ts`; Supabase clients (server, admin, proxy helper)
 - [ ] W1-04 Migration 1: enums and tables (§8) with indexes and constraints
 - [ ] W1-05 Migration 2: functions, triggers, RLS policies and grants (§9); `supabase/tests/rls.sql`; `seed.sql` (sample subjects, chapters, questions, placeholder plans)
@@ -710,6 +711,7 @@ Defaults apply until answered. "Owner" means the developer/repo owner; "Client" 
 | OQ-14 | GST invoices needed? | Not included | Client | Week 4 |
 | OQ-15 | Which email/SMTP provider and whose account? | Free-tier transactional provider, set up under the client's account | Owner/Client | 9 Nov |
 | OQ-16 | When do Supabase, Razorpay, hosting, and the repo transfer to the client? | Dev in the owner's accounts; production in the client's from Week 5; repo transferred at delivery | Owner/Client | Week 5 |
+| OQ-17 | The Next.js 16.4.3 scaffold enabled `cacheComponents: true` and `partialPrefetching: true` in `next.config.ts`. Keep them? They change the caching model (pages dynamic by default, runtime data needs `<Suspense>`), which touches §6 principle 7 | Keep the scaffold defaults until W1-03/W1-06 show friction; authenticated pages stay dynamic and uncached either way | Owner | W1-06 |
 
 ---
 

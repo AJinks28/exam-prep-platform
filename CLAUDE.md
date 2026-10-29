@@ -14,4 +14,7 @@ Read docs/PROJECT_APPROACH.md first (§0 rules, §1 current status, §3 scope). 
 - Before ending a session: update §1 and the checkboxes in §19 of the approach doc, record new decisions in §22 and open questions in §21, and make sure lint, typecheck, and build pass (or say clearly that they do not).
 
 ## Commands
-To be filled in after the project is scaffolded (task W1-02).
+- `npm run dev`: local dev server
+- `npm run lint`, `npm run typecheck`, `npm run build`: all three must pass before a task is done
+- `npm run format` / `npm run format:check`: Prettier (markdown files are excluded)
+- `npm run build` also generates the Next route types that `typecheck` needs on a fresh clone
