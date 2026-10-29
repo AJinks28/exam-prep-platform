@@ -43,9 +43,10 @@ This document is the shared reference for everyone working on this repo, includi
 - Done: private GitHub repo created on the owner's personal account; local repo set up with repo-local identity and SSH key; initial commit (`README.md`, `.gitignore`) pushed to `main`.
 - Done: this approach document written, reviewed, and approved by the owner; added at `docs/PROJECT_APPROACH.md`.
 - Done (local branches, not pushed): `CLAUDE.md` and `.claude/settings.json` on `chore/claude-setup`; W1-02 Next.js scaffold on `feat/setup-nextjs-scaffold` (Next 16.4.3, React 19.3.0, Tailwind 4, ESLint, Prettier; lint, typecheck, and build pass; `cacheComponents` and `partialPrefetching` turned off, DEC-23). shadcn/ui is not installed yet.
-- Not started: Supabase project, schema, auth, homepage. No code was carried over from the previous developer; this is a build from scratch.
+- Done (local branch `feat/supabase-clients`, not pushed): W1-03. Supabase dev project `exam-prep-dev` created in the owner's personal account (region eu-west-1 Ireland; choose Mumbai for production, OQ-16). Email confirmation on, Site URL set to localhost. `.env.local` filled in by the owner. `src/lib/env.ts` and the user, admin and proxy-helper clients are in `src/lib/supabase/`. Smoke-tested against the real project: env validation, proxy refresh, user client and admin client all work; a missing variable fails with a clear error that lists names only.
+- Not started: schema, auth pages, device lock, homepage. No code was carried over from the previous developer; this is a build from scratch.
 - Owner target: complete all Week 1 work (§19, W1-xx); the original 28 Oct date has slipped by a day.
-- Next action: W1-03 (Supabase dev project, env vars, `src/lib/env.ts`, Supabase clients). Needs the owner to create the Supabase dev project.
+- Next action: W1-04 (Migration 1: enums and tables). Needs the Supabase CLI installed and `supabase link` to the dev project, which asks for the database password.
 
 ---
 
@@ -617,7 +618,7 @@ Legend: `[ ]` to do · `[~]` in progress · `[x]` done. *Agents: tick items and 
 
 - [x] W1-01 GitHub repo, local identity and SSH key, initial commit
 - [x] W1-02 (2026-10-29) Scaffold Next.js (TypeScript, Tailwind, App Router, `src/`, `@/*`), ESLint/Prettier, `.env.example`, commit
-- [ ] W1-03 Create Supabase dev project; env vars; `src/lib/env.ts`; Supabase clients (server, admin, proxy helper)
+- [x] W1-03 (2026-10-29) Create Supabase dev project; env vars; `src/lib/env.ts`; Supabase clients (server, admin, proxy helper)
 - [ ] W1-04 Migration 1: enums and tables (§8) with indexes and constraints
 - [ ] W1-05 Migration 2: functions, triggers, RLS policies and grants (§9); `supabase/tests/rls.sql`; `seed.sql` (sample subjects, chapters, questions, placeholder plans)
 - [ ] W1-06 Auth pages and actions: register, login, logout, `/auth/confirm`, forgot and reset password; `requireUser()`; `proxy.ts` route guards
@@ -741,6 +742,7 @@ Defaults apply until answered. "Owner" means the developer/repo owner; "Client" 
 | DEC-21 | Lazy finalisation of expired attempts; no background job required | Decided | 2026-10-28 |
 | DEC-22 | One in-progress test attempt per user, enforced by a partial unique index | Default | 2026-10-28 |
 | DEC-23 | Next.js `cacheComponents` and `partialPrefetching` are off (the scaffold enabled them by default). Avoids mandatory `<Suspense>` wrapping on every user-specific page and keeps §6 principle 7 simple. Revisit only if navigation speed becomes a problem | Decided | 2026-10-29 |
+| DEC-24 | No browser Supabase client for now (auth runs through server actions), so auth cookies are `httpOnly`. `src/lib/env.ts` is `server-only`. Revisit only if a client-side auth feature needs the browser client | Decided | 2026-10-29 |
 
 ---
 
