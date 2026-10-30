@@ -48,9 +48,10 @@ This document is the shared reference for everyone working on this repo, includi
 - Done (local branch `feat/db-policies`, not pushed): W1-05. Migration 2 (`20261029093237_rls_policies_functions_triggers.sql`) applied to the dev project: helper functions, signup trigger, `updated_at` triggers, privileges revoked then granted back per §9, 31 RLS policies. `supabase/tests/rls.sql` passes (56 checks, rolls back, no data kept). `supabase/seed.sql` applied (3 subjects, 6 chapters, 18 sample questions, 3 placeholder plans); running it again changes nothing.
 - Done (local branch `feat/auth-pages`, not pushed): W1-06. shadcn/ui (radix, neutral); zod schemas; server actions for register, login, logout, forgot and reset password; `/auth/confirm`; `requireUser()` / `requireAdmin()`; `src/proxy.ts` route guards; auth pages and placeholder `/dashboard` and `/admin`. Tested in a real browser against the dev project with throwaway users (deleted afterwards): AC-AUTH-02, 03, 04, 07 and 08 pass, plus open-redirect attempts, duplicate mobile, and 360 px layout. Not yet tested: real emails (verification and reset). They need custom SMTP first; the links were tested with admin-generated tokens.
 - Owner action, deferred to the OQ-15 task (needed by 9 Nov): set up custom SMTP. Supabase's built-in sender cannot edit email templates (the source is locked), so the templates below can only be set after that. Confirm signup link `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=email`; Reset password link `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=recovery&next=/reset-password`. Then try one real registration and one real reset with a team-member address.
-- Not started: device lock, homepage. No code was carried over from the previous developer; this is a build from scratch.
+- Done (local branch `feat/device-lock`, not pushed): W1-07. Device helpers, Vitest (43 unit tests), lock wired into login, logout, password reset and `requireUser()`, bounce route `/auth/signout`. The whole §10.3 test matrix passed in a real browser with two devices: bounce on the second login (AC-AUTH-05), the active device unaffected, deleted and tampered cookies bounced, several tabs fine, logout revokes the row and replaying copied cookies is rejected (AC-AUTH-06), admins unrestricted on two browsers, password reset revokes the device. The database never held more than one active row per user.
+- Not started: homepage (W1-08), README and wrap-up (W1-09). No code was carried over from the previous developer; this is a build from scratch.
 - Owner target: complete all Week 1 work (§19, W1-xx); the original 28 Oct date has slipped by a day.
-- Next action: W1-07 (single-device lock): `rotate_device_session` call and `dsid` cookie on student login, device check in `requireUser()`, revoke on logout and password reset, a sign-out route for `/login?reason=other-device`, then the §10.3 test matrix.
+- Next action: W1-08 (homepage with placeholder content, §14; mobile-first from 360 px), then W1-09 (README run instructions, update §1 and §19, push after owner approval). Brand assets (OQ-11, due 30 Oct) decide whether the default look is used.
 
 ---
 
@@ -632,7 +633,7 @@ Legend: `[ ]` to do · `[~]` in progress · `[x]` done. *Agents: tick items and 
 - [x] W1-04 (2026-10-29) Migration 1: enums and tables (§8) with indexes and constraints
 - [x] W1-05 (2026-10-30) Migration 2: functions, triggers, RLS policies and grants (§9); `supabase/tests/rls.sql`; `seed.sql` (sample subjects, chapters, questions, placeholder plans)
 - [x] W1-06 (2026-10-30) Auth pages and actions: register, login, logout, `/auth/confirm`, forgot and reset password; `requireUser()`; `proxy.ts` route guards
-- [ ] W1-07 Single-device lock (§10.3): `rotate_device_session`, cookie, guard, bounce message; run the test matrix
+- [x] W1-07 (2026-10-30) Single-device lock (§10.3): `rotate_device_session`, cookie, guard, bounce message; run the test matrix
 - [ ] W1-08 Homepage (§14) with placeholder content
 - [ ] W1-09 Wrap-up: README run instructions, update §1 and §19, push after owner approval
 
@@ -762,6 +763,7 @@ Defaults apply until answered. "Owner" means the developer/repo owner; "Client" 
 | DEC-28 | Signup tells the visitor when a mobile number is already registered (needed because mobile must be unique, OQ-08); the email path gives the same answer whether or not the address exists | Default (OQ-08) | 2026-10-30 |
 | DEC-29 | `cn()` is defined locally with `clsx` and `tailwind-merge`; the shadcn template's `cn` package is not a dependency | Decided | 2026-10-30 |
 | DEC-30 | Vitest is pinned to 4.x (Vitest 5 needs Node 22.12+, our minimum is 20.9). Vite 7.3.7 is pinned directly because npm 10.9 crashes resolving Vitest's optional peers with Vite 8. If an install needs `--legacy-peer-deps` again, follow it with a plain `npm install` so that `npm ci` still works | Decided | 2026-10-30 |
+| DEC-31 | Always pass an explicit `scope` to `supabase.auth.signOut()`. The default is `global` and would end the sessions of every device, including the one that just took over the lock. Use `local` for logout, the other-device bounce and post-verification sign-out; `others` after a student login; `global` only after a password reset | Decided | 2026-10-30 |
 
 ---
 
