@@ -140,6 +140,17 @@ export async function register(
         fieldErrors: { password: ["Choose a stronger password."] },
       };
     }
+    // Supabase rejects addresses it knows cannot receive mail, which zod's format
+    // check cannot tell (a made-up domain, for example).
+    if (error.code === "email_address_invalid") {
+      return {
+        ok: false,
+        error: "Please fix the highlighted fields.",
+        fieldErrors: {
+          email: ["Enter an email address that can receive mail."],
+        },
+      };
+    }
     // The trigger failing (for example a mobile number taken in the gap since
     // the check above) surfaces as a generic database error.
     if (error.code === "unexpected_failure") {
