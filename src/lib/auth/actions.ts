@@ -10,6 +10,7 @@ import {
   startDeviceSession,
 } from "@/lib/auth/device";
 import { safeNextPath } from "@/lib/auth/redirect";
+import { releaseLockIfOwner } from "@/lib/auth/session-health";
 import {
   classifyExistingSignup,
   STALE_SIGNUP_MINUTES,
@@ -100,7 +101,7 @@ export async function register(
         error: "Please fix the highlighted fields.",
         fieldErrors: {
           mobile: [
-            `A sign-up with this number is waiting for email verification. Check your email, or try again in about ${STALE_SIGNUP_MINUTES / 60} hours.`,
+            `A sign-up with this number is waiting for email verification. Check your email. If it never arrived, log in with that email to ask for a new link, or try again in about ${STALE_SIGNUP_MINUTES / 60} hours.`,
           ],
         },
       };
@@ -185,6 +186,7 @@ export async function login(
         ok: false,
         error:
           "Your email is not verified yet. Open the verification link we emailed you, then log in.",
+        code: "email_not_confirmed",
       };
     }
     if (error.code === "invalid_credentials") {
@@ -232,9 +234,10 @@ export async function logout(): Promise<void> {
     try {
       // Only release the lock if this browser owns it. A device that was already
       // replaced must not revoke the new device's row when its user logs out.
-      if ((await checkDevice(data.claims.sub)).matches) {
-        await revokeDeviceSessions(data.claims.sub);
-      }
+      await releaseLockIfOwner(data.claims.sub, {
+        checkDevice,
+        revoke: revokeDeviceSessions,
+      });
     } catch (e) {
       // Still sign out locally; the stale row is replaced at the next login.
       console.error("[auth:logout-revoke]", e instanceof Error ? e.message : e);
@@ -261,15 +264,40 @@ export async function forgotPassword(
 
   if (error) {
     logAuthError("forgot-password", error);
-    if (
-      error.code === "over_email_send_rate_limit" ||
-      error.code === "over_request_rate_limit"
-    ) {
+    // Only the per-IP limit (it does not depend on the account) is shown. The email
+    // limits apply per account, so telling them apart would reveal which addresses
+    // have one; they get the same success answer as an unknown address.
+    if (error.code === "over_request_rate_limit") {
       return { ok: false, error: RATE_LIMITED };
     }
   }
 
-  // Same answer whether or not the address has an account.
+  // Same answer whether or not the address has an account, or the mail could be sent.
+  return { ok: true, data: undefined };
+}
+
+export async function resendVerification(
+  _prev: ActionResult | undefined,
+  formData: FormData,
+): Promise<ActionResult> {
+  const parsed = forgotPasswordSchema.safeParse(
+    readFields(formData, ["email"]),
+  );
+  if (!parsed.success) return invalid(parsed.error);
+
+  const supabase = await createClient();
+  const { error } = await supabase.auth.resend({
+    type: "signup",
+    email: parsed.data.email,
+  });
+  if (error) {
+    logAuthError("resend-verification", error);
+    if (error.code === "over_request_rate_limit") {
+      return { ok: false, error: RATE_LIMITED };
+    }
+  }
+
+  // Same answer whether or not the address has a sign-up waiting for verification.
   return { ok: true, data: undefined };
 }
 

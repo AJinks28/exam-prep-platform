@@ -1,9 +1,10 @@
 import "server-only";
 import { cache } from "react";
-import { redirect } from "next/navigation";
+import { redirect, unstable_rethrow } from "next/navigation";
 import { after } from "next/server";
 import { checkDevice, touchDeviceSession } from "@/lib/auth/device";
 import { isLastSeenStale } from "@/lib/auth/device-token";
+import { guardRedirect } from "@/lib/auth/session-health";
 import { createClient } from "@/lib/supabase/server";
 
 type CurrentUser = {
@@ -49,6 +50,9 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
     const session = await loadSession();
     return session.kind === "user" ? session.user : null;
   } catch (e) {
+    // Next signals "this page is dynamic" (and redirects) by throwing. Let those
+    // through; only real failures are swallowed.
+    unstable_rethrow(e);
     console.error("[auth:current-user]", e instanceof Error ? e.message : e);
     return null;
   }
@@ -71,17 +75,24 @@ const verifyDevice = cache(async (userId: string) => {
 // navigation, so do not rely on a layout alone.
 export async function requireUser() {
   const session = await loadSession();
-  if (session.kind === "anonymous") redirect("/login");
-  // /auth/signout decides what is wrong with this session and cleans it up. Going
-  // to /login instead would loop: the proxy sends signed-in visitors away from it.
-  if (session.kind === "orphan") redirect("/auth/signout");
 
-  const { user } = session;
-  // Admins are exempt from the lock (DEC-13).
-  if (user.role === "student" && !(await verifyDevice(user.id))) {
-    redirect("/auth/signout");
-  }
-  return user;
+  // The device check only applies to students, so only they cost a query.
+  const deviceMatches =
+    session.kind === "user" && session.user.role === "student"
+      ? await verifyDevice(session.user.id)
+      : true;
+
+  const to = guardRedirect(
+    session.kind === "user"
+      ? { kind: "user", role: session.user.role }
+      : { kind: session.kind },
+    deviceMatches,
+  );
+  if (to) redirect(to);
+
+  // guardRedirect lets only a signed-in user through.
+  if (session.kind !== "user") throw new Error("unreachable: no user");
+  return session.user;
 }
 
 export async function requireAdmin() {

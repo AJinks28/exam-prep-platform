@@ -10,7 +10,12 @@ const optionalString = z.preprocess(
 // Razorpay values stay optional until payments are built (W4-02); make them
 // required then so a missing key fails at startup, not at the first payment.
 const schema = z.object({
-  NEXT_PUBLIC_SITE_URL: z.url(),
+  // Not used yet: the email templates build links from the Supabase Site URL. Kept
+  // for when the app needs to build absolute URLs itself.
+  NEXT_PUBLIC_SITE_URL: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.url().optional(),
+  ),
   NEXT_PUBLIC_SUPABASE_URL: z.url(),
   NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: z.string().min(1),
   SUPABASE_SECRET_KEY: z.string().min(1),

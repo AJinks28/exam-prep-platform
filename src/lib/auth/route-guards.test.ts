@@ -3,6 +3,7 @@ import {
   isAuthPage,
   isProtectedPath,
   matchesPrefix,
+  proxyAction,
 } from "@/lib/auth/route-guards";
 
 describe("isProtectedPath", () => {
@@ -53,6 +54,58 @@ describe("isAuthPage", () => {
   it("does not match lookalikes", () => {
     expect(isAuthPage("/login-help")).toBe(false);
     expect(isAuthPage("/")).toBe(false);
+  });
+});
+
+describe("proxyAction", () => {
+  const base = { signedIn: false, hasReason: false };
+
+  it("sends a signed-out visitor from a protected page to login", () => {
+    expect(proxyAction({ ...base, pathname: "/dashboard" })).toBe(
+      "redirect-to-login",
+    );
+    expect(proxyAction({ ...base, pathname: "/admin/questions" })).toBe(
+      "redirect-to-login",
+    );
+  });
+
+  it("lets a signed-out visitor see public pages", () => {
+    for (const pathname of [
+      "/",
+      "/login",
+      "/register",
+      "/reset-password",
+      "/terms",
+    ]) {
+      expect(proxyAction({ ...base, pathname })).toBe("continue");
+    }
+  });
+
+  it("sends a signed-in user away from login, register and forgot-password", () => {
+    for (const pathname of ["/login", "/register", "/forgot-password"]) {
+      expect(proxyAction({ signedIn: true, hasReason: false, pathname })).toBe(
+        "redirect-to-dashboard",
+      );
+    }
+  });
+
+  it("does NOT bounce a signed-in user off /login?reason=... (that would loop)", () => {
+    expect(
+      proxyAction({ signedIn: true, hasReason: true, pathname: "/login" }),
+    ).toBe("continue");
+  });
+
+  it("lets a signed-in user reach /reset-password and protected pages", () => {
+    expect(
+      proxyAction({
+        signedIn: true,
+        hasReason: false,
+        pathname: "/reset-password",
+      }),
+    ).toBe("continue");
+    expect(
+      proxyAction({ signedIn: true, hasReason: false, pathname: "/dashboard" }),
+    ).toBe("continue");
   });
 });
 

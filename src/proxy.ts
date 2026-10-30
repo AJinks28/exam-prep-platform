@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { isAuthPage, isProtectedPath } from "@/lib/auth/route-guards";
+import { proxyAction } from "@/lib/auth/route-guards";
 import { updateSession } from "@/lib/supabase/proxy";
 
 // A redirect built here would drop the refreshed auth cookies and the no-store
@@ -20,16 +20,20 @@ export async function proxy(request: NextRequest) {
   const { response, claims } = await updateSession(request);
   const { pathname, search, searchParams } = request.nextUrl;
 
-  if (!claims && isProtectedPath(pathname)) {
+  const action = proxyAction({
+    signedIn: Boolean(claims),
+    pathname,
+    hasReason: searchParams.has("reason"),
+  });
+
+  if (action === "redirect-to-login") {
     const url = request.nextUrl.clone();
     url.pathname = "/login";
     url.search = `?next=${encodeURIComponent(pathname + search)}`;
     return redirectTo(url, response);
   }
 
-  // Skipped when a reason is present, so a user who was just bounced to
-  // /login?reason=other-device is not sent straight back (W1-07).
-  if (claims && isAuthPage(pathname) && !searchParams.has("reason")) {
+  if (action === "redirect-to-dashboard") {
     const url = request.nextUrl.clone();
     url.pathname = "/dashboard";
     url.search = "";

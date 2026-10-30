@@ -5,6 +5,8 @@ export type ActionResult<T = undefined> =
   | {
       ok: false;
       error: string;
+      // Lets a form offer a follow-up (for example resending a verification email).
+      code?: string;
       // Per-field messages for forms, keyed by field name.
       fieldErrors?: Record<string, string[] | undefined>;
     };

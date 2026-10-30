@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { checkDevice, clearDeviceCookie } from "@/lib/auth/device";
+import { classifySession } from "@/lib/auth/session-health";
 import { createClient } from "@/lib/supabase/server";
 
 // Where requireUser() sends a browser whose session is not usable. A GET changes
@@ -25,16 +26,12 @@ export async function GET() {
     .maybeSingle();
   if (error) throw new Error(`profile lookup failed: ${error.code}`);
 
-  let outcome: "healthy" | "no-profile" | "other-device";
-  if (!profile) {
-    outcome = "no-profile";
-  } else if (profile.role === "admin") {
-    outcome = "healthy";
-  } else {
-    outcome = (await checkDevice(claims.sub)).matches
-      ? "healthy"
-      : "other-device";
-  }
+  // Only students have a device to compare.
+  const deviceMatches =
+    profile?.role === "student"
+      ? (await checkDevice(claims.sub)).matches
+      : true;
+  const outcome = classifySession(profile, deviceMatches);
 
   if (outcome === "healthy") redirect("/dashboard");
 

@@ -20,7 +20,8 @@ describe("device token", () => {
     const hash = hashDeviceToken(token);
     expect(hash).toMatch(/^[0-9a-f]{64}$/);
     expect(hashDeviceToken(token)).toBe(hash);
-    expect(hash).not.toContain(token);
+    expect(hash).not.toBe(token);
+    expect(hashDeviceToken(generateDeviceToken())).not.toBe(hash);
   });
 
   it("matches only the token whose hash is stored", () => {

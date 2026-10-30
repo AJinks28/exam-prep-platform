@@ -16,7 +16,10 @@ describe("stale threshold versus the email link lifetime", () => {
   });
 
   it("still holds if supabase/config.toml raises the link lifetime", () => {
-    const config = readFileSync("supabase/config.toml", "utf-8");
+    const config = readFileSync(
+      new URL("../../../supabase/config.toml", import.meta.url),
+      "utf-8",
+    );
     const match = config.match(/^otp_expiry\s*=\s*(\d+)/m);
     expect(match).not.toBeNull();
     const configMinutes = Number(match![1]) / 60;

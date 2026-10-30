@@ -34,3 +34,23 @@ export const isProtectedPath = (pathname: string) =>
 
 export const isAuthPage = (pathname: string) =>
   matchesPrefix(pathname, AUTH_PAGES);
+
+// What the proxy does with a request. Cookie-only: no database calls (DEC-27).
+export type ProxyAction =
+  "redirect-to-login" | "redirect-to-dashboard" | "continue";
+
+export function proxyAction(input: {
+  signedIn: boolean;
+  pathname: string;
+  // A reason on /login (for example other-device) means the visitor was just sent
+  // there by the app; sending them away again would loop.
+  hasReason: boolean;
+}): ProxyAction {
+  if (!input.signedIn && isProtectedPath(input.pathname)) {
+    return "redirect-to-login";
+  }
+  if (input.signedIn && isAuthPage(input.pathname) && !input.hasReason) {
+    return "redirect-to-dashboard";
+  }
+  return "continue";
+}
