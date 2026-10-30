@@ -32,6 +32,9 @@ declare
   rc integer;
   ok boolean;
   txt text;
+  msg text;                      -- error message of an expected denial
+  stmt text;
+  e uuid := gen_random_uuid();   -- user whose signup metadata is oversized
 begin
   -- ===== Setup as the database owner =====
   insert into auth.users (id, email, raw_user_meta_data) values
@@ -86,7 +89,7 @@ begin
   n := n + 1;
 
   select count(*) into cnt from pg_class cl join pg_namespace ns on ns.oid = cl.relnamespace
-    where ns.nspname = 'public' and cl.relkind = 'r' and not cl.relrowsecurity;
+    where ns.nspname = 'public' and cl.relkind in ('r', 'p') and not cl.relrowsecurity;
   if cnt <> 0 then raise exception 'FAIL: % public table(s) have RLS disabled', cnt; end if;
   n := n + 1;
 
@@ -105,6 +108,37 @@ begin
   end;
   if not ok then raise exception 'FAIL: database allowed two active device rows for one user'; end if;
   n := n + 1;
+
+  -- No public function may be callable through the API unless it is on the allowlist
+  -- (new functions are executable by PUBLIC by default, so this catches a forgotten revoke).
+  select string_agg(pr.proname, ', ') into txt
+  from pg_proc pr join pg_namespace ns on ns.oid = pr.pronamespace
+  where ns.nspname = 'public'
+    and (has_function_privilege('anon', pr.oid, 'execute')
+      or (has_function_privilege('authenticated', pr.oid, 'execute')
+          and pr.proname not in ('is_admin', 'current_user_has_active_subscription')));
+  if txt is not null then
+    raise exception 'FAIL: functions callable through the API outside the allowlist: %', txt;
+  end if;
+  n := n + 1;
+
+  -- Length limits on user-writable text, and the signup trigger truncating instead of failing.
+  ok := false;
+  begin
+    update public.profiles set full_name = repeat('x', 101) where id = a;
+  exception when check_violation then ok := true;
+  end;
+  if not ok then raise exception 'FAIL: a 101-character full_name was accepted'; end if;
+
+  insert into auth.users (id, email, raw_user_meta_data) values
+    (e, 'rls-e-' || e || '@example.test',
+       jsonb_build_object('full_name', repeat('n', 300), 'referral_code', repeat('r', 80)));
+  select char_length(full_name)::text || '/' || char_length(referral_code_used)::text into txt
+    from public.profiles where id = e;
+  if txt is distinct from '100/50' then
+    raise exception 'FAIL: signup trigger did not truncate oversized metadata (got %)', txt;
+  end if;
+  n := n + 2;
 
   -- ===== Student A =====
   perform set_config('request.jwt.claims', json_build_object('sub', a::text, 'role', 'authenticated')::text, true);
@@ -146,11 +180,18 @@ begin
   if cnt <> 1 then raise exception 'FAIL: A cannot read own subscription'; end if;
   n := n + 2;
 
-  select count(*) into cnt from public.question_solutions;
-  if cnt <> 0 then raise exception 'FAIL: A can read question_solutions (% rows)', cnt; end if;
+  ok := false;
+  begin
+    perform count(*) from public.question_solutions;
+  exception when insufficient_privilege then ok := true; msg := sqlerrm;
+  end;
+  if not ok then raise exception 'FAIL: A can read question_solutions'; end if;
+  if msg not like 'permission denied%' then
+    raise exception 'FAIL: question_solutions should be closed by privileges, got: %', msg;
+  end if;
   select count(*) into cnt from public.payment_events;
   if cnt <> 0 then raise exception 'FAIL: A can read payment_events'; end if;
-  n := n + 2;
+  n := n + 3;
 
   -- Subscribed student sees published questions only.
   select count(*) into cnt from public.questions where id in (q1, q2);
@@ -210,27 +251,94 @@ begin
   ok := false;
   begin
     insert into public.bookmarks (user_id, question_id) values (b, q2);
-  exception when insufficient_privilege then ok := true;
+  exception when insufficient_privilege then ok := true; msg := sqlerrm;
   end;
   if not ok then raise exception 'FAIL: A could bookmark as B'; end if;
+  if msg not like '%row-level security%' then
+    raise exception 'FAIL: bookmark as B should be stopped by a policy, got: %', msg;
+  end if;
   insert into public.bookmarks (user_id, question_id) values (a, q2);
   n := n + 2;
 
   ok := false;
   begin
     insert into public.subjects (name, slug) values ('Nope', 'nope-' || a);
-  exception when insufficient_privilege then ok := true;
+  exception when insufficient_privilege then ok := true; msg := sqlerrm;
   end;
   if not ok then raise exception 'FAIL: A could create a subject'; end if;
-  n := n + 1;
+  if msg not like '%row-level security%' then
+    raise exception 'FAIL: subject insert should be stopped by a policy, got: %', msg;
+  end if;
+  n := n + 2;
+
+  -- Content tables: a student holds table privileges (admins use them), so the
+  -- policies are the barrier. Updates and deletes must touch nothing.
+  update public.subjects set name = 'hacked' where id = s;
+  get diagnostics rc = row_count;
+  if rc <> 0 then raise exception 'FAIL: A could update a subject'; end if;
+  delete from public.subjects where id = s;
+  get diagnostics rc = row_count;
+  if rc <> 0 then raise exception 'FAIL: A could delete a subject'; end if;
+  update public.chapters set name = 'hacked' where id = c;
+  get diagnostics rc = row_count;
+  if rc <> 0 then raise exception 'FAIL: A could update a chapter'; end if;
+  delete from public.chapters where id = c;
+  get diagnostics rc = row_count;
+  if rc <> 0 then raise exception 'FAIL: A could delete a chapter'; end if;
+  update public.questions set stem = 'hacked' where id = q1;
+  get diagnostics rc = row_count;
+  if rc <> 0 then raise exception 'FAIL: A could update a question'; end if;
+  delete from public.questions where id = q1;
+  get diagnostics rc = row_count;
+  if rc <> 0 then raise exception 'FAIL: A could delete a question'; end if;
+  ok := false;
+  begin
+    insert into public.tests (title, test_type, duration_minutes, question_count)
+    values ('x', 'mock', 10, 5);
+  exception when insufficient_privilege then ok := true; msg := sqlerrm;
+  end;
+  if not ok then raise exception 'FAIL: A could create a test'; end if;
+  if msg not like '%row-level security%' then
+    raise exception 'FAIL: test insert should be stopped by a policy, got: %', msg;
+  end if;
+  n := n + 7;
+
+  -- Tables with no user write privileges at all: closed by privileges, so the
+  -- error must be a privilege denial and not a policy violation.
+  foreach stmt in array array[
+    'insert into public.device_sessions (user_id, token_hash) values (''' || a || ''', ''x'')',
+    'update public.device_sessions set revoked_at = null',
+    'delete from public.device_sessions',
+    'insert into public.payment_events (razorpay_event_id, event_type, payload) values (''x'', ''x'', ''{}'')',
+    'insert into public.plans (name, price_paise, duration_days) values (''x'', 1, 1)',
+    'update public.plans set price_paise = 1',
+    'update public.attempts set status = ''submitted''',
+    'delete from public.attempt_questions',
+    'update public.payments set status = ''paid''',
+    'delete from public.subscriptions'
+  ] loop
+    ok := false;
+    begin
+      execute stmt;
+    exception when insufficient_privilege then ok := true; msg := sqlerrm;
+    end;
+    if not ok then raise exception 'FAIL: a student statement was allowed: %', stmt; end if;
+    if msg not like 'permission denied%' then
+      raise exception 'FAIL: expected a privilege denial (not a policy) for: % (got: %)', stmt, msg;
+    end if;
+    n := n + 1;
+  end loop;
 
   insert into public.question_reports (question_id, user_id, reason) values (q2, a, 'wrong answer');
   ok := false;
   begin
     insert into public.question_reports (question_id, user_id, reason, status) values (q2, a, 'x', 'resolved');
-  exception when insufficient_privilege then ok := true;
+  exception when insufficient_privilege then ok := true; msg := sqlerrm;
   end;
   if not ok then raise exception 'FAIL: A could file a report that is already resolved'; end if;
+  if msg not like '%row-level security%' then
+    raise exception 'FAIL: resolved report should be stopped by a policy, got: %', msg;
+  end if;
   update public.question_reports set status = 'dismissed' where user_id = a;
   get diagnostics rc = row_count;
   if rc <> 0 then raise exception 'FAIL: A could change a report''s status'; end if;
@@ -284,7 +392,14 @@ begin
   exception when insufficient_privilege then ok := true;
   end;
   if not ok then raise exception 'FAIL: anon can query profiles'; end if;
-  n := n + 2;
+
+  ok := false;
+  begin
+    perform public.is_admin();
+  exception when insufficient_privilege then ok := true;
+  end;
+  if not ok then raise exception 'FAIL: anon can call is_admin()'; end if;
+  n := n + 3;
   reset role;
 
   -- ===== Admin =====
@@ -295,8 +410,14 @@ begin
   if cnt <> 4 then raise exception 'FAIL: admin should read all 4 test profiles, saw %', cnt; end if;
   select count(*) into cnt from public.questions where id in (q1, q2);
   if cnt <> 2 then raise exception 'FAIL: admin should see draft and published questions'; end if;
-  select count(*) into cnt from public.question_solutions where question_id in (q1, q2);
-  if cnt <> 2 then raise exception 'FAIL: admin cannot read solutions'; end if;
+  ok := false;
+  begin
+    perform count(*) from public.question_solutions;
+  exception when insufficient_privilege then ok := true;
+  end;
+  if not ok then
+    raise exception 'FAIL: an admin JWT can read question_solutions (admins use the server admin client)';
+  end if;
   select count(*) into cnt from public.payments where user_id in (a, b, d);
   if cnt <> 3 then raise exception 'FAIL: admin cannot read all payments'; end if;
   select count(*) into cnt from public.attempts where id in (att_a, att_b);
@@ -318,10 +439,13 @@ begin
 
   select count(*) into cnt from public.question_solutions where question_id in (q1, q2);
   if cnt <> 2 then raise exception 'FAIL: service_role cannot read solutions'; end if;
+  update public.question_solutions set explanation = 'edited' where question_id = q1;
+  get diagnostics rc = row_count;
+  if rc <> 1 then raise exception 'FAIL: service_role cannot edit solutions'; end if;
   perform public.rotate_device_session(b, 'hash-b-2', 'test');
   if not public.has_active_subscription(b) then raise exception 'FAIL: service_role should see B as subscribed'; end if;
   if public.has_active_subscription(d) then raise exception 'FAIL: service_role should see D as not subscribed'; end if;
-  n := n + 4;
+  n := n + 5;
   reset role;
 
   raise exception 'PASS: % RLS checks passed (transaction rolled back, no data kept)', n;
