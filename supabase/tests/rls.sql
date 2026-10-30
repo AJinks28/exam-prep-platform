@@ -35,6 +35,13 @@ declare
   msg text;                      -- error message of an expected denial
   stmt text;
   e uuid := gen_random_uuid();   -- user whose signup metadata is oversized
+  s_off uuid := gen_random_uuid();       -- retired (inactive) subject
+  c_for_off uuid := gen_random_uuid();   -- chapter of the retired subject
+  c_off uuid := gen_random_uuid();       -- retired chapter of the active subject
+  q_off_s uuid := gen_random_uuid();     -- published question in the retired subject
+  q_off_c uuid := gen_random_uuid();     -- published question in the retired chapter
+  t_pub uuid := gen_random_uuid();       -- published test
+  t_hid uuid := gen_random_uuid();       -- unpublished test
 begin
   -- ===== Setup as the database owner =====
   insert into auth.users (id, email, raw_user_meta_data) values
@@ -56,6 +63,17 @@ begin
     (q2, s, c, 'Draft?',     '[{"key":"A","text":"x"},{"key":"B","text":"y"}]', 'easy', 'draft');
   insert into public.question_solutions (question_id, correct_option, explanation) values
     (q1, 'A', 'because'), (q2, 'B', 'because');
+  -- Retired content: deactivating a subject or chapter must hide its questions.
+  insert into public.subjects (id, name, slug, is_active)
+    values (s_off, 'RLS Retired ' || s_off, 'rls-retired-' || s_off, false);
+  insert into public.chapters (id, subject_id, name) values (c_for_off, s_off, 'Chapter of a retired subject');
+  insert into public.chapters (id, subject_id, name, is_active) values (c_off, s, 'Retired chapter', false);
+  insert into public.questions (id, subject_id, chapter_id, stem, options, difficulty, status) values
+    (q_off_s, s_off, c_for_off, 'In a retired subject', '[{"key":"A","text":"x"},{"key":"B","text":"y"}]', 'easy', 'published'),
+    (q_off_c, s, c_off, 'In a retired chapter', '[{"key":"A","text":"x"},{"key":"B","text":"y"}]', 'easy', 'published');
+  insert into public.tests (id, title, test_type, duration_minutes, question_count, is_published) values
+    (t_pub, 'RLS published test', 'mock', 10, 5, true),
+    (t_hid, 'RLS hidden test', 'mock', 10, 5, false);
   insert into public.plans (id, name, price_paise, duration_days) values (p, 'RLS test plan', 100, 30);
   insert into public.payments (id, user_id, plan_id, razorpay_order_id, amount_paise, status) values
     (pay_a, a, p, 'order_rls_' || pay_a, 100, 'paid'),
@@ -119,6 +137,14 @@ begin
           and pr.proname not in ('is_admin', 'current_user_has_active_subscription')));
   if txt is not null then
     raise exception 'FAIL: functions callable through the API outside the allowlist: %', txt;
+  end if;
+  n := n + 1;
+
+  -- A table created later must start with no API access (the default privileges revoke).
+  execute 'create table public.rls_probe_table (id integer)';
+  if has_table_privilege('anon', 'public.rls_probe_table', 'select,insert,update,delete')
+     or has_table_privilege('authenticated', 'public.rls_probe_table', 'select,insert,update,delete') then
+    raise exception 'FAIL: a newly created public table is reachable by anon or authenticated';
   end if;
   n := n + 1;
 
@@ -191,20 +217,50 @@ begin
   end if;
   select count(*) into cnt from public.payment_events;
   if cnt <> 0 then raise exception 'FAIL: A can read payment_events'; end if;
-  n := n + 3;
+  -- A student must not see whether an answer was judged correct (DEC-07), but can
+  -- still read the rest of their own attempt rows, including what they selected.
+  ok := false;
+  begin
+    perform is_correct from public.attempt_questions;
+  exception when insufficient_privilege then ok := true; msg := sqlerrm;
+  end;
+  if not ok then raise exception 'FAIL: A can read attempt_questions.is_correct'; end if;
+  if msg not like 'permission denied%' then
+    raise exception 'FAIL: is_correct should be closed by a column privilege, got: %', msg;
+  end if;
+  perform position, selected_option from public.attempt_questions where attempt_id = att_a;
+  n := n + 6;
 
   -- Subscribed student sees published questions only.
-  select count(*) into cnt from public.questions where id in (q1, q2);
-  if cnt <> 1 then raise exception 'FAIL: A should see exactly the published question, saw %', cnt; end if;
+  select count(*) into cnt from public.questions where id = q1;
+  if cnt <> 1 then raise exception 'FAIL: A cannot see the published question'; end if;
+  select count(*) into cnt from public.questions where id = q2;
+  if cnt <> 0 then raise exception 'FAIL: A can see a draft question'; end if;
+  -- Deactivating a subject or chapter hides its questions (and the content itself).
+  select count(*) into cnt from public.questions where id in (q_off_s, q_off_c);
+  if cnt <> 0 then raise exception 'FAIL: A can see questions of a deactivated subject or chapter'; end if;
+  select count(*) into cnt from public.subjects where id = s_off;
+  if cnt <> 0 then raise exception 'FAIL: A can see a deactivated subject'; end if;
+  select count(*) into cnt from public.chapters where id = c_off;
+  if cnt <> 0 then raise exception 'FAIL: A can see a deactivated chapter'; end if;
+  -- Tests: published only.
+  select count(*) into cnt from public.tests where id = t_pub;
+  if cnt <> 1 then raise exception 'FAIL: A cannot see a published test'; end if;
+  select count(*) into cnt from public.tests where id = t_hid;
+  if cnt <> 0 then raise exception 'FAIL: A can see an unpublished test'; end if;
+  n := n + 7;
   n := n + 1;
 
   -- A cannot change own role (column-level grant), but can change own name.
   ok := false;
   begin
     update public.profiles set role = 'admin' where id = a;
-  exception when insufficient_privilege then ok := true;
+  exception when insufficient_privilege then ok := true; msg := sqlerrm;
   end;
   if not ok then raise exception 'FAIL: A could change own role'; end if;
+  if msg not like 'permission denied%' then
+    raise exception 'FAIL: role update should be closed by privileges, got: %', msg;
+  end if;
   n := n + 1;
 
   update public.profiles set full_name = 'Student A2' where id = a;
@@ -219,32 +275,44 @@ begin
   ok := false;
   begin
     insert into public.attempts (user_id, mode) values (a, 'practice');
-  exception when insufficient_privilege then ok := true;
+  exception when insufficient_privilege then ok := true; msg := sqlerrm;
   end;
   if not ok then raise exception 'FAIL: A could insert into attempts directly'; end if;
+  if msg not like 'permission denied%' then
+    raise exception 'FAIL: attempts insert should be closed by privileges, got: %', msg;
+  end if;
 
   ok := false;
   begin
     insert into public.subscriptions (user_id, plan_id, payment_id, starts_at, ends_at)
     values (a, p, pay_a, now(), now() + interval '1 year');
-  exception when insufficient_privilege then ok := true;
+  exception when insufficient_privilege then ok := true; msg := sqlerrm;
   end;
   if not ok then raise exception 'FAIL: A could insert a subscription'; end if;
+  if msg not like 'permission denied%' then
+    raise exception 'FAIL: subscription insert should be closed by privileges, got: %', msg;
+  end if;
 
   ok := false;
   begin
     insert into public.payments (user_id, plan_id, razorpay_order_id, amount_paise)
     values (a, p, 'forged', 1);
-  exception when insufficient_privilege then ok := true;
+  exception when insufficient_privilege then ok := true; msg := sqlerrm;
   end;
   if not ok then raise exception 'FAIL: A could insert a payment'; end if;
+  if msg not like 'permission denied%' then
+    raise exception 'FAIL: payment insert should be closed by privileges, got: %', msg;
+  end if;
 
   ok := false;
   begin
     perform public.rotate_device_session(a, 'forged', 'x');
-  exception when insufficient_privilege then ok := true;
+  exception when insufficient_privilege then ok := true; msg := sqlerrm;
   end;
   if not ok then raise exception 'FAIL: A could call rotate_device_session'; end if;
+  if msg not like 'permission denied%' then
+    raise exception 'FAIL: rotate_device_session call should be closed by privileges, got: %', msg;
+  end if;
   n := n + 4;
 
   -- Own writes allowed, someone else's not.
@@ -258,7 +326,13 @@ begin
     raise exception 'FAIL: bookmark as B should be stopped by a policy, got: %', msg;
   end if;
   insert into public.bookmarks (user_id, question_id) values (a, q2);
-  n := n + 2;
+  delete from public.bookmarks where user_id = b;
+  get diagnostics rc = row_count;
+  if rc <> 0 then raise exception 'FAIL: A deleted B''s bookmark'; end if;
+  delete from public.bookmarks where user_id = a and question_id = q2;
+  get diagnostics rc = row_count;
+  if rc <> 1 then raise exception 'FAIL: A cannot delete their own bookmark'; end if;
+  n := n + 4;
 
   ok := false;
   begin
@@ -332,6 +406,22 @@ begin
   insert into public.question_reports (question_id, user_id, reason) values (q2, a, 'wrong answer');
   ok := false;
   begin
+    insert into public.question_reports (question_id, user_id, reason) values (q2, a, 'again');
+  exception when unique_violation then ok := true;
+  end;
+  if not ok then raise exception 'FAIL: A filed a second open report for the same question'; end if;
+  ok := false;
+  begin
+    insert into public.question_reports (question_id, user_id, reason) values (q2, b, 'as B');
+  exception when insufficient_privilege then ok := true; msg := sqlerrm;
+  end;
+  if not ok then raise exception 'FAIL: A filed a report as B'; end if;
+  if msg not like '%row-level security%' then
+    raise exception 'FAIL: a report as B should be stopped by a policy, got: %', msg;
+  end if;
+  n := n + 3;
+  ok := false;
+  begin
     insert into public.question_reports (question_id, user_id, reason, status) values (q2, a, 'x', 'resolved');
   exception when insufficient_privilege then ok := true; msg := sqlerrm;
   end;
@@ -362,7 +452,7 @@ begin
   set local role authenticated;
 
   if public.current_user_has_active_subscription() then raise exception 'FAIL: expired subscription counted as active'; end if;
-  select count(*) into cnt from public.questions where id in (q1, q2);
+  select count(*) into cnt from public.questions where id in (q1, q2, q_off_s, q_off_c);
   if cnt <> 0 then raise exception 'FAIL: D sees questions without an active subscription'; end if;
   select count(*) into cnt from public.subjects where id = s;
   if cnt <> 1 then raise exception 'FAIL: D cannot see active subjects'; end if;
@@ -400,6 +490,24 @@ begin
   end;
   if not ok then raise exception 'FAIL: anon can call is_admin()'; end if;
   n := n + 3;
+
+  -- Every table except subjects and plans is closed to anonymous visitors by privileges.
+  foreach stmt in array array[
+    'attempts', 'attempt_questions', 'bookmarks', 'payments', 'subscriptions',
+    'payment_events', 'device_sessions', 'question_reports', 'tests', 'chapters',
+    'question_solutions', 'profiles', 'questions'
+  ] loop
+    ok := false;
+    begin
+      execute format('select count(*) from public.%I', stmt);
+    exception when insufficient_privilege then ok := true; msg := sqlerrm;
+    end;
+    if not ok then raise exception 'FAIL: anon can read public.%', stmt; end if;
+    if msg not like 'permission denied%' then
+      raise exception 'FAIL: anon access to public.% should be closed by privileges, got: %', stmt, msg;
+    end if;
+    n := n + 1;
+  end loop;
   reset role;
 
   -- ===== Admin =====
@@ -408,8 +516,21 @@ begin
 
   select count(*) into cnt from public.profiles where id in (a, b, d, adm);
   if cnt <> 4 then raise exception 'FAIL: admin should read all 4 test profiles, saw %', cnt; end if;
-  select count(*) into cnt from public.questions where id in (q1, q2);
-  if cnt <> 2 then raise exception 'FAIL: admin should see draft and published questions'; end if;
+  select count(*) into cnt from public.questions where id in (q1, q2, q_off_s, q_off_c);
+  if cnt <> 4 then raise exception 'FAIL: admin should see draft, published and retired-content questions, saw %', cnt; end if;
+  select count(*) into cnt from public.questions where id = q2;
+  if cnt <> 1 then raise exception 'FAIL: admin cannot see a draft question'; end if;
+  select count(*) into cnt from public.subjects where id = s_off;
+  if cnt <> 1 then raise exception 'FAIL: admin cannot see a deactivated subject'; end if;
+  select count(*) into cnt from public.tests where id in (t_pub, t_hid);
+  if cnt <> 2 then raise exception 'FAIL: admin cannot see all tests'; end if;
+  ok := false;
+  begin
+    perform is_correct from public.attempt_questions;
+  exception when insufficient_privilege then ok := true;
+  end;
+  if not ok then raise exception 'FAIL: an admin JWT can read attempt_questions.is_correct'; end if;
+  n := n + 4;
   ok := false;
   begin
     perform count(*) from public.question_solutions;
@@ -439,6 +560,7 @@ begin
 
   select count(*) into cnt from public.question_solutions where question_id in (q1, q2);
   if cnt <> 2 then raise exception 'FAIL: service_role cannot read solutions'; end if;
+  perform is_correct from public.attempt_questions;
   update public.question_solutions set explanation = 'edited' where question_id = q1;
   get diagnostics rc = row_count;
   if rc <> 1 then raise exception 'FAIL: service_role cannot edit solutions'; end if;
