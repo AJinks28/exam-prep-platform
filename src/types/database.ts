@@ -722,7 +722,13 @@ export type Database = {
       [_ in never]: never;
     };
     Functions: {
-      [_ in never]: never;
+      current_user_has_active_subscription: { Args: never; Returns: boolean };
+      has_active_subscription: { Args: { uid: string }; Returns: boolean };
+      is_admin: { Args: never; Returns: boolean };
+      rotate_device_session: {
+        Args: { p_token_hash: string; p_user_agent: string; p_user_id: string };
+        Returns: string;
+      };
     };
     Enums: {
       attempt_mode: "practice" | "test";

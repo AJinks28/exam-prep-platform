@@ -1,0 +1,329 @@
+-- RLS verification script (approach doc section 9, AC-QA-02, AC-AUTH-08).
+--
+-- Run after every migration that touches policies, grants or functions:
+--   npx supabase db query --linked -f supabase/tests/rls.sql
+--
+-- It creates three students (A and B with subscriptions, D with an expired one),
+-- one admin and some fixture rows, then acts as each role and checks what it
+-- can and cannot see or change. Everything runs inside one DO block, and the
+-- block always ends by raising an error so the transaction rolls back and no
+-- test data is kept. Read the result from the error message:
+--   "PASS: N RLS checks passed ..."   all good
+--   "FAIL: <what went wrong>"         something is exposed or broken
+
+do $$
+declare
+  a uuid := gen_random_uuid();   -- student A, active subscription
+  b uuid := gen_random_uuid();   -- student B, active subscription
+  d uuid := gen_random_uuid();   -- student D, subscription expired by date
+  adm uuid := gen_random_uuid(); -- admin
+  s uuid := gen_random_uuid();   -- subject
+  c uuid := gen_random_uuid();   -- chapter
+  q1 uuid := gen_random_uuid();  -- published question
+  q2 uuid := gen_random_uuid();  -- draft question
+  p uuid := gen_random_uuid();   -- plan
+  pay_a uuid := gen_random_uuid();
+  pay_b uuid := gen_random_uuid();
+  pay_d uuid := gen_random_uuid();
+  att_a uuid := gen_random_uuid();
+  att_b uuid := gen_random_uuid();
+  n integer := 0;                -- checks passed
+  cnt bigint;
+  rc integer;
+  ok boolean;
+  txt text;
+begin
+  -- ===== Setup as the database owner =====
+  insert into auth.users (id, email, raw_user_meta_data) values
+    (a, 'rls-a-' || a || '@example.test',
+       jsonb_build_object('full_name', 'Student A', 'mobile', '+919000000001', 'referral_code', ' REF1 ')),
+    (b, 'rls-b-' || b || '@example.test',
+       jsonb_build_object('full_name', 'Student B', 'mobile', '+919000000002')),
+    -- D tries to smuggle in role=admin through signup metadata.
+    (d, 'rls-d-' || d || '@example.test',
+       jsonb_build_object('full_name', 'Student D', 'mobile', '+919000000003', 'role', 'admin')),
+    (adm, 'rls-admin-' || adm || '@example.test',
+       jsonb_build_object('full_name', 'Admin', 'mobile', '+919000000004'));
+  update public.profiles set role = 'admin' where id = adm;
+
+  insert into public.subjects (id, name, slug) values (s, 'RLS Test ' || s, 'rls-test-' || s);
+  insert into public.chapters (id, subject_id, name) values (c, s, 'Chapter 1');
+  insert into public.questions (id, subject_id, chapter_id, stem, options, difficulty, status) values
+    (q1, s, c, 'Published?', '[{"key":"A","text":"x"},{"key":"B","text":"y"}]', 'easy', 'published'),
+    (q2, s, c, 'Draft?',     '[{"key":"A","text":"x"},{"key":"B","text":"y"}]', 'easy', 'draft');
+  insert into public.question_solutions (question_id, correct_option, explanation) values
+    (q1, 'A', 'because'), (q2, 'B', 'because');
+  insert into public.plans (id, name, price_paise, duration_days) values (p, 'RLS test plan', 100, 30);
+  insert into public.payments (id, user_id, plan_id, razorpay_order_id, amount_paise, status) values
+    (pay_a, a, p, 'order_rls_' || pay_a, 100, 'paid'),
+    (pay_b, b, p, 'order_rls_' || pay_b, 100, 'paid'),
+    (pay_d, d, p, 'order_rls_' || pay_d, 100, 'paid');
+  insert into public.subscriptions (user_id, plan_id, payment_id, status, starts_at, ends_at) values
+    (a, p, pay_a, 'active', now() - interval '1 day', now() + interval '30 days'),
+    (b, p, pay_b, 'active', now() - interval '1 day', now() + interval '30 days'),
+    -- Flag says active but the dates have passed: must NOT count as active.
+    (d, p, pay_d, 'active', now() - interval '60 days', now() - interval '1 day');
+  insert into public.attempts (id, user_id, mode) values (att_a, a, 'practice'), (att_b, b, 'practice');
+  insert into public.attempt_questions (attempt_id, question_id, position) values (att_a, q1, 1), (att_b, q1, 1);
+  insert into public.bookmarks (user_id, question_id) values (a, q1), (b, q1);
+  insert into public.question_reports (question_id, user_id, reason) values (q1, a, 'typo'), (q1, b, 'typo');
+  insert into public.payment_events (razorpay_event_id, event_type, payload) values ('evt_rls_' || a, 'payment.captured', '{}');
+  perform public.rotate_device_session(a, 'hash-a-1', 'test');
+  perform public.rotate_device_session(b, 'hash-b-1', 'test');
+
+  -- ===== Checks as the database owner: triggers, defaults, structure =====
+  select role::text into txt from public.profiles where id = d;
+  if txt is distinct from 'student' then raise exception 'FAIL: role from signup metadata was honoured (got %)', txt; end if;
+  n := n + 1;
+
+  select role::text into txt from public.profiles where id = a;
+  if txt is distinct from 'student' then raise exception 'FAIL: new profile role is not student (got %)', txt; end if;
+  n := n + 1;
+
+  select count(*) into cnt from public.profiles
+    where id = a and full_name = 'Student A' and mobile = '+919000000001' and referral_code_used = 'REF1';
+  if cnt <> 1 then raise exception 'FAIL: signup trigger did not copy name, mobile and trimmed referral code'; end if;
+  n := n + 1;
+
+  select count(*) into cnt from pg_class cl join pg_namespace ns on ns.oid = cl.relnamespace
+    where ns.nspname = 'public' and cl.relkind = 'r' and not cl.relrowsecurity;
+  if cnt <> 0 then raise exception 'FAIL: % public table(s) have RLS disabled', cnt; end if;
+  n := n + 1;
+
+  -- Rotating again must leave exactly one active row (single-device lock).
+  perform public.rotate_device_session(a, 'hash-a-2', 'test');
+  select count(*) into cnt from public.device_sessions where user_id = a and revoked_at is null;
+  if cnt <> 1 then raise exception 'FAIL: rotate_device_session left % active rows for A', cnt; end if;
+  select count(*) into cnt from public.device_sessions where user_id = a;
+  if cnt <> 2 then raise exception 'FAIL: rotate_device_session should keep the old row as revoked'; end if;
+  n := n + 1;
+
+  ok := false;
+  begin
+    insert into public.device_sessions (user_id, token_hash) values (a, 'second-active');
+  exception when unique_violation then ok := true;
+  end;
+  if not ok then raise exception 'FAIL: database allowed two active device rows for one user'; end if;
+  n := n + 1;
+
+  -- ===== Student A =====
+  perform set_config('request.jwt.claims', json_build_object('sub', a::text, 'role', 'authenticated')::text, true);
+  set local role authenticated;
+
+  select count(*) into cnt from public.profiles where id <> a;
+  if cnt <> 0 then raise exception 'FAIL: A can read other users'' profiles'; end if;
+  select count(*) into cnt from public.profiles where id = a;
+  if cnt <> 1 then raise exception 'FAIL: A cannot read own profile'; end if;
+  n := n + 2;
+
+  select count(*) into cnt from public.attempts where user_id <> a;
+  if cnt <> 0 then raise exception 'FAIL: A can read other users'' attempts'; end if;
+  select count(*) into cnt from public.attempts where user_id = a;
+  if cnt <> 1 then raise exception 'FAIL: A cannot read own attempts'; end if;
+  n := n + 2;
+
+  select count(*) into cnt from public.attempt_questions where attempt_id = att_b;
+  if cnt <> 0 then raise exception 'FAIL: A can read B''s attempt questions'; end if;
+  select count(*) into cnt from public.attempt_questions where attempt_id = att_a;
+  if cnt <> 1 then raise exception 'FAIL: A cannot read own attempt questions'; end if;
+  n := n + 2;
+
+  select count(*) into cnt from public.bookmarks where user_id <> a;
+  if cnt <> 0 then raise exception 'FAIL: A can read other users'' bookmarks'; end if;
+  select count(*) into cnt from public.payments where user_id <> a;
+  if cnt <> 0 then raise exception 'FAIL: A can read other users'' payments'; end if;
+  select count(*) into cnt from public.subscriptions where user_id <> a;
+  if cnt <> 0 then raise exception 'FAIL: A can read other users'' subscriptions'; end if;
+  select count(*) into cnt from public.device_sessions where user_id <> a;
+  if cnt <> 0 then raise exception 'FAIL: A can read other users'' device sessions'; end if;
+  select count(*) into cnt from public.question_reports where user_id <> a;
+  if cnt <> 0 then raise exception 'FAIL: A can read other users'' question reports'; end if;
+  n := n + 5;
+
+  select count(*) into cnt from public.payments where user_id = a;
+  if cnt <> 1 then raise exception 'FAIL: A cannot read own payment'; end if;
+  select count(*) into cnt from public.subscriptions where user_id = a;
+  if cnt <> 1 then raise exception 'FAIL: A cannot read own subscription'; end if;
+  n := n + 2;
+
+  select count(*) into cnt from public.question_solutions;
+  if cnt <> 0 then raise exception 'FAIL: A can read question_solutions (% rows)', cnt; end if;
+  select count(*) into cnt from public.payment_events;
+  if cnt <> 0 then raise exception 'FAIL: A can read payment_events'; end if;
+  n := n + 2;
+
+  -- Subscribed student sees published questions only.
+  select count(*) into cnt from public.questions where id in (q1, q2);
+  if cnt <> 1 then raise exception 'FAIL: A should see exactly the published question, saw %', cnt; end if;
+  n := n + 1;
+
+  -- A cannot change own role (column-level grant), but can change own name.
+  ok := false;
+  begin
+    update public.profiles set role = 'admin' where id = a;
+  exception when insufficient_privilege then ok := true;
+  end;
+  if not ok then raise exception 'FAIL: A could change own role'; end if;
+  n := n + 1;
+
+  update public.profiles set full_name = 'Student A2' where id = a;
+  get diagnostics rc = row_count;
+  if rc <> 1 then raise exception 'FAIL: A cannot update own full_name'; end if;
+  update public.profiles set full_name = 'hacked' where id = b;
+  get diagnostics rc = row_count;
+  if rc <> 0 then raise exception 'FAIL: A could update B''s profile'; end if;
+  n := n + 2;
+
+  -- No direct writes to server-only tables.
+  ok := false;
+  begin
+    insert into public.attempts (user_id, mode) values (a, 'practice');
+  exception when insufficient_privilege then ok := true;
+  end;
+  if not ok then raise exception 'FAIL: A could insert into attempts directly'; end if;
+
+  ok := false;
+  begin
+    insert into public.subscriptions (user_id, plan_id, payment_id, starts_at, ends_at)
+    values (a, p, pay_a, now(), now() + interval '1 year');
+  exception when insufficient_privilege then ok := true;
+  end;
+  if not ok then raise exception 'FAIL: A could insert a subscription'; end if;
+
+  ok := false;
+  begin
+    insert into public.payments (user_id, plan_id, razorpay_order_id, amount_paise)
+    values (a, p, 'forged', 1);
+  exception when insufficient_privilege then ok := true;
+  end;
+  if not ok then raise exception 'FAIL: A could insert a payment'; end if;
+
+  ok := false;
+  begin
+    perform public.rotate_device_session(a, 'forged', 'x');
+  exception when insufficient_privilege then ok := true;
+  end;
+  if not ok then raise exception 'FAIL: A could call rotate_device_session'; end if;
+  n := n + 4;
+
+  -- Own writes allowed, someone else's not.
+  ok := false;
+  begin
+    insert into public.bookmarks (user_id, question_id) values (b, q2);
+  exception when insufficient_privilege then ok := true;
+  end;
+  if not ok then raise exception 'FAIL: A could bookmark as B'; end if;
+  insert into public.bookmarks (user_id, question_id) values (a, q2);
+  n := n + 2;
+
+  ok := false;
+  begin
+    insert into public.subjects (name, slug) values ('Nope', 'nope-' || a);
+  exception when insufficient_privilege then ok := true;
+  end;
+  if not ok then raise exception 'FAIL: A could create a subject'; end if;
+  n := n + 1;
+
+  insert into public.question_reports (question_id, user_id, reason) values (q2, a, 'wrong answer');
+  ok := false;
+  begin
+    insert into public.question_reports (question_id, user_id, reason, status) values (q2, a, 'x', 'resolved');
+  exception when insufficient_privilege then ok := true;
+  end;
+  if not ok then raise exception 'FAIL: A could file a report that is already resolved'; end if;
+  update public.question_reports set status = 'dismissed' where user_id = a;
+  get diagnostics rc = row_count;
+  if rc <> 0 then raise exception 'FAIL: A could change a report''s status'; end if;
+  n := n + 3;
+
+  if not public.current_user_has_active_subscription() then raise exception 'FAIL: A should have an active subscription'; end if;
+  n := n + 1;
+
+  -- The parameterised check is server-only: A must not be able to probe B.
+  ok := false;
+  begin
+    perform public.has_active_subscription(b);
+  exception when insufficient_privilege then ok := true;
+  end;
+  if not ok then raise exception 'FAIL: A could call has_active_subscription for another user'; end if;
+  n := n + 1;
+  reset role;
+
+  -- ===== Student D (subscription expired by date) =====
+  perform set_config('request.jwt.claims', json_build_object('sub', d::text, 'role', 'authenticated')::text, true);
+  set local role authenticated;
+
+  if public.current_user_has_active_subscription() then raise exception 'FAIL: expired subscription counted as active'; end if;
+  select count(*) into cnt from public.questions where id in (q1, q2);
+  if cnt <> 0 then raise exception 'FAIL: D sees questions without an active subscription'; end if;
+  select count(*) into cnt from public.subjects where id = s;
+  if cnt <> 1 then raise exception 'FAIL: D cannot see active subjects'; end if;
+  n := n + 3;
+  reset role;
+
+  -- ===== Anonymous visitor =====
+  perform set_config('request.jwt.claims', '{"role":"anon"}', true);
+  set local role anon;
+
+  select count(*) into cnt from public.subjects where id = s;
+  if cnt <> 1 then raise exception 'FAIL: anon cannot see active subjects'; end if;
+  select count(*) into cnt from public.plans where id = p;
+  if cnt <> 1 then raise exception 'FAIL: anon cannot see active plans'; end if;
+  n := n + 2;
+
+  ok := false;
+  begin
+    perform count(*) from public.questions;
+  exception when insufficient_privilege then ok := true;
+  end;
+  if not ok then raise exception 'FAIL: anon can query questions'; end if;
+
+  ok := false;
+  begin
+    perform count(*) from public.profiles;
+  exception when insufficient_privilege then ok := true;
+  end;
+  if not ok then raise exception 'FAIL: anon can query profiles'; end if;
+  n := n + 2;
+  reset role;
+
+  -- ===== Admin =====
+  perform set_config('request.jwt.claims', json_build_object('sub', adm::text, 'role', 'authenticated')::text, true);
+  set local role authenticated;
+
+  select count(*) into cnt from public.profiles where id in (a, b, d, adm);
+  if cnt <> 4 then raise exception 'FAIL: admin should read all 4 test profiles, saw %', cnt; end if;
+  select count(*) into cnt from public.questions where id in (q1, q2);
+  if cnt <> 2 then raise exception 'FAIL: admin should see draft and published questions'; end if;
+  select count(*) into cnt from public.question_solutions where question_id in (q1, q2);
+  if cnt <> 2 then raise exception 'FAIL: admin cannot read solutions'; end if;
+  select count(*) into cnt from public.payments where user_id in (a, b, d);
+  if cnt <> 3 then raise exception 'FAIL: admin cannot read all payments'; end if;
+  select count(*) into cnt from public.attempts where id in (att_a, att_b);
+  if cnt <> 2 then raise exception 'FAIL: admin cannot read all attempts'; end if;
+  select count(*) into cnt from public.payment_events where razorpay_event_id = 'evt_rls_' || a;
+  if cnt <> 1 then raise exception 'FAIL: admin cannot read payment_events'; end if;
+  n := n + 6;
+
+  insert into public.subjects (name, slug) values ('Admin made ' || adm, 'admin-made-' || adm);
+  update public.question_reports set status = 'resolved', resolved_by = adm, resolved_at = now() where user_id = a;
+  get diagnostics rc = row_count;
+  if rc < 1 then raise exception 'FAIL: admin cannot resolve reports'; end if;
+  n := n + 2;
+  reset role;
+
+  -- ===== service_role (the server's admin client) =====
+  perform set_config('request.jwt.claims', '{"role":"service_role"}', true);
+  set local role service_role;
+
+  select count(*) into cnt from public.question_solutions where question_id in (q1, q2);
+  if cnt <> 2 then raise exception 'FAIL: service_role cannot read solutions'; end if;
+  perform public.rotate_device_session(b, 'hash-b-2', 'test');
+  if not public.has_active_subscription(b) then raise exception 'FAIL: service_role should see B as subscribed'; end if;
+  if public.has_active_subscription(d) then raise exception 'FAIL: service_role should see D as not subscribed'; end if;
+  n := n + 4;
+  reset role;
+
+  raise exception 'PASS: % RLS checks passed (transaction rolled back, no data kept)', n;
+end;
+$$;

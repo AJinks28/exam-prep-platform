@@ -19,4 +19,6 @@ Read docs/PROJECT_APPROACH.md first (§0 rules, §1 current status, §3 scope). 
 - `npm run format` / `npm run format:check`: Prettier (markdown files are excluded)
 - `npx supabase migration new <name>`, then `npx supabase db push --linked` (never edit an applied migration)
 - `npx supabase gen types typescript --linked > src/types/database.ts` after each migration
+- `npx supabase db query --linked -f supabase/tests/rls.sql`: RLS proof; success is an error starting `PASS:` (it always rolls back). Run after any migration touching policies, grants or functions
+- `npx supabase db query --linked -f supabase/seed.sql`: sample data (safe to re-run)
 - `npm run build` also generates the Next route types that `typecheck` needs on a fresh clone
