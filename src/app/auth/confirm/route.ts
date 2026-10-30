@@ -37,6 +37,6 @@ export async function GET(request: NextRequest) {
 
   // Signup confirmation also signs the user in. Sign out so they log in normally,
   // which is where the single-device lock is set up (W1-07).
-  await supabase.auth.signOut();
+  await supabase.auth.signOut({ scope: "local" });
   redirect("/login?verified=1");
 }

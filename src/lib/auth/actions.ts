@@ -3,6 +3,11 @@
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import type { ActionResult } from "@/lib/action-result";
+import {
+  clearDeviceCookie,
+  revokeDeviceSessions,
+  startDeviceSession,
+} from "@/lib/auth/device";
 import { safeNextPath } from "@/lib/auth/redirect";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
@@ -125,7 +130,7 @@ export async function login(
   if (!parsed.success) return invalid(parsed.error);
 
   const supabase = await createClient();
-  const { error } = await supabase.auth.signInWithPassword(parsed.data);
+  const { data, error } = await supabase.auth.signInWithPassword(parsed.data);
 
   if (error) {
     if (error.code === "email_not_confirmed") {
@@ -145,14 +150,47 @@ export async function login(
     return { ok: false, error: GENERIC_ERROR };
   }
 
-  // W1-07: for students, rotate the device session and set the dsid cookie here.
+  // Single-device lock (section 10.3). Students only; admins are exempt (DEC-13).
+  // Fail closed: if the lock cannot be set up, do not leave them logged in.
+  const { data: profile, error: profileError } = await supabase
+    .from("profiles")
+    .select("role")
+    .eq("id", data.user.id)
+    .maybeSingle();
+  if (profileError || !profile) {
+    await supabase.auth.signOut({ scope: "local" });
+    console.error("[auth:login-profile]", profileError?.code ?? "missing");
+    return { ok: false, error: GENERIC_ERROR };
+  }
+  if (profile.role === "student") {
+    try {
+      await startDeviceSession(data.user.id);
+    } catch (e) {
+      await supabase.auth.signOut({ scope: "local" });
+      console.error("[auth:login-device]", e instanceof Error ? e.message : e);
+      return { ok: false, error: GENERIC_ERROR };
+    }
+    // Revokes the other devices' refresh tokens. Their access tokens live on until
+    // they expire, which is why requireUser() also checks the device row.
+    await supabase.auth.signOut({ scope: "others" });
+  }
+
   redirect(safeNextPath(fields.next));
 }
 
 export async function logout(): Promise<void> {
   const supabase = await createClient();
-  // W1-07: also revoke the device session row before signing out.
-  await supabase.auth.signOut();
+  const { data } = await supabase.auth.getClaims();
+  if (data?.claims) {
+    try {
+      await revokeDeviceSessions(data.claims.sub);
+    } catch (e) {
+      // Still sign out locally; the stale row is replaced at the next login.
+      console.error("[auth:logout-revoke]", e instanceof Error ? e.message : e);
+    }
+  }
+  await clearDeviceCookie();
+  await supabase.auth.signOut({ scope: "local" });
   redirect("/login");
 }
 
@@ -204,6 +242,17 @@ export async function resetPassword(
     };
   }
 
+  // Revoke the device row first (AC-AUTH-04, section 10.1). If this fails nothing
+  // has changed yet. If the password change below fails, the user just logs in
+  // again: the safe direction.
+  try {
+    await revokeDeviceSessions(claims.claims.sub);
+  } catch (e) {
+    console.error("[auth:reset-revoke]", e instanceof Error ? e.message : e);
+    return { ok: false, error: GENERIC_ERROR };
+  }
+  await clearDeviceCookie();
+
   const { error } = await supabase.auth.updateUser({
     password: parsed.data.password,
   });
@@ -229,7 +278,6 @@ export async function resetPassword(
   }
 
   // Revoke every session of this user, including other devices (AC-AUTH-04).
-  // W1-07: also revoke the device_sessions row.
   await supabase.auth.signOut({ scope: "global" });
   redirect("/login?reset=1");
 }
