@@ -38,21 +38,27 @@ This document is the shared reference for everyone working on this repo, includi
 
 *Agents: update this section at the end of every session.*
 
-**As of 2026-10-29**
+**As of 2026-10-30 (end of Week 1)**
 
-- Done: private GitHub repo created on the owner's personal account; local repo set up with repo-local identity and SSH key; initial commit (`README.md`, `.gitignore`) pushed to `main`.
-- Done: this approach document written, reviewed, and approved by the owner; added at `docs/PROJECT_APPROACH.md`.
-- Done (local branches, not pushed): `CLAUDE.md` and `.claude/settings.json` on `chore/claude-setup`; W1-02 Next.js scaffold on `feat/setup-nextjs-scaffold` (Next 16.4.3, React 19.3.0, Tailwind 4, ESLint, Prettier; lint, typecheck, and build pass; `cacheComponents` and `partialPrefetching` turned off, DEC-23). shadcn/ui is not installed yet.
-- Done (local branch `feat/supabase-clients`, not pushed): W1-03. Supabase dev project `exam-prep-dev` created in the owner's personal account (region eu-west-1 Ireland; choose Mumbai for production, OQ-16). Email confirmation on, Site URL set to localhost. `.env.local` filled in by the owner. `src/lib/env.ts` and the user, admin and proxy-helper clients are in `src/lib/supabase/`. Smoke-tested against the real project: env validation, proxy refresh, user client and admin client all work; a missing variable fails with a clear error that lists names only.
-- Done (local branch `feat/db-migrations`, not pushed): W1-04. Supabase CLI 2.122.0 added as a pinned dev dependency, `supabase init` and `supabase link` done. Migration 1 (`20261029091840_create_enums_and_tables.sql`) applied to the dev project and verified by query: 15 tables, all with RLS on and no policies yet (default deny), 9 enums, all §8 indexes. Types generated into `src/types/database.ts`. The CLI links through the management API, so no database password was needed.
-- Done (local branch `feat/db-policies`, not pushed): W1-05. Migration 2 (`20261029093237_rls_policies_functions_triggers.sql`) applied to the dev project: helper functions, signup trigger, `updated_at` triggers, privileges revoked then granted back per §9, 31 RLS policies. `supabase/tests/rls.sql` passes (56 checks, rolls back, no data kept). `supabase/seed.sql` applied (3 subjects, 6 chapters, 18 sample questions, 3 placeholder plans); running it again changes nothing.
-- Done (local branch `feat/auth-pages`, not pushed): W1-06. shadcn/ui (radix, neutral); zod schemas; server actions for register, login, logout, forgot and reset password; `/auth/confirm`; `requireUser()` / `requireAdmin()`; `src/proxy.ts` route guards; auth pages and placeholder `/dashboard` and `/admin`. Tested in a real browser against the dev project with throwaway users (deleted afterwards): AC-AUTH-02, 03, 04, 07 and 08 pass, plus open-redirect attempts, duplicate mobile, and 360 px layout. Not yet tested: real emails (verification and reset). They need custom SMTP first; the links were tested with admin-generated tokens.
-- Owner action, deferred to the OQ-15 task (needed by 9 Nov): set up custom SMTP. Supabase's built-in sender cannot edit email templates (the source is locked), so the templates below can only be set after that. Confirm signup link `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=email`; Reset password link `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=recovery&next=/reset-password`. Then try one real registration and one real reset with a team-member address.
-- Done (local branch `feat/device-lock`, not pushed): W1-07. Device helpers, Vitest (43 unit tests), lock wired into login, logout, password reset and `requireUser()`, bounce route `/auth/signout`. The whole §10.3 test matrix passed in a real browser with two devices: bounce on the second login (AC-AUTH-05), the active device unaffected, deleted and tampered cookies bounced, several tabs fine, logout revokes the row and replaying copied cookies is rejected (AC-AUTH-06), admins unrestricted on two browsers, password reset revokes the device. The database never held more than one active row per user.
-- Done (local branch `feat/homepage`, not pushed): W1-08. Homepage at `/` with every §14 section in order (header, hero, description, prep tips, subjects and pricing from the database, how it works, testimonials, FAQ, final CTA, footer), shared `(marketing)` layout, all copy in `src/content/home.ts` (placeholder, DEC-20), ₹ en-IN and plan-length formatting with tests. Tested in a browser: AC-HOME-01 (all sections, no horizontal scroll at 360, 768 and 1280 px), AC-HOME-02 (visitor CTAs go to `/register`, logged-in to `/subscribe`; header shows Dashboard or Admin), AC-HOME-03 (subjects and plans come from the database). Known until later tasks: the footer links 404 until W5-01 (AC-STATIC-01) and the logged-in CTAs 404 until `/subscribe` exists in W4-01.
-- Not started: README and wrap-up (W1-09). No code was carried over from the previous developer; this is a build from scratch.
-- Owner target: complete all Week 1 work (§19, W1-xx); the original 28 Oct date has slipped by a day.
-- Next action: W1-09 (README run instructions for a clean clone, update §1 and §19, push after owner approval). Then Week 2 (W2-01 admin shell). Open for the owner: brand assets and platform name (OQ-11), real homepage copy (OQ-12), and custom SMTP (OQ-15, needed by 9 Nov).
+**Done: all of Week 1 (W1-01 to W1-09).** A build from scratch; no code was carried over from the previous developer.
+
+- **Foundation:** Next.js 16.4.3 (App Router, `src/`, `@/*`), React 19.3.0, strict TypeScript, Tailwind 4, shadcn/ui (radix, neutral), ESLint, Prettier, Vitest 4. Typed, validated env (`src/lib/env.ts`) and the user, admin and proxy-helper Supabase clients.
+- **Database (dev project `exam-prep-dev`, region eu-west-1; choose Mumbai for production, OQ-16):** migration 1 (15 tables, 9 enums, indexes, constraints) and migration 2 (helper functions, signup trigger, privileges revoked then granted back, 31 RLS policies) applied. `supabase/tests/rls.sql` passes (56 checks, rolls back). Sample data in `supabase/seed.sql`. Types in `src/types/database.ts`.
+- **Auth:** register, login, logout, forgot and reset password, `/auth/confirm`, `requireUser()` / `requireAdmin()`, route guards in `src/proxy.ts`. Single-device lock complete (DEC-27): the whole §10.3 test matrix passed with two devices. Verified in a browser: AC-AUTH-02, 03, 04, 05, 06, 07, 08, and the validation side of AC-AUTH-01.
+- **Homepage:** every §14 section, content in `src/content/home.ts` (placeholder, DEC-20), subjects and pricing from the database. AC-HOME-01, 02 and 03 verified at 360, 768 and 1280 px.
+- **Quality:** lint, typecheck, build and 56 unit tests pass. A fresh clone was checked against the README: `npm ci`, typecheck, lint, format, tests, a build with the variables set, and the homepage served from the dev database.
+- **Git:** work is on stacked branches, each pushed: `chore/claude-setup`, `feat/setup-nextjs-scaffold`, `feat/supabase-clients`, `feat/db-migrations`, `feat/db-policies`, `feat/auth-pages`, `feat/device-lock`, `feat/homepage`. Nothing is merged: `main` is still at the docs commit. Merging is the owner's decision.
+
+**Known gaps (expected at this point)**
+
+- Real verification and reset emails are untested. They need custom SMTP first (OQ-15, needed by 9 Nov), then the email templates in §15.
+- Footer links 404 until W5-01; the logged-in CTAs 404 until `/subscribe` exists (W4-01). `/dashboard` and `/admin` are placeholders (W3-05, W2-01).
+- `npm audit` reports 3 low findings (`deepmerge`, inside the shadcn CLI dev tool). The suggested fix is a breaking downgrade. Review in W5-04.
+- Registration reveals whether a mobile number is registered (DEC-28, RISK-13); add rate limiting before launch.
+
+**Waiting on others:** brand assets and platform name (OQ-11, were due 30 Oct), real homepage copy (OQ-12), subject list and first MCQs from the client (due 6 Nov), custom SMTP account (OQ-15).
+
+**Next action:** Week 2, starting with W2-01 (admin shell, guard, navigation), then W2-02 subjects and chapters, W2-03 questions with image upload, W2-04 bulk upload, W2-05 practice mode, W2-06 bookmarks.
 
 ---
 
@@ -636,7 +642,7 @@ Legend: `[ ]` to do · `[~]` in progress · `[x]` done. *Agents: tick items and 
 - [x] W1-06 (2026-10-30) Auth pages and actions: register, login, logout, `/auth/confirm`, forgot and reset password; `requireUser()`; `proxy.ts` route guards
 - [x] W1-07 (2026-10-30) Single-device lock (§10.3): `rotate_device_session`, cookie, guard, bounce message; run the test matrix
 - [x] W1-08 (2026-10-30) Homepage (§14) with placeholder content
-- [ ] W1-09 Wrap-up: README run instructions, update §1 and §19, push after owner approval
+- [x] W1-09 (2026-10-30) Wrap-up: README run instructions, update §1 and §19, push after owner approval
 
 **Week 2 — 2 to 8 Nov**
 

@@ -40,7 +40,7 @@ The project reference (scope, data model, security rules, decisions, task list a
    | `SUPABASE_SECRET_KEY`                  | Secret key, `sb_secret_...` (server only, never expose it)     |
    | `NEXT_PUBLIC_RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` | Leave empty until payments are built |
 
-   `.env.local` is git-ignored. Never commit real values. If a required variable is missing, the app stops with an error that names it.
+   `.env.local` is git-ignored. Never commit real values. These variables are needed for `npm run dev`, `npm run build` and `npm start`. If a required one is missing, the app (or the build) stops with an error that names it.
 
 4. **Create the database.** Log in, link the project (use the project id from the dashboard URL), then apply the migrations:
 
