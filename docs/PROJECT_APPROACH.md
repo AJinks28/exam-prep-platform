@@ -46,9 +46,11 @@ This document is the shared reference for everyone working on this repo, includi
 - Done (local branch `feat/supabase-clients`, not pushed): W1-03. Supabase dev project `exam-prep-dev` created in the owner's personal account (region eu-west-1 Ireland; choose Mumbai for production, OQ-16). Email confirmation on, Site URL set to localhost. `.env.local` filled in by the owner. `src/lib/env.ts` and the user, admin and proxy-helper clients are in `src/lib/supabase/`. Smoke-tested against the real project: env validation, proxy refresh, user client and admin client all work; a missing variable fails with a clear error that lists names only.
 - Done (local branch `feat/db-migrations`, not pushed): W1-04. Supabase CLI 2.122.0 added as a pinned dev dependency, `supabase init` and `supabase link` done. Migration 1 (`20261029091840_create_enums_and_tables.sql`) applied to the dev project and verified by query: 15 tables, all with RLS on and no policies yet (default deny), 9 enums, all §8 indexes. Types generated into `src/types/database.ts`. The CLI links through the management API, so no database password was needed.
 - Done (local branch `feat/db-policies`, not pushed): W1-05. Migration 2 (`20261029093237_rls_policies_functions_triggers.sql`) applied to the dev project: helper functions, signup trigger, `updated_at` triggers, privileges revoked then granted back per §9, 31 RLS policies. `supabase/tests/rls.sql` passes (56 checks, rolls back, no data kept). `supabase/seed.sql` applied (3 subjects, 6 chapters, 18 sample questions, 3 placeholder plans); running it again changes nothing.
-- Not started: auth pages, device lock, homepage. No code was carried over from the previous developer; this is a build from scratch.
+- Done (local branch `feat/auth-pages`, not pushed): W1-06. shadcn/ui (radix, neutral); zod schemas; server actions for register, login, logout, forgot and reset password; `/auth/confirm`; `requireUser()` / `requireAdmin()`; `src/proxy.ts` route guards; auth pages and placeholder `/dashboard` and `/admin`. Tested in a real browser against the dev project with throwaway users (deleted afterwards): AC-AUTH-02, 03, 04, 07 and 08 pass, plus open-redirect attempts, duplicate mobile, and 360 px layout. Not yet tested: a real signup email (needs the email templates below and a team-member address, because Supabase's default sender only emails the project team).
+- Owner action pending: in Supabase Auth, set the email templates: Confirm signup link `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=email`, Reset password link `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=recovery&next=/reset-password`.
+- Not started: device lock, homepage. No code was carried over from the previous developer; this is a build from scratch.
 - Owner target: complete all Week 1 work (§19, W1-xx); the original 28 Oct date has slipped by a day.
-- Next action: W1-06 (auth pages and actions: register, login, logout, `/auth/confirm`, forgot and reset password; `requireUser()`; `src/proxy.ts` route guards). shadcn/ui is not installed yet and will be needed for the forms. Signup metadata keys the trigger reads: `full_name`, `mobile`, `referral_code`; check mobile uniqueness in the action first, because a duplicate fails signup with a generic database error.
+- Next action: W1-07 (single-device lock): `rotate_device_session` call and `dsid` cookie on student login, device check in `requireUser()`, revoke on logout and password reset, a sign-out route for `/login?reason=other-device`, then the §10.3 test matrix.
 
 ---
 
@@ -153,7 +155,7 @@ Browser
   │  HTML / RSC payloads / form posts (server actions)
   ▼
 Next.js app (Node server)
-  ├─ proxy.ts ............ refresh auth cookies, device-lock check, route guards
+  ├─ proxy.ts ............ refresh auth cookies, optimistic route guards (no database calls)
   ├─ Server Components ... read data (user-scoped Supabase client, RLS applies)
   ├─ Server Actions ...... all writes (auth, attempts, bookmarks, admin CRUD)
   └─ Route Handlers ...... /api/payments/*, /api/webhooks/razorpay, file upload
@@ -347,7 +349,7 @@ This section is the design. The migrations in `supabase/migrations/` are the sou
    2. calls `rotate_device_session(uid, sha256(token), user_agent)`, which revokes the previous active row and inserts the new one, so the partial unique index guarantees at most one active device;
    3. sets the raw token in an `httpOnly` cookie (`dsid`);
    4. calls `supabase.auth.signOut({ scope: 'others' })` to revoke the other devices' refresh tokens. (This does not kill an already-issued access token, which is why the per-request check in step 3 exists.)
-3. Every protected request, via `proxy.ts` and again inside `requireUser()`, hashes the `dsid` cookie and checks that it matches the user's single non-revoked row. This check, not JWT expiry, is what makes the lock immediate.
+3. Every protected page and server action calls `requireUser()`, which hashes the `dsid` cookie and checks that it matches the user's single non-revoked row (DEC-27). This check, not JWT expiry, is what makes the lock immediate. `proxy.ts` does not query the database: Next runs it on every request, including prefetches, and its docs advise cookie-only checks there.
 4. If it does not match, the app signs the user out, clears the cookie, and redirects to `/login?reason=other-device` with a clear message.
 5. Logout sets `revoked_at` on the row and signs out locally.
 6. `last_seen_at` is updated at most once per few minutes, not on every request.
@@ -623,7 +625,7 @@ Legend: `[ ]` to do · `[~]` in progress · `[x]` done. *Agents: tick items and 
 - [x] W1-03 (2026-10-29) Create Supabase dev project; env vars; `src/lib/env.ts`; Supabase clients (server, admin, proxy helper)
 - [x] W1-04 (2026-10-29) Migration 1: enums and tables (§8) with indexes and constraints
 - [x] W1-05 (2026-10-30) Migration 2: functions, triggers, RLS policies and grants (§9); `supabase/tests/rls.sql`; `seed.sql` (sample subjects, chapters, questions, placeholder plans)
-- [ ] W1-06 Auth pages and actions: register, login, logout, `/auth/confirm`, forgot and reset password; `requireUser()`; `proxy.ts` route guards
+- [x] W1-06 (2026-10-30) Auth pages and actions: register, login, logout, `/auth/confirm`, forgot and reset password; `requireUser()`; `proxy.ts` route guards
 - [ ] W1-07 Single-device lock (§10.3): `rotate_device_session`, cookie, guard, bounce message; run the test matrix
 - [ ] W1-08 Homepage (§14) with placeholder content
 - [ ] W1-09 Wrap-up: README run instructions, update §1 and §19, push after owner approval
@@ -689,6 +691,9 @@ Legend: `[ ]` to do · `[~]` in progress · `[x]` done. *Agents: tick items and 
 | RISK-10 | Students try to cheat on timers | Server-authoritative deadlines; no proctoring is promised |
 | RISK-11 | Free-tier Supabase limits or auto-pause | Production on a paid plan; keep dev project active |
 | RISK-12 | Library APIs change (Next.js, Supabase) | Pin versions; follow the official docs for the installed versions |
+| RISK-13 | The "mobile already registered" message lets someone check whether a number has an account | Accepted for now (DEC-28); add per-IP rate limiting before launch (W5-04) |
+| RISK-14 | Email security scanners can open the verification link before the student does and use up the one-time token | Test with the client's mail provider; if it happens, switch the link to a confirm page with a button (record a decision) |
+| RISK-15 | Access tokens live until they expire, so a revoked Supabase session still passes `getClaims()` until then (up to the JWT lifetime) | The per-request device check (DEC-27) makes the single-device lock immediate; password reset also revokes the device row (W1-07) |
 
 ---
 
@@ -747,6 +752,9 @@ Defaults apply until answered. "Owner" means the developer/repo owner; "Client" 
 | DEC-24 | No browser Supabase client for now (auth runs through server actions), so auth cookies are `httpOnly`. `src/lib/env.ts` is `server-only`. Revisit only if a client-side auth feature needs the browser client | Decided | 2026-10-29 |
 | DEC-25 | Migration 1 tightens §8 slightly: subject and chapter names are unique case-insensitively (bulk upload matches case-insensitively); a question's chapter must belong to its subject (composite FK); `tests` scope must match `test_type`; `attempts` fields must match `mode`; `profiles.mobile` is nullable (still unique, format-checked) so non-form users do not break the signup trigger | Decided | 2026-10-29 |
 | DEC-26 | RLS is two layers: privileges are revoked from `anon` and `authenticated` and granted back minimally, then policies narrow rows. New `public` tables start with no API access. `has_active_subscription(uid)` and `rotate_device_session` are `service_role` only; users call `current_user_has_active_subscription()`, so they cannot probe other users' subscription status | Decided | 2026-10-30 |
+| DEC-27 | The authoritative single-device check runs inside `requireUser()` (every protected page and server action), not in `proxy.ts`. The proxy stays cookie-only because Next runs it on every request, prefetches included. Supersedes the "via proxy.ts" wording in the original §10.3 | Decided | 2026-10-30 |
+| DEC-28 | Signup tells the visitor when a mobile number is already registered (needed because mobile must be unique, OQ-08); the email path gives the same answer whether or not the address exists | Default (OQ-08) | 2026-10-30 |
+| DEC-29 | `cn()` is defined locally with `clsx` and `tailwind-merge`; the shadcn template's `cn` package is not a dependency | Decided | 2026-10-30 |
 
 ---
 
