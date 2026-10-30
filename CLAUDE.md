@@ -4,6 +4,7 @@ Read docs/PROJECT_APPROACH.md first (§0 rules, §1 current status, §3 scope). 
 ## Non-negotiables
 - Git identity: this repo uses a repo-local identity and SSH key. Before any commit, run `git config --show-origin user.email` and confirm it comes from `.git/config`. Never edit global git config, the remote, or the identity.
 - Do not push, force-push, merge to main, deploy, or run destructive commands (dropping data, `git reset --hard`, `rm -rf`) unless I explicitly ask in the current conversation.
+- Never use the GitHub CLI (`gh`) in this repo, and never log it in or switch its account (`gh auth ...`). The CLI on this machine is signed in to a different identity than this repo's, and that must never change. The owner opens, reviews and merges pull requests in the browser. If a task seems to need `gh`, stop and ask.
 - Never read, print, log, or commit secrets. `.env*` files are git-ignored. Server-only keys never go in client code or NEXT_PUBLIC_ variables.
 - Scope is fixed by §3 of the approach doc. Ask before adding features, pages, tables, or libraries.
 - Database changes only through new files in supabase/migrations/. Enable RLS on every new table in the same migration.

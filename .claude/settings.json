@@ -4,6 +4,7 @@
     "deny": [
       "Bash(git push *)",
       "Bash(git config --global *)",
+      "Bash(gh *)",
       "Read(**/.env)",
       "Read(**/.env.local)",
       "Read(**/.env.*.local)",
