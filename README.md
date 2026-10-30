@@ -2,4 +2,118 @@
 
 Subscription-based MCQ practice and mock-test platform with a student app and an admin console.
 
-Stack: Next.js, React, Tailwind CSS, Supabase, Razorpay.
+Stack: Next.js 16 (App Router), React, TypeScript, Tailwind CSS, shadcn/ui, Supabase (Postgres, Auth, Storage), Razorpay.
+
+The project reference (scope, data model, security rules, decisions, task list and current status) is [docs/PROJECT_APPROACH.md](docs/PROJECT_APPROACH.md). Read it before changing anything. [CLAUDE.md](CLAUDE.md) holds the short rules for AI agents.
+
+## Requirements
+
+- Node.js 20.9 or newer, and npm
+- A Supabase project (the free plan is enough for development)
+- Git. The Supabase CLI is installed by `npm ci`; use it through `npx supabase`, no global install needed.
+
+## Run it locally from a clean clone
+
+1. **Install dependencies**
+
+   ```bash
+   git clone <repository-url>
+   cd exam-prep-platform
+   npm ci
+   ```
+
+2. **Create a Supabase project** at <https://supabase.com/dashboard>. Then, in the dashboard:
+   - Authentication, Sign In / Providers, Email: keep **Confirm email** on and set the minimum password length to 8.
+   - Authentication, URL Configuration: set **Site URL** to `http://localhost:3000` and add `http://localhost:3000/**` to **Redirect URLs**.
+
+3. **Set the environment variables.** Copy the template and fill it in (Project Settings, API Keys for the three Supabase values):
+
+   ```bash
+   cp .env.example .env.local
+   ```
+
+   | Variable                               | Value                                                          |
+   | -------------------------------------- | -------------------------------------------------------------- |
+   | `NEXT_PUBLIC_SITE_URL`                 | `http://localhost:3000`                                        |
+   | `NEXT_PUBLIC_SUPABASE_URL`             | Project URL, `https://<project-id>.supabase.co`                |
+   | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Publishable key, `sb_publishable_...`                          |
+   | `SUPABASE_SECRET_KEY`                  | Secret key, `sb_secret_...` (server only, never expose it)     |
+   | `NEXT_PUBLIC_RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` | Leave empty until payments are built |
+
+   `.env.local` is git-ignored. Never commit real values. If a required variable is missing, the app stops with an error that names it.
+
+4. **Create the database.** Log in, link the project (use the project id from the dashboard URL), then apply the migrations:
+
+   ```bash
+   npx supabase login
+   npx supabase link --project-ref <project-id>
+   npx supabase db push --linked
+   ```
+
+5. **Load sample data** (3 subjects, 6 chapters, 18 questions with solutions, 3 placeholder plans). Safe to run twice:
+
+   ```bash
+   npx supabase db query --linked -f supabase/seed.sql
+   ```
+
+6. **Start the app**
+
+   ```bash
+   npm run dev
+   ```
+
+   Open <http://localhost:3000>. Register, then verify your email (see the email note below) and log in.
+
+7. **Make yourself an admin.** There is no sign-up path to become an admin. Register normally, then in the Supabase SQL editor run (find your id under Authentication, Users):
+
+   ```sql
+   update profiles set role = 'admin' where id = '<your-user-id>';
+   ```
+
+### Email note
+
+Supabase's built-in email sender only delivers to members of your Supabase project and is heavily rate-limited. It also locks the email templates, and this app needs custom templates (see section 15 of the project reference). Until custom SMTP is configured, the verification and password-reset emails will not work for other people. To create a verified test user without email, use Authentication, Users, Add user in the dashboard with "Auto Confirm User" ticked.
+
+## Scripts
+
+| Command                                | What it does                                                         |
+| -------------------------------------- | -------------------------------------------------------------------- |
+| `npm run dev`                          | Development server on port 3000                                      |
+| `npm run build` / `npm start`          | Production build and server                                          |
+| `npm run lint`                         | ESLint                                                               |
+| `npm run typecheck`                    | Generates Next route types, then runs the TypeScript compiler        |
+| `npm test`                             | Unit tests (Vitest), pure logic only                                 |
+| `npm run format` / `format:check`      | Prettier                                                             |
+
+A task is done when lint, typecheck, build and tests all pass.
+
+## Database
+
+- Change the database only with a new file in `supabase/migrations/` (`npx supabase migration new <name>`), then `npx supabase db push --linked`. Never edit a migration that has been applied.
+- Every table has row level security on. After any migration that touches policies, grants or functions, run the isolation proof. A pass is reported as an error whose message starts with `PASS:` (the script always rolls back, so it keeps no data):
+
+  ```bash
+  npx supabase db query --linked -f supabase/tests/rls.sql
+  ```
+
+- After each migration, regenerate the types:
+
+  ```bash
+  npx supabase gen types typescript --linked > src/types/database.ts
+  ```
+
+## Layout
+
+```
+docs/                project reference (source of truth)
+supabase/            migrations, seed data, RLS test script
+src/app/             routes: (marketing), (auth), (student), admin, auth, api
+src/components/      ui (shadcn), auth, marketing
+src/content/         homepage copy (placeholder, easy to replace)
+src/lib/             env, supabase clients, auth, validation, formatting
+src/proxy.ts         session refresh and route guards (Next.js 16 proxy)
+```
+
+## Status
+
+See section 1 of the project reference for what is done and what is next.
