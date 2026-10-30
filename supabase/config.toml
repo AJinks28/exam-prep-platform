@@ -1,3 +1,10 @@
+# LOCAL DEVELOPMENT SETTINGS. DO NOT RUN `supabase config push` AGAINST A HOSTED PROJECT
+# WITHOUT READING THIS FILE FIRST. It would overwrite the project's Auth settings: the Site
+# URL and redirect URLs (localhost here), rate limits, email frequency and more. The
+# settings the app depends on (email confirmation on, minimum password 8, secure password
+# change on) are mirrored here on purpose so a push cannot turn them off. See section 15 of
+# docs/PROJECT_APPROACH.md.
+
 # For detailed configuration reference documentation, visit:
 # https://supabase.com/docs/guides/local-development/cli/config
 # A string used to distinguish different Supabase projects on the same host. Defaults to the
@@ -229,7 +236,7 @@ enable_confirmations = true
 # If enabled, users will need to reauthenticate or have logged in recently to change their password.
 secure_password_change = true
 # Controls the minimum amount of time that must pass before sending another signup confirmation or password reset email.
-max_frequency = "1s"
+max_frequency = "60s"
 # Number of characters used in the email OTP.
 otp_length = 6
 # Number of seconds before the email OTP expires (defaults to 1 hour).

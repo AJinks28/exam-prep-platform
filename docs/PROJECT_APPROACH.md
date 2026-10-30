@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Document status** | v1.1 — v1.0 approved by the owner on 2026-10-28; amended 2026-10-30 (see §23) |
+| **Document status** | v1.2 — v1.0 approved by the owner on 2026-10-28; amended 2026-10-30 (see §23) |
 | **Last updated** | 2026-10-30 (Fri) |
 | **Delivery deadline** | **Tuesday, 1 December 2026** |
 | **Client** | Harshvardhan |
@@ -44,13 +44,14 @@ This document is the shared reference for everyone working on this repo, includi
 **Done: all of Week 1 (W1-01 to W1-09).** A build from scratch; no code was carried over from the previous developer.
 
 - **Foundation:** Next.js 16.4.3 (App Router, `src/`, `@/*`), React 19.3.0, strict TypeScript, Tailwind 4, shadcn/ui (radix, neutral), ESLint, Prettier, Vitest 4. Typed, validated env (`src/lib/env.ts`) and the user, admin and proxy-helper Supabase clients.
-- **Database (dev project `exam-prep-dev`, region eu-west-1; choose Mumbai for production, OQ-16):** migration 1 (15 tables, 9 enums, indexes, constraints) and migration 2 (helper functions, signup trigger, privileges revoked then granted back, 31 RLS policies) applied. `supabase/tests/rls.sql` passes (56 checks, rolls back). Sample data in `supabase/seed.sql`. Types in `src/types/database.ts`.
+- **Database (dev project `exam-prep-dev`, region eu-west-1; choose Mumbai for production, OQ-16):** migration 1 (15 tables, 9 enums, indexes, constraints) and migration 2 (helper functions, signup trigger, privileges revoked then granted back, RLS policies), migration 3 and migration 4 (hardening from the two review rounds) applied; 30 RLS policies in total. `supabase/tests/rls.sql` passes (113 checks, rolls back; `npm run test:rls`). Sample data in `supabase/seed.sql`. Types in `src/types/database.ts`.
 - **Auth:** register, login, logout, forgot and reset password, `/auth/confirm`, `requireUser()` / `requireAdmin()`, route guards in `src/proxy.ts`. Single-device lock complete (DEC-27): the whole §10.3 test matrix passed with two devices. Verified in a browser: AC-AUTH-02, 05, 06, 07, 08 and the validation side of AC-AUTH-01. AC-AUTH-03 and 04 were verified with links generated through the admin API; real email delivery is untested until custom SMTP exists (OQ-15).
 - **Homepage:** every §14 section, content in `src/content/home.ts` (placeholder, DEC-20), subjects and pricing from the database. AC-HOME-01, 02 and 03 verified at 360, 768 and 1280 px.
-- **Quality:** lint, typecheck, build and 90 unit tests pass; the RLS proof has 80 checks. Manual QA results are in `docs/QA_CHECKLIST.md`. A fresh clone was checked against the README: `npm ci`, typecheck, lint, format, tests, a build with the variables set, and the homepage served from the dev database.
-- **Git:** the Week 1 work is pull request 1 (`feat/homepage` into `main`), opened and merged by the owner in the browser. `main` is still at the docs commit until then. The GitHub CLI is never used in this repo (RULE-6).
+- **Quality:** lint, typecheck, build and 107 unit tests pass (CI runs them on every push); the RLS proof has 113 checks. Manual QA results are in `docs/QA_CHECKLIST.md`. A fresh clone was checked against the README: `npm ci`, typecheck, lint, format, tests, a build with the variables set, and the homepage served from the dev database.
+- **Git:** the Week 1 work is pull request 1 (`feat/homepage` into `main`), opened by the owner in the browser, and to be reviewed and merged by the owner there. `main` is still at the docs commit until it is merged. The GitHub CLI is never used in this repo (RULE-6).
 
 - **PR 1 review (2026-10-30):** three independent reviews (security, correctness, delivery quality). Three bugs were reproduced in the running app and fixed: a redirect loop for a session without a profile, logout on a replaced device revoking the new device's lock, and `/auth/signout` logging out healthy sessions. Also fixed: password-reset order, `config.toml` that would have turned email confirmation off, missing security headers and error pages, answer-key protection (DEC-33), thin RLS proof (now mutation-checked), Node 22 minimum (DEC-32), unpinned dependencies, doc drift. Accepted and recorded: RISK-16, RISK-17.
+- **PR 1 second review (2026-10-30):** three fresh independent reviews of the fixed PR found no critical or high issues, and these defects, all fixed: the error page's Try again did nothing for server errors (it must call `retry()`), a spurious build error from swallowing Next's dynamic-render signal, forgot-password revealing account existence through a rate-limit message, deactivated subjects and chapters not hiding their questions, students able to read `is_correct` during a test, no way to resend a verification email, and no regression tests for the session and lock decisions (now pure functions with tests). The RLS proof grew from 80 to 113 checks and was mutation-checked again. Added: CI, `npm run test:rls`, engine-strict. Accepted and recorded: RISK-18; OQ-18.
 
 **Known gaps (expected at this point)**
 
@@ -155,6 +156,7 @@ Fixed delivery: **Tue 1 Dec 2026.** Revised plan (26 Oct) with the owner's Week 
 
 - Next.js 16 renamed `middleware.ts` to **`proxy.ts`** (exported function `proxy`); it runs on the Node.js runtime by default. `middleware.ts` still works but is deprecated. Use `proxy.ts`. Verify against the docs for the installed version.
 - Supabase now issues **publishable** (`sb_publishable_…`) and **secret** (`sb_secret_…`) keys; the older `anon` and `service_role` keys are being phased out (stated deadline: end of 2026). Use the new key names in env vars. If a project still shows legacy keys, they fill the same two slots.
+- `next build` uses Turbopack, and Tailwind runs through the `@tailwindcss/turbopack` rule in `next.config.ts` (there is no PostCSS config). Do not build with `--webpack`: it would lose Tailwind.
 - On the server, validate sessions with `supabase.auth.getClaims()` (or `getUser()`), never with `getSession()`.
 
 ---
@@ -315,7 +317,7 @@ This section is the design. The migrations in `supabase/migrations/` are the sou
 | `questions` | Select **published** rows only when `has_active_subscription(auth.uid())` | Full |
 | `question_solutions` | **No access.** Read only by server code (admin client) after the student answers or submits | **No API access.** Read and written only by server code with the admin client, after `requireAdmin()` (DEC-33) |
 | `tests` | Select published rows (logged in) | Full |
-| `attempts`, `attempt_questions` | Select own rows. **No direct writes**; all writes go through server code | Select all |
+| `attempts`, `attempt_questions` | Select own rows. **No direct writes**; all writes go through server code. `attempt_questions.is_correct` is not readable (column privilege): the server reveals results after Check or submit | Select all |
 | `bookmarks` | Full on own rows | Select all |
 | `question_reports` | Insert and select own | Full |
 | `plans` | Select active rows (anonymous too, for pricing) | Select (changes via migration) |
@@ -327,7 +329,8 @@ This section is the design. The migrations in `supabase/migrations/` are the sou
 
 - The admin (secret-key) client is created only in `src/lib/supabase/admin.ts`, marked `server-only`, and never imported by a Client Component.
 - Every server action and route handler starts with `requireUser()` or `requireAdmin()`. Checking in the UI alone is never enough.
-- Validate all input with zod. Reject unknown fields. Limit upload size and row counts.
+- Validate all input with zod. Reject unknown fields in JSON APIs, uploads and webhooks. The auth forms read only the fields they expect, because Next adds hidden fields to action form data (DEC-36). Limit upload size and row counts.
+- The auth actions (register, login, logout, forgot and reset password, resend verification) are the exception to "every server action starts with `requireUser()`": they run before or outside a normal session. Each validates its input with zod and gives the same answer whether or not an address exists.
 - Never put personal data (email, mobile) in URLs or logs.
 - Cookies: `httpOnly`, `sameSite=lax`, `secure` in production.
 - Send standard security headers (at minimum `X-Content-Type-Options`, `Referrer-Policy`, `X-Frame-Options`) via Next config. A strict CSP is a nice-to-have, not a blocker.
@@ -346,6 +349,7 @@ This section is the design. The migrations in `supabase/migrations/` are the sou
 - Verification uses the email link flow through `/auth/confirm` (token hash + `verifyOtp`). If the client later wants a typed 6-digit code, switch the email template to the `{{ .Token }}` variable and add an entry screen; record it as a decision.
 - Forgot password: `resetPasswordForEmail` → email link → `/auth/confirm?next=/reset-password` → `updateUser({ password })`. A reset revokes existing device sessions.
 - **Email delivery:** Supabase's default email sender is heavily rate-limited and meant for testing. A custom SMTP provider must be configured before client UAT (RISK-03, OQ-15). Until then the email templates cannot be edited (Supabase locks the template source on the built-in sender), so the `/auth/confirm` links in section 15 cannot be used.
+- **JWT signing keys:** the other-device message (AC-AUTH-05) relies on the project signing tokens with asymmetric keys (the default for new Supabase projects; the dev project uses them). Check it for every project (W5-05). With legacy symmetric keys a replaced device is still locked out, but it lands on a plain login page with no message.
 - **Secure password change:** turn it on in the Supabase Auth settings (it is also set in `supabase/config.toml`), so a stale session must re-authenticate before it can change a password.
 - **Admin bootstrap:** the first admin is created by signing up normally, then running `update profiles set role = 'admin' where id = '<uuid>'` in the SQL editor. There is no UI or signup path to become admin.
 
@@ -522,7 +526,7 @@ All env access goes through `src/lib/env.ts`, which validates with zod and fails
 
 **Migrations workflow:** `supabase init` → `supabase link` (dev project) → write SQL in `supabase/migrations/` → `supabase db push` → regenerate types with `supabase gen types typescript`.
 
-**Supabase Auth dashboard settings to configure:** Confirm email on; Site URL and redirect URLs for each environment; custom SMTP; email templates (verification and password reset); password minimum length 8; secure password change on. `supabase/config.toml` mirrors these settings: read it before ever running `supabase config push`.
+**Supabase Auth dashboard settings to configure:** Confirm email on; Site URL and redirect URLs for each environment; custom SMTP; email templates (verification and password reset); password minimum length 8; secure password change on; asymmetric JWT signing keys; OTP expiry no longer than 1 hour (or raise `EMAIL_LINK_EXPIRY_MINUTES` in `stale-signup.ts` with it). `supabase/config.toml` mirrors these settings: read it before ever running `supabase config push`.
 
 **Email template links** (editable only after custom SMTP is set up; use `{{ .TokenHash }}`, not `{{ .ConfirmationURL }}`):
 
@@ -547,7 +551,7 @@ All env access goes through `src/lib/env.ts`, which validates with zod and fails
 - **Components:** Server Components by default; add `"use client"` only when needed (timer, navigator, forms with local state).
 - **Data access** lives in `src/lib/…` functions, not scattered through components.
 - **Naming:** files `kebab-case`; React components `PascalCase`; DB `snake_case`.
-- **UI states:** every page has loading, empty, and error states. Use ₹ and `en-IN` number formatting and IST for display.
+- **UI states:** every page has loading, empty, and error states. Error and not-found pages exist at app level; `loading.tsx` files arrive with the data-heavy pages (W2 onwards), since today's pages render in one pass. Use ₹ and `en-IN` number formatting and IST for display.
 - **Accessibility basics:** labelled inputs, keyboard-reachable controls, sufficient contrast.
 - **Comments** explain *why*, not *what*.
 - **Branches and commits:** see RULE-6. `main` stays deployable.
@@ -670,6 +674,7 @@ Legend: `[ ]` to do · `[~]` in progress · `[x]` done. *Agents: tick items and 
 - [ ] W3-04 Report-a-question (student) and `/admin/reports`
 - [ ] W3-05 Student dashboard
 - [ ] W3-06 Demo preparation for **Fri 13 Nov** (seed data, walkthrough script, known-issues list)
+- [ ] W3-07 Committed browser test suite (Playwright) for auth, the device lock and the test engine, with a helper that creates and deletes throwaway users; run before the demo (the manual runs in `docs/QA_CHECKLIST.md` found the real bugs and are not reproducible today)
 
 **Week 4 — 16 to 22 Nov**
 
@@ -677,7 +682,7 @@ Legend: `[ ]` to do · `[~]` in progress · `[x]` done. *Agents: tick items and 
 - [ ] W4-02 Create-order, Checkout, verify route
 - [ ] W4-03 Webhook, `payment_events`, idempotent activation
 - [ ] W4-04 Subscription gating verified end to end
-- [ ] W4-05 Admin students and subscriptions views
+- [ ] W4-05 Admin students and subscriptions views, including an admin action to release or reassign a mobile number (OQ-18)
 - [ ] W4-06 Admin dashboard and test-performance view
 
 **Week 5 — 23 to 29 Nov**
@@ -685,7 +690,7 @@ Legend: `[ ]` to do · `[~]` in progress · `[x]` done. *Agents: tick items and 
 - [ ] W5-01 Static pages
 - [ ] W5-02 Full QA pass against §18
 - [ ] W5-03 Bug fixes and the one included revision round
-- [ ] W5-04 Security review: RLS audit, secrets, headers, dependency check
+- [ ] W5-04 Security review: RLS audit, secrets, headers, dependency check, and abuse protection (RISK-13, RISK-18): per-IP throttling of register, forwarding visitor IPs to Supabase Auth, a CAPTCHA, rate limits sized for exam-day traffic
 - [ ] W5-05 Production Supabase project (client account), migrations applied, SMTP configured
 - [ ] W5-06 Deployment preparation (Hostinger plan, env vars, domain, webhook URL)
 
@@ -715,10 +720,11 @@ Legend: `[ ]` to do · `[~]` in progress · `[x]` done. *Agents: tick items and 
 | RISK-11 | Free-tier Supabase limits or auto-pause | Production on a paid plan; keep dev project active |
 | RISK-12 | Library APIs change (Next.js, Supabase) | Pin versions; follow the official docs for the installed versions |
 | RISK-13 | The "mobile already registered" message lets someone check whether a number has an account | Accepted for now (DEC-28); add per-IP rate limiting before launch (W5-04) |
-| RISK-14 | Email security scanners can open the verification link before the student does and use up the one-time token | Test with the client's mail provider; if it happens, switch the link to a confirm page with a button (record a decision) |
+| RISK-14 | The verification and reset links are GET requests that change state. Email security scanners can open them before the student and use up the one-time token, and an attacker can send a victim a link for the attacker's own account (login CSRF; for a recovery link the victim ends up signed in as the attacker) | Test with the client's mail provider. If it happens, or before launch, switch the links to a confirm page with a button that posts the token (record a decision) |
 | RISK-15 | Access tokens live until they expire, so a revoked Supabase session still passes `getClaims()` until then (up to the JWT lifetime) | The per-request device check (DEC-27) makes the single-device lock immediate; password reset also revokes the device row (W1-07) |
-| RISK-16 | The single-device lock is enforced in application code, not in the data layer. Someone sharing a login could call the Supabase API directly with their own token and the publishable key and bypass it, and copying the cookies to a second browser also works | Accepted for now. The app never ships the key to the browser. Hardening option for later: put the device session id in the access token and check it in the `questions` policy |
+| RISK-16 | The single-device lock is enforced in application code, not in the data layer. Someone sharing a login could call the Supabase API directly with their own token and the publishable key and bypass it (a displaced device's token also works against the data API for up to the JWT lifetime, 1 hour), and copying the cookies to a second browser also works | Accepted for now. The app never ships the key to the browser, and answers are not exposed this way (content scraping and licence sharing are the exposure). Hardening path: read questions only through server code with the admin client after `requireUser()`, so students hold no data-API privileges, or put the device session id in the access token and check it in the `questions` policy |
 | RISK-17 | Two logins by the same student within milliseconds can each revoke the other's refresh token, leaving the lock winner silently signed out later | Accepted: only one device is ever active, so the effect is an occasional extra login |
+| RISK-18 | Supabase Auth rate limits are per IP (about 30 sign-ins or sign-ups and 30 token checks per 5 minutes, and 150 token refreshes). Every Auth call is made by the Next server, so they may all share the server's IP: anyone could trip the limit and lock everyone out, and exam-day traffic could too. Nothing forwards visitor IPs and there is no CAPTCHA | Not verified (needs a load test against the hosted project). Decide in W5-04: forward the visitor IP, raise the limits, add a CAPTCHA |
 
 ---
 
@@ -744,7 +750,8 @@ Defaults apply until answered. "Owner" means the developer/repo owner; "Client" 
 | OQ-14 | GST invoices needed? | Not included | Client | Week 4 |
 | OQ-15 | Which email/SMTP provider and whose account? | Free-tier transactional provider, set up under the client's account | Owner/Client | 9 Nov (hard blocker for real emails: the built-in sender cannot edit templates) |
 | OQ-16 | When do Supabase, Razorpay, hosting, and the repo transfer to the client? | Dev in the owner's accounts; production in the client's from Week 5; repo transferred at delivery | Owner/Client | Week 5 |
-| OQ-17 | Before the repo goes to the client, what happens to internal material in it? `docs/PROJECT_APPROACH.md` holds payment milestones, notes about the previous developer and the internal risk register, and the git history keeps every version | Move those parts to a private document, and hand over either the history as it is or a clean export | Owner | WD-03 |
+| OQ-17 | Before the repo goes to the client, what happens to internal material in it? `docs/PROJECT_APPROACH.md` holds payment milestones, notes about the previous developer and the internal risk register; `CLAUDE.md`, `AGENTS.md` and `.claude/settings.json` are committed too; every commit carries the owner's personal address and Claude co-author trailers; and the git history keeps every version | Move internal parts to a private document, and decide between handing over the history as it is and a clean (squashed) export. Decide before WD-03 | Owner | WD-03 |
+| OQ-18 | Mobile numbers are unique but never verified, so a confirmed account can hold someone else's number and there is no release path (a stranger can also claim a number through the Supabase signup API) | An admin action to release or reassign a number (W4-05); SMS OTP in a later phase (SMS is out of scope, section 3.2) | Owner/Client | W4-05 |
 
 ---
 
@@ -787,6 +794,11 @@ Defaults apply until answered. "Owner" means the developer/repo owner; "Client" 
 | DEC-33 | The answer key has no user-level access: the admin policy on `question_solutions` is dropped and every privilege revoked from `authenticated`. Admin screens use the admin client after `requireAdmin()` (migration 3). Supersedes the "Admin: Full" cell for that table in §9 | Decided | 2026-10-30 |
 | DEC-34 | A new registration may replace an account that holds the same mobile number only if that account never confirmed its email and is older than twice the email link lifetime, 2 hours (pure rule in `stale-signup.ts`; a test fails if `otp_expiry` in `config.toml` is raised without raising it). A recent unconfirmed signup is never deleted; a confirmed one keeps the number. Refines DEC-28 | Decided | 2026-10-30 |
 | DEC-35 | `/auth/signout` acts only when the session is really unusable (device replaced, or no profile). Healthy sessions are left alone, so a link on another site cannot log a user out. `next` can never point at `/auth/*` | Decided | 2026-10-30 |
+| DEC-36 | The auth forms read only the fields they expect and ignore the rest, because Next adds hidden fields to action form data. Rejecting unknown fields (section 9) applies to JSON APIs, uploads and webhooks | Decided | 2026-10-30 |
+| DEC-37 | The v1.1 amendments to the approved v1.0 (DEC-27 device check in `requireUser()`, DEC-32 Node 22, DEC-33 answer key via the admin client) were approved by the owner in conversation on 2026-10-30, as RULE-3 requires | Decided | 2026-10-30 |
+| DEC-38 | Forgot-password and resend-verification give the same answer whatever the address and whatever the mail outcome; only the per-IP limit is shown. Sending failures are logged, not shown, because they would reveal which addresses have accounts | Decided | 2026-10-30 |
+| DEC-39 | Deactivating a subject or chapter hides its questions (the `questions` policy checks `is_active` on both). Students cannot read `attempt_questions.is_correct` (migration 4) | Decided | 2026-10-30 |
+| DEC-40 | A resend-verification action and a button on the login form exist, so a pending signup is never a dead end | Decided | 2026-10-30 |
 
 ---
 
@@ -797,3 +809,4 @@ Defaults apply until answered. "Owner" means the developer/repo owner; "Client" 
 | 0.1 | 2026-10-28 | Initial draft for owner review |
 | 1.0 | 2026-10-28 | Approved by the owner; status section updated; added to the repo |
 | 1.1 | 2026-10-30 | Week 1 built; DEC-23 to DEC-35, RISK-13 to RISK-17 and OQ-17 added; Node 22 minimum; §9 answer-key access; §10.3 device check in `requireUser()`; §7 layout brought up to date |
+| 1.2 | 2026-10-30 | Second review round: DEC-36 to DEC-40, RISK-18, OQ-18 added; OQ-17 widened; W3-07 added; section 5 build note, section 9 and 10.1 notes; test, policy and check counts corrected |

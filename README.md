@@ -8,7 +8,7 @@ The project reference (scope, data model, security rules, decisions, task list a
 
 ## Requirements
 
-- Node.js 22 or newer (`.nvmrc` is set to 22), and npm
+- Node.js 22 or newer (`.nvmrc` is set to 22; `npm install` refuses to run on an older Node), and npm
 - A Supabase project (the free plan is enough for development)
 - Git. The Supabase CLI is installed by `npm ci`; use it through `npx supabase`, no global install needed.
 
@@ -25,6 +25,7 @@ The project reference (scope, data model, security rules, decisions, task list a
 2. **Create a Supabase project** at <https://supabase.com/dashboard>. Then, in the dashboard:
    - Authentication, Sign In / Providers, Email: keep **Confirm email** on, set the minimum password length to 8, and turn on **Secure password change**.
    - Authentication, URL Configuration: set **Site URL** to `http://localhost:3000` and add `http://localhost:3000/**` to **Redirect URLs**.
+   - Project Settings, JWT Keys: use asymmetric signing keys (the default for new projects). The "signed out because your account was used on another device" message depends on it.
 
 3. **Set the environment variables.** Copy the template and fill it in (Project Settings, API Keys for the three Supabase values):
 
@@ -34,7 +35,7 @@ The project reference (scope, data model, security rules, decisions, task list a
 
    | Variable                               | Value                                                          |
    | -------------------------------------- | -------------------------------------------------------------- |
-   | `NEXT_PUBLIC_SITE_URL`                 | `http://localhost:3000`                                        |
+   | `NEXT_PUBLIC_SITE_URL`                 | `http://localhost:3000` (optional, not used yet)               |
    | `NEXT_PUBLIC_SUPABASE_URL`             | Project URL, `https://<project-id>.supabase.co`                |
    | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Publishable key, `sb_publishable_...`                          |
    | `SUPABASE_SECRET_KEY`                  | Secret key, `sb_secret_...` (server only, never expose it)     |
@@ -42,7 +43,7 @@ The project reference (scope, data model, security rules, decisions, task list a
 
    `.env.local` is git-ignored. Never commit real values. These variables are needed for `npm run dev`, `npm run build` and `npm start`. If a required one is missing, the app (or the build) stops with an error that names it.
 
-4. **Create the database.** Log in, link the project (use the project id from the dashboard URL), then apply the migrations:
+4. **Create the database.** Log in, link the project (use the project id from the dashboard URL), then apply the migrations. The CLI may ask for the database password (Project Settings, Database):
 
    ```bash
    npx supabase login
@@ -62,7 +63,7 @@ The project reference (scope, data model, security rules, decisions, task list a
    npm run dev
    ```
 
-   Open <http://localhost:3000>. Register, then verify your email (see the email note below) and log in.
+   Open <http://localhost:3000>. Register, then verify your email and log in. The verification link only works once custom SMTP and the email templates exist (see the email note below).
 
 7. **Make yourself an admin.** There is no sign-up path to become an admin. Register normally, then in the Supabase SQL editor run (find your id under Authentication, Users):
 
@@ -83,6 +84,7 @@ Supabase's built-in email sender only delivers to members of your Supabase proje
 | `npm run lint`                         | ESLint                                                               |
 | `npm run typecheck`                    | Generates Next route types, then runs the TypeScript compiler        |
 | `npm test`                             | Unit tests (Vitest), pure logic only                                 |
+| `npm run test:rls`                     | The RLS proof against the linked Supabase project (development only) |
 | `npm run format` / `format:check`      | Prettier                                                             |
 
 A task is done when lint, typecheck, build and tests all pass.
@@ -93,7 +95,7 @@ A task is done when lint, typecheck, build and tests all pass.
 - Every table has row level security on, and the answer key (`question_solutions`) has no user-level access at all. After any migration that touches policies, grants or functions, run the isolation proof (development project only). A pass is reported as an error whose message starts with `PASS:` (the script always rolls back, so it keeps no data):
 
   ```bash
-  npx supabase db query --linked -f supabase/tests/rls.sql
+  npm run test:rls
   ```
 
 - After each migration, regenerate the types:
@@ -118,7 +120,9 @@ src/proxy.ts         session refresh and route guards (Next.js 16 proxy)
 
 The server needs Node 22 or newer (OQ-10 in the project reference). Install **dev dependencies** on the build host (`npm ci` without `--omit=dev`, and no `NODE_ENV=production` before it): the build needs `typescript`, `tailwindcss` and `shadcn`. The environment variables above must be set at build time as well as at run time.
 
-`supabase/config.toml` mirrors the Auth settings (confirmation on, minimum password 8, secure password change). Read it before ever running `supabase config push`.
+`supabase/config.toml` mirrors the Auth settings (confirmation on, minimum password 8, secure password change). Read it before ever running `supabase config push`. The hosted Auth "OTP expiry" must stay at 1 hour or less, or `EMAIL_LINK_EXPIRY_MINUTES` in `src/lib/auth/stale-signup.ts` must be raised with it.
+
+CI (`.github/workflows/ci.yml`) runs lint, typecheck, format check, unit tests and a build on every push to `main` and every pull request. The RLS proof and the browser tests need a real Supabase project and are run by hand.
 
 ## Status
 

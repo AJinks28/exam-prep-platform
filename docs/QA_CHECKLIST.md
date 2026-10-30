@@ -4,7 +4,7 @@ Manual QA per module (section 17 of `PROJECT_APPROACH.md`), taken from the accep
 
 How the checks were run: a real browser (Playwright) against the development Supabase project, with throwaway users created through the admin API and deleted afterwards. Email links were generated with the admin API because custom SMTP does not exist yet (OQ-15).
 
-Automated checks that must stay green: `npm run lint`, `npm run typecheck`, `npm test` (90 tests), `npm run build`, and the RLS proof `npx supabase db query --linked -f supabase/tests/rls.sql` (80 checks, development project only).
+Automated checks that must stay green: `npm run lint`, `npm run typecheck`, `npm test` (107 tests), `npm run build`, and the RLS proof `npm run test:rls` (113 checks, development project only). CI runs the first four on every push.
 
 ## Week 1, run 2026-10-30
 
@@ -49,10 +49,28 @@ Automated checks that must stay green: `npm run lint`, `npm run typecheck`, `npm
 | AC-QA-03 | No secrets in the repository or history (scanned across all branches) | Pass |
 | AC-QA-04 | README steps followed from a clean clone (install, typecheck, lint, format, tests, build with variables set, homepage served from the development database) | Pass |
 
+## Second review round, run 2026-10-30
+
+All of the following were re-run after the fixes. The session scenarios were run twice: before and after the decisions were moved into tested pure functions.
+
+| Area | Check | Result |
+|---|---|---|
+| Sessions | A replaced device that logs out does not revoke the new device's lock; logout on the owning device does release it (replayed cookies are rejected) | Pass |
+| Sessions | A link to `/auth/signout` leaves a healthy session alone (students and admins); `?next=/auth/signout` is ignored; the real bounce still shows the "another device" message and leaves the new device unaffected | Pass |
+| Sessions | A deleted user with a live token lands on `/login` once, with cookies cleared and no false message; `/login` and the homepage still load (no redirect loop) | Pass |
+| Password | A rejected new password (same as the current one) keeps the device lock | Pass |
+| Verification | An unverified login offers a "Resend verification email" button; an ordinary wrong password does not; the answer is the generic "if that address has a sign-up" message | Pass (the button and answer; no email was delivered, see below) |
+| Mobile menu | Closed: no `aria-controls`; open: points at the menu; Escape and a tap outside close it; choosing a section closes it and scrolls; the button is 44 by 44 px | Pass |
+| Paths | `/%61dmin`, `/%41dmin`, `/admin%2F`, `/ADMIN` are plain 404s (nothing to bypass); the real `/admin` redirects when signed out | Pass |
+| Build | No `[auth:current-user]` error line in the build output | Pass |
+| RLS proof | Seven deliberate weaknesses each fail the script: a policy ignoring `is_active`, a table-wide grant on `attempt_questions`, a dropped report index, an inverted `questions` policy, default privileges that grant to anon, a leaking `tests` policy, an anon grant on `payments` | Pass |
+
 ## Not verified yet
 
 - Real verification and reset emails (needs custom SMTP and the templates, OQ-15).
-- `src/app/error.tsx` at runtime: it compiles and builds, but the failure it handles (database down mid-request) was not provoked.
+- `src/app/error.tsx` at runtime: it compiles and builds and uses `retry()` as Next documents, but the failure it handles (database down mid-request) was not provoked.
+- Re-registering an unconfirmed email with a different mobile number: whether Supabase keeps the old mobile in the profile. It needs one test with a real mailbox.
+- Auth rate limits behind the app server's single IP (RISK-18): needs a load test against the hosted project.
 - The production Supabase project: JWT signing keys (the other-device message relies on asymmetric keys, which the development project uses), Auth settings, SMTP, region.
 - Node 22 on the chosen host (OQ-10).
 - Payments, content management, practice and test engine, admin dashboard: later weeks.
