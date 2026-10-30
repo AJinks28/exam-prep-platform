@@ -1,0 +1,140 @@
+import { describe, expect, it } from "vitest";
+import {
+  forgotPasswordSchema,
+  loginSchema,
+  readFields,
+  registerSchema,
+  resetPasswordSchema,
+} from "@/lib/validation/auth";
+
+const valid = {
+  fullName: "  Asha Rao ",
+  email: "  Asha@Example.COM ",
+  mobile: "98765 43210",
+  password: "password1",
+  confirmPassword: "password1",
+  referralCode: "  REF 1 ",
+};
+
+describe("registerSchema", () => {
+  it("trims and normalises a valid registration", () => {
+    const result = registerSchema.parse(valid);
+    expect(result.fullName).toBe("Asha Rao");
+    expect(result.email).toBe("asha@example.com");
+    expect(result.mobile).toBe("+919876543210");
+    expect(result.referralCode).toBe("REF 1");
+  });
+
+  it.each([
+    ["+91 98765-43210", "+919876543210"],
+    ["919876543210", "+919876543210"],
+    ["6000000000", "+916000000000"],
+  ])("accepts mobile %s", (input, expected) => {
+    expect(registerSchema.parse({ ...valid, mobile: input }).mobile).toBe(
+      expected,
+    );
+  });
+
+  it.each([
+    "5876543210", // must start 6-9
+    "987654321", // too short
+    "98765432101", // too long
+    "abcdefghij",
+    "",
+    "0987654321",
+  ])("rejects mobile %j", (mobile) => {
+    expect(registerSchema.safeParse({ ...valid, mobile }).success).toBe(false);
+  });
+
+  it("treats a blank or missing referral code as not provided", () => {
+    expect(
+      registerSchema.parse({ ...valid, referralCode: "   " }).referralCode,
+    ).toBeUndefined();
+    expect(
+      registerSchema.parse({ ...valid, referralCode: undefined }).referralCode,
+    ).toBeUndefined();
+  });
+
+  it("enforces password length of 8 to 72", () => {
+    const short = { ...valid, password: "short1", confirmPassword: "short1" };
+    const long = {
+      ...valid,
+      password: "a".repeat(73),
+      confirmPassword: "a".repeat(73),
+    };
+    expect(registerSchema.safeParse(short).success).toBe(false);
+    expect(registerSchema.safeParse(long).success).toBe(false);
+  });
+
+  it("reports a password mismatch on confirmPassword", () => {
+    const result = registerSchema.safeParse({
+      ...valid,
+      confirmPassword: "different1",
+    });
+    expect(result.success).toBe(false);
+    expect(
+      result.error?.issues.some((i) => i.path[0] === "confirmPassword"),
+    ).toBe(true);
+  });
+
+  it("rejects a bad email and a too-short name", () => {
+    expect(registerSchema.safeParse({ ...valid, email: "nope" }).success).toBe(
+      false,
+    );
+    expect(registerSchema.safeParse({ ...valid, fullName: "A" }).success).toBe(
+      false,
+    );
+  });
+});
+
+describe("other auth schemas", () => {
+  it("login accepts any non-empty password (no policy hints)", () => {
+    expect(
+      loginSchema.safeParse({ email: "a@b.co", password: "x" }).success,
+    ).toBe(true);
+    expect(
+      loginSchema.safeParse({ email: "a@b.co", password: "" }).success,
+    ).toBe(false);
+  });
+
+  it("forgot password normalises the email", () => {
+    expect(forgotPasswordSchema.parse({ email: " A@B.co " }).email).toBe(
+      "a@b.co",
+    );
+  });
+
+  it("reset password needs matching passwords of at least 8 characters", () => {
+    expect(
+      resetPasswordSchema.safeParse({
+        password: "password1",
+        confirmPassword: "password2",
+      }).success,
+    ).toBe(false);
+    expect(
+      resetPasswordSchema.safeParse({
+        password: "short",
+        confirmPassword: "short",
+      }).success,
+    ).toBe(false);
+    expect(
+      resetPasswordSchema.safeParse({
+        password: "password1",
+        confirmPassword: "password1",
+      }).success,
+    ).toBe(true);
+  });
+});
+
+describe("readFields", () => {
+  it("reads only the requested string fields and ignores hidden ones", () => {
+    const form = new FormData();
+    form.set("email", "a@b.co");
+    form.set("$ACTION_ID_abc", "x");
+    form.set("file", new Blob(["x"]), "f.txt");
+    const fields = readFields(form, ["email", "password", "file"]);
+    expect(fields.email).toBe("a@b.co");
+    expect(fields.password).toBeUndefined();
+    expect(fields.file).toBeUndefined();
+    expect("$ACTION_ID_abc" in fields).toBe(false);
+  });
+});

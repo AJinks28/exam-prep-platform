@@ -136,7 +136,7 @@ Fixed delivery: **Tue 1 Dec 2026.** Revised plan (26 Oct) with the owner's Week 
 | Payments | **Razorpay** (Orders API + Checkout.js + webhooks) | Node SDK `razorpay` |
 | CSV / Excel parsing | `papaparse` (CSV) plus one maintained xlsx reader | Do not use the stale `xlsx` release from the npm registry |
 | Charts (admin) | `recharts` | Only if the dashboard needs charts |
-| Unit tests | **Vitest** | For pure logic only (§17) |
+| Unit tests | **Vitest 4.x** (pinned 4.1.12, with Vite 7.3.7) | For pure logic only (§17). Vitest 5 needs Node 22.12+, which conflicts with the Node 20.9+ minimum. See DEC-30 |
 | Package manager | **npm** | Commit `package-lock.json` |
 | Hosting | **Hostinger, Node-capable plan** (VPS or Node.js hosting) | Next.js needs a Node server; plain shared hosting will not work. Plan to be confirmed (OQ-10) |
 
@@ -761,6 +761,7 @@ Defaults apply until answered. "Owner" means the developer/repo owner; "Client" 
 | DEC-27 | The authoritative single-device check runs inside `requireUser()` (every protected page and server action), not in `proxy.ts`. The proxy stays cookie-only because Next runs it on every request, prefetches included. Supersedes the "via proxy.ts" wording in the original §10.3 | Decided | 2026-10-30 |
 | DEC-28 | Signup tells the visitor when a mobile number is already registered (needed because mobile must be unique, OQ-08); the email path gives the same answer whether or not the address exists | Default (OQ-08) | 2026-10-30 |
 | DEC-29 | `cn()` is defined locally with `clsx` and `tailwind-merge`; the shadcn template's `cn` package is not a dependency | Decided | 2026-10-30 |
+| DEC-30 | Vitest is pinned to 4.x (Vitest 5 needs Node 22.12+, our minimum is 20.9). Vite 7.3.7 is pinned directly because npm 10.9 crashes resolving Vitest's optional peers with Vite 8. If an install needs `--legacy-peer-deps` again, follow it with a plain `npm install` so that `npm ci` still works | Decided | 2026-10-30 |
 
 ---
 

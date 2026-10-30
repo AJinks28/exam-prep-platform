@@ -15,7 +15,7 @@ Read docs/PROJECT_APPROACH.md first (§0 rules, §1 current status, §3 scope). 
 
 ## Commands
 - `npm run dev`: local dev server
-- `npm run lint`, `npm run typecheck`, `npm run build`: all three must pass before a task is done
+- `npm run lint`, `npm run typecheck`, `npm run build`, `npm test`: all four must pass before a task is done (unit tests are for pure logic only)
 - `npm run format` / `npm run format:check`: Prettier (markdown files are excluded)
 - `npx supabase migration new <name>`, then `npx supabase db push --linked` (never edit an applied migration)
 - `npx supabase gen types typescript --linked > src/types/database.ts` after each migration
