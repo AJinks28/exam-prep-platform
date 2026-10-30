@@ -49,9 +49,10 @@ This document is the shared reference for everyone working on this repo, includi
 - Done (local branch `feat/auth-pages`, not pushed): W1-06. shadcn/ui (radix, neutral); zod schemas; server actions for register, login, logout, forgot and reset password; `/auth/confirm`; `requireUser()` / `requireAdmin()`; `src/proxy.ts` route guards; auth pages and placeholder `/dashboard` and `/admin`. Tested in a real browser against the dev project with throwaway users (deleted afterwards): AC-AUTH-02, 03, 04, 07 and 08 pass, plus open-redirect attempts, duplicate mobile, and 360 px layout. Not yet tested: real emails (verification and reset). They need custom SMTP first; the links were tested with admin-generated tokens.
 - Owner action, deferred to the OQ-15 task (needed by 9 Nov): set up custom SMTP. Supabase's built-in sender cannot edit email templates (the source is locked), so the templates below can only be set after that. Confirm signup link `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=email`; Reset password link `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=recovery&next=/reset-password`. Then try one real registration and one real reset with a team-member address.
 - Done (local branch `feat/device-lock`, not pushed): W1-07. Device helpers, Vitest (43 unit tests), lock wired into login, logout, password reset and `requireUser()`, bounce route `/auth/signout`. The whole §10.3 test matrix passed in a real browser with two devices: bounce on the second login (AC-AUTH-05), the active device unaffected, deleted and tampered cookies bounced, several tabs fine, logout revokes the row and replaying copied cookies is rejected (AC-AUTH-06), admins unrestricted on two browsers, password reset revokes the device. The database never held more than one active row per user.
-- Not started: homepage (W1-08), README and wrap-up (W1-09). No code was carried over from the previous developer; this is a build from scratch.
+- Done (local branch `feat/homepage`, not pushed): W1-08. Homepage at `/` with every §14 section in order (header, hero, description, prep tips, subjects and pricing from the database, how it works, testimonials, FAQ, final CTA, footer), shared `(marketing)` layout, all copy in `src/content/home.ts` (placeholder, DEC-20), ₹ en-IN and plan-length formatting with tests. Tested in a browser: AC-HOME-01 (all sections, no horizontal scroll at 360, 768 and 1280 px), AC-HOME-02 (visitor CTAs go to `/register`, logged-in to `/subscribe`; header shows Dashboard or Admin), AC-HOME-03 (subjects and plans come from the database). Known until later tasks: the footer links 404 until W5-01 (AC-STATIC-01) and the logged-in CTAs 404 until `/subscribe` exists in W4-01.
+- Not started: README and wrap-up (W1-09). No code was carried over from the previous developer; this is a build from scratch.
 - Owner target: complete all Week 1 work (§19, W1-xx); the original 28 Oct date has slipped by a day.
-- Next action: W1-08 (homepage with placeholder content, §14; mobile-first from 360 px), then W1-09 (README run instructions, update §1 and §19, push after owner approval). Brand assets (OQ-11, due 30 Oct) decide whether the default look is used.
+- Next action: W1-09 (README run instructions for a clean clone, update §1 and §19, push after owner approval). Then Week 2 (W2-01 admin shell). Open for the owner: brand assets and platform name (OQ-11), real homepage copy (OQ-12), and custom SMTP (OQ-15, needed by 9 Nov).
 
 ---
 
@@ -634,7 +635,7 @@ Legend: `[ ]` to do · `[~]` in progress · `[x]` done. *Agents: tick items and 
 - [x] W1-05 (2026-10-30) Migration 2: functions, triggers, RLS policies and grants (§9); `supabase/tests/rls.sql`; `seed.sql` (sample subjects, chapters, questions, placeholder plans)
 - [x] W1-06 (2026-10-30) Auth pages and actions: register, login, logout, `/auth/confirm`, forgot and reset password; `requireUser()`; `proxy.ts` route guards
 - [x] W1-07 (2026-10-30) Single-device lock (§10.3): `rotate_device_session`, cookie, guard, bounce message; run the test matrix
-- [ ] W1-08 Homepage (§14) with placeholder content
+- [x] W1-08 (2026-10-30) Homepage (§14) with placeholder content
 - [ ] W1-09 Wrap-up: README run instructions, update §1 and §19, push after owner approval
 
 **Week 2 — 2 to 8 Nov**
