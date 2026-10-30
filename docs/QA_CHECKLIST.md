@@ -4,7 +4,7 @@ Manual QA per module (section 17 of `PROJECT_APPROACH.md`), taken from the accep
 
 How the checks were run: a real browser (Playwright) against the development Supabase project, with throwaway users created through the admin API and deleted afterwards. Email links were generated with the admin API because custom SMTP does not exist yet (OQ-15).
 
-Automated checks that must stay green: `npm run lint`, `npm run typecheck`, `npm test` (88 tests), `npm run build`, and the RLS proof `npx supabase db query --linked -f supabase/tests/rls.sql` (80 checks, development project only).
+Automated checks that must stay green: `npm run lint`, `npm run typecheck`, `npm test` (90 tests), `npm run build`, and the RLS proof `npx supabase db query --linked -f supabase/tests/rls.sql` (80 checks, development project only).
 
 ## Week 1, run 2026-10-30
 
@@ -13,7 +13,7 @@ Automated checks that must stay green: `npm run lint`, `npm run typecheck`, `npm
 | Criterion | Check | Result |
 |---|---|---|
 | AC-AUTH-01 | Registration rejects an empty form, bad mobile, short password, mismatched confirmation, bad email; keeps typed values after an error; password fields cleared | Pass |
-| AC-AUTH-01 | Duplicate mobile of a confirmed account gives "already registered"; a recent unconfirmed signup gives a "waiting for verification" message and is not deleted; one unconfirmed for 30 minutes or more is replaced | Pass |
+| AC-AUTH-01 | Duplicate mobile of a confirmed account gives "already registered"; a recent unconfirmed signup gives a "waiting for verification" message and is not deleted; one unconfirmed for 2 hours or more (twice the email link lifetime) is replaced | Pass |
 | AC-AUTH-01 | An email address Supabase cannot deliver to shows a message on the email field | Pass |
 | AC-AUTH-01 | Password limit counts bytes (25 euro signs = 75 bytes is rejected) | Pass |
 | AC-AUTH-02 | Unverified email cannot log in and sees a clear message | Pass |

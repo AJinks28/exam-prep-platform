@@ -1,12 +1,29 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
   classifyExistingSignup,
+  EMAIL_LINK_EXPIRY_MINUTES,
   STALE_SIGNUP_MINUTES,
 } from "@/lib/auth/stale-signup";
 
 const now = new Date("2026-10-30T10:00:00Z");
 const minutesAgo = (m: number) =>
   new Date(now.getTime() - m * 60_000).toISOString();
+
+describe("stale threshold versus the email link lifetime", () => {
+  it("is longer than the lifetime of the verification link", () => {
+    expect(STALE_SIGNUP_MINUTES).toBeGreaterThan(EMAIL_LINK_EXPIRY_MINUTES);
+  });
+
+  it("still holds if supabase/config.toml raises the link lifetime", () => {
+    const config = readFileSync("supabase/config.toml", "utf-8");
+    const match = config.match(/^otp_expiry\s*=\s*(\d+)/m);
+    expect(match).not.toBeNull();
+    const configMinutes = Number(match![1]) / 60;
+    // If this fails, raise EMAIL_LINK_EXPIRY_MINUTES (and with it the stale threshold).
+    expect(configMinutes).toBeLessThanOrEqual(EMAIL_LINK_EXPIRY_MINUTES);
+  });
+});
 
 describe("classifyExistingSignup", () => {
   it("never touches a confirmed account, however old", () => {

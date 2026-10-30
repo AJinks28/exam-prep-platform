@@ -100,7 +100,7 @@ export async function register(
         error: "Please fix the highlighted fields.",
         fieldErrors: {
           mobile: [
-            `A sign-up with this number is waiting for email verification. Check your email, or try again in about ${STALE_SIGNUP_MINUTES} minutes.`,
+            `A sign-up with this number is waiting for email verification. Check your email, or try again in about ${STALE_SIGNUP_MINUTES / 60} hours.`,
           ],
         },
       };

@@ -2,12 +2,20 @@
 // an account (section 8: mobile is unique). Pure so the rule can be tested.
 //
 //   confirmed: the owner verified their email. The number stays theirs.
-//   pending:   unconfirmed but recent. The owner may still be reading their mail,
-//              so nobody else may delete it.
-//   stale:     unconfirmed for a long time (a mistyped email, a abandoned signup).
-//              Nobody can ever log in to it, so a new registration may replace it.
+//   pending:   unconfirmed and young enough that its verification link may still
+//              work. The owner may still be reading their mail, so nobody else may
+//              delete it.
+//   stale:     unconfirmed long after its link expired (a mistyped email, an
+//              abandoned signup). Nobody can ever log in to it, so a new
+//              registration may replace it.
 
-export const STALE_SIGNUP_MINUTES = 30;
+// How long an emailed verification link stays valid: `otp_expiry` in
+// supabase/config.toml and the Auth setting in the dashboard (1 hour by default).
+// A test fails if the config is raised without raising this.
+export const EMAIL_LINK_EXPIRY_MINUTES = 60;
+
+// Twice the link lifetime, so a signup is never replaced while its link works.
+export const STALE_SIGNUP_MINUTES = EMAIL_LINK_EXPIRY_MINUTES * 2;
 
 export type SignupState = "confirmed" | "pending" | "stale";
 
