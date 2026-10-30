@@ -47,7 +47,7 @@ This document is the shared reference for everyone working on this repo, includi
 - **Auth:** register, login, logout, forgot and reset password, `/auth/confirm`, `requireUser()` / `requireAdmin()`, route guards in `src/proxy.ts`. Single-device lock complete (DEC-27): the whole §10.3 test matrix passed with two devices. Verified in a browser: AC-AUTH-02, 03, 04, 05, 06, 07, 08, and the validation side of AC-AUTH-01.
 - **Homepage:** every §14 section, content in `src/content/home.ts` (placeholder, DEC-20), subjects and pricing from the database. AC-HOME-01, 02 and 03 verified at 360, 768 and 1280 px.
 - **Quality:** lint, typecheck, build and 56 unit tests pass. A fresh clone was checked against the README: `npm ci`, typecheck, lint, format, tests, a build with the variables set, and the homepage served from the dev database.
-- **Git:** work is on stacked branches, each pushed: `chore/claude-setup`, `feat/setup-nextjs-scaffold`, `feat/supabase-clients`, `feat/db-migrations`, `feat/db-policies`, `feat/auth-pages`, `feat/device-lock`, `feat/homepage`. Nothing is merged: `main` is still at the docs commit. Merging is the owner's decision.
+- **Git:** the work sits on stacked branches, each containing the one before it. Six are pushed: `feat/supabase-clients`, `feat/db-migrations`, `feat/db-policies`, `feat/auth-pages`, `feat/device-lock`, `feat/homepage`. `chore/claude-setup` and `feat/setup-nextjs-scaffold` exist only locally, but all their commits are published inside the pushed branches. `main` is still at the docs commit (`df46098`). The owner opens and merges the pull request from `feat/homepage` into `main`.
 
 **Known gaps (expected at this point)**
 
