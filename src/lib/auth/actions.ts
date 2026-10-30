@@ -10,6 +10,10 @@ import {
   startDeviceSession,
 } from "@/lib/auth/device";
 import { safeNextPath } from "@/lib/auth/redirect";
+import {
+  classifyExistingSignup,
+  STALE_SIGNUP_MINUTES,
+} from "@/lib/auth/stale-signup";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import {
@@ -72,20 +76,33 @@ export async function register(
     return { ok: false, error: GENERIC_ERROR };
   }
   if (existing) {
-    // The number is held by an account. If that account never confirmed its email
-    // (for example a mistyped address), nobody can ever log in to it, so replace it
-    // and let the real owner register. A confirmed account keeps the number.
+    // The number belongs to an account. Only one that never confirmed its email AND
+    // has been waiting a while is replaced (a mistyped address, an abandoned signup:
+    // nobody can ever log in to it). A recent unconfirmed one is left alone, so
+    // nobody can cancel a signup that is still waiting for its verification email.
     const { data: owner, error: ownerError } =
       await admin.auth.admin.getUserById(existing.id);
     if (ownerError || !owner.user) {
       logAuthError("register-owner", ownerError ?? {});
       return { ok: false, error: GENERIC_ERROR };
     }
-    if (owner.user.email_confirmed_at) {
+    const state = classifyExistingSignup(owner.user);
+    if (state === "confirmed") {
       return {
         ok: false,
         error: "Please fix the highlighted fields.",
         fieldErrors: { mobile: ["This mobile number is already registered."] },
+      };
+    }
+    if (state === "pending") {
+      return {
+        ok: false,
+        error: "Please fix the highlighted fields.",
+        fieldErrors: {
+          mobile: [
+            `A sign-up with this number is waiting for email verification. Check your email, or try again in about ${STALE_SIGNUP_MINUTES} minutes.`,
+          ],
+        },
       };
     }
     const { error: deleteError } = await admin.auth.admin.deleteUser(
