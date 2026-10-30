@@ -46,8 +46,8 @@ This document is the shared reference for everyone working on this repo, includi
 - Done (local branch `feat/supabase-clients`, not pushed): W1-03. Supabase dev project `exam-prep-dev` created in the owner's personal account (region eu-west-1 Ireland; choose Mumbai for production, OQ-16). Email confirmation on, Site URL set to localhost. `.env.local` filled in by the owner. `src/lib/env.ts` and the user, admin and proxy-helper clients are in `src/lib/supabase/`. Smoke-tested against the real project: env validation, proxy refresh, user client and admin client all work; a missing variable fails with a clear error that lists names only.
 - Done (local branch `feat/db-migrations`, not pushed): W1-04. Supabase CLI 2.122.0 added as a pinned dev dependency, `supabase init` and `supabase link` done. Migration 1 (`20261029091840_create_enums_and_tables.sql`) applied to the dev project and verified by query: 15 tables, all with RLS on and no policies yet (default deny), 9 enums, all §8 indexes. Types generated into `src/types/database.ts`. The CLI links through the management API, so no database password was needed.
 - Done (local branch `feat/db-policies`, not pushed): W1-05. Migration 2 (`20261029093237_rls_policies_functions_triggers.sql`) applied to the dev project: helper functions, signup trigger, `updated_at` triggers, privileges revoked then granted back per §9, 31 RLS policies. `supabase/tests/rls.sql` passes (56 checks, rolls back, no data kept). `supabase/seed.sql` applied (3 subjects, 6 chapters, 18 sample questions, 3 placeholder plans); running it again changes nothing.
-- Done (local branch `feat/auth-pages`, not pushed): W1-06. shadcn/ui (radix, neutral); zod schemas; server actions for register, login, logout, forgot and reset password; `/auth/confirm`; `requireUser()` / `requireAdmin()`; `src/proxy.ts` route guards; auth pages and placeholder `/dashboard` and `/admin`. Tested in a real browser against the dev project with throwaway users (deleted afterwards): AC-AUTH-02, 03, 04, 07 and 08 pass, plus open-redirect attempts, duplicate mobile, and 360 px layout. Not yet tested: a real signup email (needs the email templates below and a team-member address, because Supabase's default sender only emails the project team).
-- Owner action pending: in Supabase Auth, set the email templates: Confirm signup link `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=email`, Reset password link `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=recovery&next=/reset-password`.
+- Done (local branch `feat/auth-pages`, not pushed): W1-06. shadcn/ui (radix, neutral); zod schemas; server actions for register, login, logout, forgot and reset password; `/auth/confirm`; `requireUser()` / `requireAdmin()`; `src/proxy.ts` route guards; auth pages and placeholder `/dashboard` and `/admin`. Tested in a real browser against the dev project with throwaway users (deleted afterwards): AC-AUTH-02, 03, 04, 07 and 08 pass, plus open-redirect attempts, duplicate mobile, and 360 px layout. Not yet tested: real emails (verification and reset). They need custom SMTP first; the links were tested with admin-generated tokens.
+- Owner action, deferred to the OQ-15 task (needed by 9 Nov): set up custom SMTP. Supabase's built-in sender cannot edit email templates (the source is locked), so the templates below can only be set after that. Confirm signup link `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=email`; Reset password link `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=recovery&next=/reset-password`. Then try one real registration and one real reset with a team-member address.
 - Not started: device lock, homepage. No code was carried over from the previous developer; this is a build from scratch.
 - Owner target: complete all Week 1 work (§19, W1-xx); the original 28 Oct date has slipped by a day.
 - Next action: W1-07 (single-device lock): `rotate_device_session` call and `dsid` cookie on student login, device check in `requireUser()`, revoke on logout and password reset, a sign-out route for `/login?reason=other-device`, then the §10.3 test matrix.
@@ -329,7 +329,7 @@ This section is the design. The migrations in `supabase/migrations/` are the sou
 - Name, mobile, and referral code travel as signup metadata; the `handle_new_user()` trigger copies them into `profiles`.
 - Verification uses the email link flow through `/auth/confirm` (token hash + `verifyOtp`). If the client later wants a typed 6-digit code, switch the email template to the `{{ .Token }}` variable and add an entry screen; record it as a decision.
 - Forgot password: `resetPasswordForEmail` → email link → `/auth/confirm?next=/reset-password` → `updateUser({ password })`. A reset revokes existing device sessions.
-- **Email delivery:** Supabase's default email sender is heavily rate-limited and meant for testing. A custom SMTP provider must be configured before client UAT (RISK-03, OQ-15).
+- **Email delivery:** Supabase's default email sender is heavily rate-limited and meant for testing. A custom SMTP provider must be configured before client UAT (RISK-03, OQ-15). Until then the email templates cannot be edited (Supabase locks the template source on the built-in sender), so the `/auth/confirm` links in section 15 cannot be used.
 - **Admin bootstrap:** the first admin is created by signing up normally, then running `update profiles set role = 'admin' where id = '<uuid>'` in the SQL editor. There is no UI or signup path to become admin.
 
 ### 10.2 Session handling
@@ -507,6 +507,12 @@ All env access goes through `src/lib/env.ts`, which validates with zod and fails
 
 **Supabase Auth dashboard settings to configure:** Confirm email on; Site URL and redirect URLs for each environment; custom SMTP; email templates (verification and password reset); password minimum length.
 
+**Email template links** (editable only after custom SMTP is set up; use `{{ .TokenHash }}`, not `{{ .ConfirmationURL }}`):
+
+- Confirm signup: `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=email`
+- Reset password: `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=recovery&next=/reset-password`
+- `{{ .SiteURL }}` is the Supabase Site URL, so the app must run on that address (localhost:3000 in development).
+
 **Deployment (finalised in Week 5)**
 
 - Needs a Node-capable Hostinger plan running Node 20.9 or newer (OQ-10). Build with `next build`, run with `next start` under a process manager behind a reverse proxy with HTTPS.
@@ -681,7 +687,7 @@ Legend: `[ ]` to do · `[~]` in progress · `[x]` done. *Agents: tick items and 
 |---|---|---|
 | RISK-01 | Very compressed schedule (36 days; Week 1 targeted in a single day) | Follow the priority order in §4; Week 5 is the buffer; cut polish first |
 | RISK-02 | Single-device lock edge cases (token lag, multiple tabs, cookie loss) | Database-enforced single active row plus cookie check on every request; run the §10.3 test matrix |
-| RISK-03 | Supabase's default email sender is rate-limited, so signups stall | Configure custom SMTP before client testing (OQ-15) |
+| RISK-03 | Supabase's default email sender is rate-limited, so signups stall | Configure custom SMTP before client testing (OQ-15); it is also the only way to edit the email templates |
 | RISK-04 | Razorpay KYC or live keys arrive late | Build and demo in test mode; chase the client for keys by 16 Nov |
 | RISK-05 | RLS mistake exposes student data or answers | Default deny; server-only writes; separate solutions table; RLS script; Week 5 audit |
 | RISK-06 | Content not supplied in time | Seed realistic sample data; test bulk upload with synthetic files |
@@ -717,7 +723,7 @@ Defaults apply until answered. "Owner" means the developer/repo owner; "Client" 
 | OQ-12 | Testimonials, FAQ, and prep-tips content | Placeholders | Client | Week 5 |
 | OQ-13 | Refund handling: should a refund cancel the subscription automatically? | Manual, via the Razorpay dashboard | Client | Week 4 |
 | OQ-14 | GST invoices needed? | Not included | Client | Week 4 |
-| OQ-15 | Which email/SMTP provider and whose account? | Free-tier transactional provider, set up under the client's account | Owner/Client | 9 Nov |
+| OQ-15 | Which email/SMTP provider and whose account? | Free-tier transactional provider, set up under the client's account | Owner/Client | 9 Nov (hard blocker for real emails: the built-in sender cannot edit templates) |
 | OQ-16 | When do Supabase, Razorpay, hosting, and the repo transfer to the client? | Dev in the owner's accounts; production in the client's from Week 5; repo transferred at delivery | Owner/Client | Week 5 |
 
 ---
