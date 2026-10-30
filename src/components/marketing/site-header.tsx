@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { MobileNav } from "@/components/marketing/mobile-nav";
 import { Button } from "@/components/ui/button";
 import { brand, navLinks } from "@/content/home";
 
@@ -7,8 +8,8 @@ type SiteHeaderProps = {
 };
 
 // Brand placeholder (text wordmark) until the client supplies a logo (OQ-11).
-// Section links are hidden on small screens to keep the header to one row at
-// 360 px; the sections follow each other on the page anyway.
+// On screens under 768 px the section links move into a menu button, which keeps the
+// header to one row at 360 px.
 export function SiteHeader({ user }: SiteHeaderProps) {
   return (
     <header className="bg-background/95 sticky top-0 z-40 border-b backdrop-blur">
@@ -32,7 +33,8 @@ export function SiteHeader({ user }: SiteHeaderProps) {
           ))}
         </nav>
 
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="flex shrink-0 items-center gap-1 sm:gap-2">
+          <MobileNav links={navLinks} />
           {user ? (
             <Button asChild size="sm">
               <Link href={user.role === "admin" ? "/admin" : "/dashboard"}>
