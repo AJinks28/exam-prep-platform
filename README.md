@@ -8,7 +8,7 @@ The project reference (scope, data model, security rules, decisions, task list a
 
 ## Requirements
 
-- Node.js 20.9 or newer, and npm
+- Node.js 22 or newer (`.nvmrc` is set to 22), and npm
 - A Supabase project (the free plan is enough for development)
 - Git. The Supabase CLI is installed by `npm ci`; use it through `npx supabase`, no global install needed.
 
@@ -23,7 +23,7 @@ The project reference (scope, data model, security rules, decisions, task list a
    ```
 
 2. **Create a Supabase project** at <https://supabase.com/dashboard>. Then, in the dashboard:
-   - Authentication, Sign In / Providers, Email: keep **Confirm email** on and set the minimum password length to 8.
+   - Authentication, Sign In / Providers, Email: keep **Confirm email** on, set the minimum password length to 8, and turn on **Secure password change**.
    - Authentication, URL Configuration: set **Site URL** to `http://localhost:3000` and add `http://localhost:3000/**` to **Redirect URLs**.
 
 3. **Set the environment variables.** Copy the template and fill it in (Project Settings, API Keys for the three Supabase values):
@@ -50,7 +50,7 @@ The project reference (scope, data model, security rules, decisions, task list a
    npx supabase db push --linked
    ```
 
-5. **Load sample data** (3 subjects, 6 chapters, 18 questions with solutions, 3 placeholder plans). Safe to run twice:
+5. **Load sample data** (3 subjects, 6 chapters, 18 questions with solutions, 3 placeholder plans). Safe to run twice, but only ever against a development project, never production:
 
    ```bash
    npx supabase db query --linked -f supabase/seed.sql
@@ -90,7 +90,7 @@ A task is done when lint, typecheck, build and tests all pass.
 ## Database
 
 - Change the database only with a new file in `supabase/migrations/` (`npx supabase migration new <name>`), then `npx supabase db push --linked`. Never edit a migration that has been applied.
-- Every table has row level security on. After any migration that touches policies, grants or functions, run the isolation proof. A pass is reported as an error whose message starts with `PASS:` (the script always rolls back, so it keeps no data):
+- Every table has row level security on, and the answer key (`question_solutions`) has no user-level access at all. After any migration that touches policies, grants or functions, run the isolation proof (development project only). A pass is reported as an error whose message starts with `PASS:` (the script always rolls back, so it keeps no data):
 
   ```bash
   npx supabase db query --linked -f supabase/tests/rls.sql
@@ -107,12 +107,18 @@ A task is done when lint, typecheck, build and tests all pass.
 ```
 docs/                project reference (source of truth)
 supabase/            migrations, seed data, RLS test script
-src/app/             routes: (marketing), (auth), (student), admin, auth, api
+src/app/             routes: (marketing), (auth), (student), admin, auth (api routes come with payments)
 src/components/      ui (shadcn), auth, marketing
 src/content/         homepage copy (placeholder, easy to replace)
 src/lib/             env, supabase clients, auth, validation, formatting
 src/proxy.ts         session refresh and route guards (Next.js 16 proxy)
 ```
+
+## Deployment note
+
+The server needs Node 22 or newer (OQ-10 in the project reference). Install **dev dependencies** on the build host (`npm ci` without `--omit=dev`, and no `NODE_ENV=production` before it): the build needs `typescript`, `tailwindcss` and `shadcn`. The environment variables above must be set at build time as well as at run time.
+
+`supabase/config.toml` mirrors the Auth settings (confirmation on, minimum password 8, secure password change). Read it before ever running `supabase config push`.
 
 ## Status
 

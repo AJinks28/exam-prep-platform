@@ -1,0 +1,58 @@
+# QA checklist and results
+
+Manual QA per module (section 17 of `PROJECT_APPROACH.md`), taken from the acceptance criteria in section 18. Re-run before the demo (13 Nov) and again in Week 5.
+
+How the checks were run: a real browser (Playwright) against the development Supabase project, with throwaway users created through the admin API and deleted afterwards. Email links were generated with the admin API because custom SMTP does not exist yet (OQ-15).
+
+Automated checks that must stay green: `npm run lint`, `npm run typecheck`, `npm test` (88 tests), `npm run build`, and the RLS proof `npx supabase db query --linked -f supabase/tests/rls.sql` (80 checks, development project only).
+
+## Week 1, run 2026-10-30
+
+### Authentication
+
+| Criterion | Check | Result |
+|---|---|---|
+| AC-AUTH-01 | Registration rejects an empty form, bad mobile, short password, mismatched confirmation, bad email; keeps typed values after an error; password fields cleared | Pass |
+| AC-AUTH-01 | Duplicate mobile of a confirmed account gives "already registered"; a recent unconfirmed signup gives a "waiting for verification" message and is not deleted; one unconfirmed for 30 minutes or more is replaced | Pass |
+| AC-AUTH-01 | An email address Supabase cannot deliver to shows a message on the email field | Pass |
+| AC-AUTH-01 | Password limit counts bytes (25 euro signs = 75 bytes is rejected) | Pass |
+| AC-AUTH-02 | Unverified email cannot log in and sees a clear message | Pass |
+| AC-AUTH-03 | Verification link (admin-generated) lands on `/login?verified=1`; the user can then log in; a reused link is rejected | Pass (link flow). Real email delivery not tested |
+| AC-AUTH-04 | Reset flow (admin-generated link): short and mismatched passwords rejected, current password refused, success goes to `/login?reset=1`, old password stops working, new one works, sessions cleared | Pass (link flow). Real email delivery not tested |
+| AC-AUTH-04 | A rejected new password does not cost the device lock; a successful reset releases it | Pass |
+| AC-AUTH-05 | Login on device B bounces device A on its next request with the "another device" message; B is unaffected | Pass |
+| AC-AUTH-06 | Logout clears the cookie and revokes the row; replaying cookies copied before logout is rejected | Pass |
+| AC-AUTH-06 | Logout on a device that was already replaced does not revoke the new device's lock | Pass (bug found in review, fixed) |
+| AC-AUTH-07 | Logged-out visitors are sent to login with `next`; a student cannot open `/admin`; logged-in users are sent away from login and register | Pass |
+| AC-AUTH-08 | Profile created automatically with role `student`; role cannot be changed by the user | Pass (browser and RLS proof) |
+| Lock matrix (section 10.3) | Two devices, deleted cookie, tampered cookie, several tabs in one browser, admin on two browsers, logout and login again, password reset | Pass |
+| Session safety | A session whose profile no longer exists lands on `/login`, with no redirect loop | Pass (bug found in review, fixed) |
+| Session safety | A link to `/auth/signout` does not sign out a healthy session; `?next=/auth/signout` cannot log a user out after login; open-redirect attempts (`//host`, `/.//host`, `/\host`) are ignored | Pass |
+
+### Homepage and static pages
+
+| Criterion | Check | Result |
+|---|---|---|
+| AC-HOME-01 | All section 14 sections present; no horizontal scroll at 360, 768 and 1280 px; FAQ opens and closes; skip link; one `h1` | Pass |
+| AC-HOME-01 | Section menu on screens under 768 px opens, lists four sections, closes on tap | Pass |
+| AC-HOME-02 | Visitor buttons go to `/register`; logged-in student to `/subscribe`; admin to `/admin`; header shows Log in and Register, Dashboard, or Admin | Pass |
+| AC-HOME-03 | Subjects and pricing come from the database (₹ en-IN formatting, plan lengths) | Pass |
+| AC-STATIC-01 | Six static pages linked from the footer | Not built yet (W5-01); links currently show the branded "Page not found" |
+
+### Security and quality
+
+| Criterion | Check | Result |
+|---|---|---|
+| Section 9 | Security headers (`X-Content-Type-Options`, `Referrer-Policy`, `X-Frame-Options`) on `/` and `/login` | Pass |
+| AC-QA-01 | Lint, typecheck, build, tests | Pass |
+| AC-QA-02 | RLS on every table, isolation proof passes, checked by mutation (a forgotten function revoke, a leaking policy on the answer key, a student update policy, a write grant on the lock table each fail the script) | Pass |
+| AC-QA-03 | No secrets in the repository or history (scanned across all branches) | Pass |
+| AC-QA-04 | README steps followed from a clean clone (install, typecheck, lint, format, tests, build with variables set, homepage served from the development database) | Pass |
+
+## Not verified yet
+
+- Real verification and reset emails (needs custom SMTP and the templates, OQ-15).
+- `src/app/error.tsx` at runtime: it compiles and builds, but the failure it handles (database down mid-request) was not provoked.
+- The production Supabase project: JWT signing keys (the other-device message relies on asymmetric keys, which the development project uses), Auth settings, SMTP, region.
+- Node 22 on the chosen host (OQ-10).
+- Payments, content management, practice and test engine, admin dashboard: later weeks.

@@ -43,3 +43,6 @@ next-env.d.ts
 
 # browser test tool output
 .playwright-mcp/
+
+# local Claude Code settings
+.claude/settings.local.json
