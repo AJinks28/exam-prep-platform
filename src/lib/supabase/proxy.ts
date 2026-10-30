@@ -3,6 +3,7 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { env } from "@/lib/env";
 import { authCookieOptions } from "@/lib/supabase/cookie-options";
+import type { Database } from "@/types/database";
 
 // Called from src/proxy.ts on each request. Refreshes the auth cookies and
 // passes them on to Server Components. Returns the response to send (it
@@ -11,7 +12,7 @@ import { authCookieOptions } from "@/lib/supabase/cookie-options";
 export async function updateSession(request: NextRequest) {
   let response = NextResponse.next({ request });
 
-  const supabase = createServerClient(
+  const supabase = createServerClient<Database>(
     env.NEXT_PUBLIC_SUPABASE_URL,
     env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
     {
