@@ -66,6 +66,22 @@ describe("registerSchema", () => {
     expect(registerSchema.safeParse(long).success).toBe(false);
   });
 
+  it("counts the password limit in bytes, not characters", () => {
+    const ok = "€".repeat(24); // 24 x 3 bytes = 72 bytes
+    const tooLong = "€".repeat(25); // 75 bytes, only 25 characters
+    expect(
+      registerSchema.safeParse({ ...valid, password: ok, confirmPassword: ok })
+        .success,
+    ).toBe(true);
+    expect(
+      registerSchema.safeParse({
+        ...valid,
+        password: tooLong,
+        confirmPassword: tooLong,
+      }).success,
+    ).toBe(false);
+  });
+
   it("reports a password mismatch on confirmPassword", () => {
     const result = registerSchema.safeParse({
       ...valid,

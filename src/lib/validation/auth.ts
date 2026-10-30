@@ -6,11 +6,14 @@ const email = z
   .toLowerCase()
   .pipe(z.email("Enter a valid email address."));
 
-// Section 10.1: minimum 8 characters. The upper bound is bcrypt's 72-byte limit.
+// Section 10.1: minimum 8 characters. The upper bound is bcrypt's limit of 72
+// BYTES, so multibyte characters (for example accented letters, emoji) count more.
 const password = z
   .string()
   .min(8, "Use at least 8 characters.")
-  .max(72, "Use at most 72 characters.");
+  .refine((value) => new TextEncoder().encode(value).length <= 72, {
+    message: "Use at most 72 characters.",
+  });
 
 // Indian mobile: 10 digits starting 6-9, optionally typed with +91 or 91 and
 // spaces or dashes. Stored as +91XXXXXXXXXX (section 8).

@@ -1,18 +1,46 @@
 import { redirect } from "next/navigation";
-import type { NextRequest } from "next/server";
-import { clearDeviceCookie } from "@/lib/auth/device";
+import { checkDevice, clearDeviceCookie } from "@/lib/auth/device";
 import { createClient } from "@/lib/supabase/server";
 
-// Where requireUser() sends a browser whose device cookie no longer matches
-// (another device logged in, or the cookie is gone). It must sign out LOCALLY:
-// the default scope is global and would also end the session of the device that
-// just took over.
-export async function GET(request: NextRequest) {
-  const reason = request.nextUrl.searchParams.get("reason");
-
+// Where requireUser() sends a browser whose session is not usable. A GET changes
+// state here, so the route first checks that the session really is broken. A
+// link on another site pointing at it does nothing to a healthy session.
+//   no session            -> /login
+//   valid student device  -> /dashboard (nothing to do)
+//   admin                 -> /dashboard (admins have no device lock)
+//   no profile            -> sign out, /login
+//   device mismatch       -> sign out, /login with the other-device message
+// Sign-out is LOCAL: the default scope is global and would also end the session
+// of the device that just took over.
+export async function GET() {
   const supabase = await createClient();
+  const { data } = await supabase.auth.getClaims();
+  const claims = data?.claims;
+  if (!claims) redirect("/login");
+
+  const { data: profile, error } = await supabase
+    .from("profiles")
+    .select("role")
+    .eq("id", claims.sub)
+    .maybeSingle();
+  if (error) throw new Error(`profile lookup failed: ${error.code}`);
+
+  let outcome: "healthy" | "no-profile" | "other-device";
+  if (!profile) {
+    outcome = "no-profile";
+  } else if (profile.role === "admin") {
+    outcome = "healthy";
+  } else {
+    outcome = (await checkDevice(claims.sub)).matches
+      ? "healthy"
+      : "other-device";
+  }
+
+  if (outcome === "healthy") redirect("/dashboard");
+
   await supabase.auth.signOut({ scope: "local" });
   await clearDeviceCookie();
-
-  redirect(reason === "other-device" ? "/login?reason=other-device" : "/login");
+  redirect(
+    outcome === "other-device" ? "/login?reason=other-device" : "/login",
+  );
 }

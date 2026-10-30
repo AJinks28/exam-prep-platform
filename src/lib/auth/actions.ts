@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import type { ActionResult } from "@/lib/action-result";
 import {
+  checkDevice,
   clearDeviceCookie,
   revokeDeviceSessions,
   startDeviceSession,
@@ -71,11 +72,29 @@ export async function register(
     return { ok: false, error: GENERIC_ERROR };
   }
   if (existing) {
-    return {
-      ok: false,
-      error: "Please fix the highlighted fields.",
-      fieldErrors: { mobile: ["This mobile number is already registered."] },
-    };
+    // The number is held by an account. If that account never confirmed its email
+    // (for example a mistyped address), nobody can ever log in to it, so replace it
+    // and let the real owner register. A confirmed account keeps the number.
+    const { data: owner, error: ownerError } =
+      await admin.auth.admin.getUserById(existing.id);
+    if (ownerError || !owner.user) {
+      logAuthError("register-owner", ownerError ?? {});
+      return { ok: false, error: GENERIC_ERROR };
+    }
+    if (owner.user.email_confirmed_at) {
+      return {
+        ok: false,
+        error: "Please fix the highlighted fields.",
+        fieldErrors: { mobile: ["This mobile number is already registered."] },
+      };
+    }
+    const { error: deleteError } = await admin.auth.admin.deleteUser(
+      existing.id,
+    );
+    if (deleteError) {
+      logAuthError("register-replace", deleteError);
+      return { ok: false, error: GENERIC_ERROR };
+    }
   }
 
   const supabase = await createClient();
@@ -183,7 +202,11 @@ export async function logout(): Promise<void> {
   const { data } = await supabase.auth.getClaims();
   if (data?.claims) {
     try {
-      await revokeDeviceSessions(data.claims.sub);
+      // Only release the lock if this browser owns it. A device that was already
+      // replaced must not revoke the new device's row when its user logs out.
+      if ((await checkDevice(data.claims.sub)).matches) {
+        await revokeDeviceSessions(data.claims.sub);
+      }
     } catch (e) {
       // Still sign out locally; the stale row is replaced at the next login.
       console.error("[auth:logout-revoke]", e instanceof Error ? e.message : e);
@@ -242,17 +265,8 @@ export async function resetPassword(
     };
   }
 
-  // Revoke the device row first (AC-AUTH-04, section 10.1). If this fails nothing
-  // has changed yet. If the password change below fails, the user just logs in
-  // again: the safe direction.
-  try {
-    await revokeDeviceSessions(claims.claims.sub);
-  } catch (e) {
-    console.error("[auth:reset-revoke]", e instanceof Error ? e.message : e);
-    return { ok: false, error: GENERIC_ERROR };
-  }
-  await clearDeviceCookie();
-
+  // Change the password first. A rejected password (same as before, too weak)
+  // must not cost the user their device lock.
   const { error } = await supabase.auth.updateUser({
     password: parsed.data.password,
   });
@@ -277,7 +291,19 @@ export async function resetPassword(
     return { ok: false, error: GENERIC_ERROR };
   }
 
-  // Revoke every session of this user, including other devices (AC-AUTH-04).
-  await supabase.auth.signOut({ scope: "global" });
+  // The password changed: release the device lock and end every session,
+  // including other devices (AC-AUTH-04, section 10.1). If the revoke fails the
+  // global sign-out below still kills the refresh tokens, so the old device only
+  // keeps working until its access token expires (RISK-15). Log it, and go on.
+  try {
+    await revokeDeviceSessions(claims.claims.sub);
+  } catch (e) {
+    console.error("[auth:reset-revoke]", e instanceof Error ? e.message : e);
+  }
+  await clearDeviceCookie();
+  const { error: signOutError } = await supabase.auth.signOut({
+    scope: "global",
+  });
+  if (signOutError) logAuthError("reset-signout", signOutError);
   redirect("/login?reset=1");
 }

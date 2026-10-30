@@ -25,6 +25,15 @@ describe("safeNextPath", () => {
     );
   });
 
+  it("never lands on the /auth action endpoints", () => {
+    expect(safeNextPath("/auth/signout")).toBe("/dashboard");
+    expect(safeNextPath("/auth/confirm?token_hash=x&type=email")).toBe(
+      "/dashboard",
+    );
+    expect(safeNextPath("/auth")).toBe("/dashboard");
+    expect(safeNextPath("/authors")).toBe("/authors");
+  });
+
   it.each([
     "https://evil.com",
     "//evil.com",
@@ -33,8 +42,7 @@ describe("safeNextPath", () => {
     "javascript:alert(1)",
     "dashboard",
     "/\t/evil.com",
-    // Dot segments resolve to "//evil.com", a protocol-relative URL (bug fixed
-    // in 3c8e83c).
+    // Dot segments resolve to "//evil.com", a protocol-relative URL.
     "/.//evil.com",
     "/a/..//evil.com",
     "/./\\evil.com",

@@ -17,6 +17,9 @@ export function safeNextPath(
     if (!path.startsWith("/") || path.startsWith("//") || path.includes("\\")) {
       return fallback;
     }
+    // /auth/* are action endpoints (confirm, signout), never a place to land. Without
+    // this, /login?next=/auth/signout would sign a user out right after login.
+    if (path === "/auth" || path.startsWith("/auth/")) return fallback;
     return path;
   } catch {
     return fallback;

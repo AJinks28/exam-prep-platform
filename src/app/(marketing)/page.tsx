@@ -35,7 +35,12 @@ export const metadata: Metadata = {
 export default async function HomePage() {
   const user = await getCurrentUser();
   // Section 14: visitors are sent to register, logged-in students to subscribe.
-  const ctaHref = user ? "/subscribe" : "/register";
+  // Admins do not buy plans, so their buttons lead to the admin console.
+  const ctaHref = !user
+    ? "/register"
+    : user.role === "admin"
+      ? "/admin"
+      : "/subscribe";
 
   const [{ subjects, failed: subjectsFailed }, { plans, failed: plansFailed }] =
     await Promise.all([getActiveSubjects(), getActivePlans()]);

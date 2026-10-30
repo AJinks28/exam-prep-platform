@@ -1,27 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { isAuthPage, isProtectedPath } from "@/lib/auth/route-guards";
 import { updateSession } from "@/lib/supabase/proxy";
-
-// Student and admin areas (section 7). Logged-out visitors are sent to /login.
-const PROTECTED_PREFIXES = [
-  "/dashboard",
-  "/practice",
-  "/tests",
-  "/attempts",
-  "/results",
-  "/bookmarks",
-  "/subscribe",
-  "/account",
-  "/admin",
-];
-// /reset-password is left out on purpose: the recovery link signs the user in
-// first, so a logged-in visitor must be able to reach it.
-const AUTH_PAGES = ["/login", "/register", "/forgot-password"];
-
-function matches(pathname: string, prefixes: string[]) {
-  return prefixes.some(
-    (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
-  );
-}
 
 // A redirect built here would drop the refreshed auth cookies and the no-store
 // headers that updateSession put on its own response, so copy them across.
@@ -41,7 +20,7 @@ export async function proxy(request: NextRequest) {
   const { response, claims } = await updateSession(request);
   const { pathname, search, searchParams } = request.nextUrl;
 
-  if (!claims && matches(pathname, PROTECTED_PREFIXES)) {
+  if (!claims && isProtectedPath(pathname)) {
     const url = request.nextUrl.clone();
     url.pathname = "/login";
     url.search = `?next=${encodeURIComponent(pathname + search)}`;
@@ -50,7 +29,7 @@ export async function proxy(request: NextRequest) {
 
   // Skipped when a reason is present, so a user who was just bounced to
   // /login?reason=other-device is not sent straight back (W1-07).
-  if (claims && matches(pathname, AUTH_PAGES) && !searchParams.has("reason")) {
+  if (claims && isAuthPage(pathname) && !searchParams.has("reason")) {
     const url = request.nextUrl.clone();
     url.pathname = "/dashboard";
     url.search = "";
