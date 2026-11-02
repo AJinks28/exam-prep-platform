@@ -395,6 +395,15 @@ begin
   delete from public.bookmarks where user_id = a and question_id = q2;
   get diagnostics rc = row_count;
   if rc <> 1 then raise exception 'FAIL: A cannot delete their own bookmark'; end if;
+  -- Pressing Bookmark twice must not fail: ON CONFLICT DO NOTHING needs only the insert
+  -- privilege students hold, and leaves one row.
+  insert into public.bookmarks (user_id, question_id) values (a, q1)
+    on conflict (user_id, question_id) do nothing;
+  insert into public.bookmarks (user_id, question_id) values (a, q1)
+    on conflict (user_id, question_id) do nothing;
+  select count(*) into cnt from public.bookmarks where user_id = a and question_id = q1;
+  if cnt <> 1 then raise exception 'FAIL: bookmarking twice left % rows', cnt; end if;
+  n := n + 1;
   n := n + 4;
 
   ok := false;

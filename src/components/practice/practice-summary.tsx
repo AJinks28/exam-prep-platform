@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { BookmarkButton } from "@/components/practice/bookmark-button";
 import { Button } from "@/components/ui/button";
 import type { Reveal } from "@/app/(student)/practice/actions";
 import { accuracyPercent } from "@/lib/practice/rules";
@@ -11,6 +12,7 @@ export type SummaryItem = {
   options: { key: string; text: string }[];
   // Null when the question was skipped (never answered): its key is not shown.
   reveal: Reveal | null;
+  bookmarked: boolean;
 };
 
 type Props = {
@@ -111,6 +113,10 @@ export function PracticeSummary({
               ) : (
                 <p className="text-muted-foreground">Skipped.</p>
               )}
+              <BookmarkButton
+                questionId={item.id}
+                initialSaved={item.bookmarked}
+              />
             </li>
           ))}
         </ol>

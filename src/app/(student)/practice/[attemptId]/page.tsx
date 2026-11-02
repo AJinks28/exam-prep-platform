@@ -62,6 +62,19 @@ export default async function PracticeSessionPage(
   }
   const questionById = new Map(questionRows.map((q) => [q.id, q]));
 
+  // Which of these questions the student has bookmarked (their own rows, by RLS).
+  const { data: bookmarkRows, error: bookmarksError } = await supabase
+    .from("bookmarks")
+    .select("question_id")
+    .in(
+      "question_id",
+      questionRows.map((q) => q.id),
+    );
+  if (bookmarksError) {
+    throw new Error(`bookmarks lookup failed: ${bookmarksError.code}`);
+  }
+  const bookmarked = new Set(bookmarkRows.map((b) => b.question_id));
+
   // The key of the questions this student has ANSWERED, and only those (AC-TEST-07).
   // Read with the admin client, after the ownership check above.
   const answeredIds = rows
@@ -112,6 +125,7 @@ export default async function PracticeSessionPage(
       difficulty: question.difficulty,
       options: options.data,
       reveal: reveals[question.id] ?? null,
+      bookmarked: bookmarked.has(question.id),
     });
   }
   const unavailable = rows.length - items.length;
@@ -128,6 +142,7 @@ export default async function PracticeSessionPage(
         }))}
         initialReveals={reveals}
         unavailable={unavailable}
+        initialBookmarks={[...bookmarked]}
       />
     );
   }

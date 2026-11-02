@@ -10,6 +10,7 @@ import {
 } from "@/lib/practice/rules";
 import {
   attemptIdSchema,
+  bookmarkInputSchema,
   checkAnswerSchema,
   startPracticeSchema,
 } from "@/lib/validation/practice";
@@ -218,5 +219,25 @@ describe("checkAnswerSchema and attemptIdSchema", () => {
   it("accepts only a uuid as an attempt id", () => {
     expect(attemptIdSchema.safeParse(id).success).toBe(true);
     expect(attemptIdSchema.safeParse("../admin").success).toBe(false);
+  });
+});
+
+describe("bookmarkInputSchema", () => {
+  it("needs a question uuid and a true or false", () => {
+    expect(
+      bookmarkInputSchema.safeParse({ questionId: id, saved: true }).success,
+    ).toBe(true);
+    expect(
+      bookmarkInputSchema.safeParse({ questionId: id, saved: false }).success,
+    ).toBe(true);
+    for (const input of [
+      { questionId: "x", saved: true },
+      { questionId: id, saved: "true" },
+      { questionId: id },
+      { saved: true },
+      { questionId: id, saved: 1 },
+    ]) {
+      expect(bookmarkInputSchema.safeParse(input).success).toBe(false);
+    }
   });
 });

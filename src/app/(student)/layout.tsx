@@ -38,6 +38,12 @@ export default async function StudentLayout({ children }: LayoutProps<"/">) {
             >
               Practice
             </Link>
+            <Link
+              href="/bookmarks"
+              className="text-muted-foreground hover:text-foreground rounded px-2 py-2.5 max-md:inline-flex max-md:min-h-11 max-md:items-center"
+            >
+              Bookmarks
+            </Link>
           </nav>
           <div className="ml-auto flex min-w-0 items-center gap-2">
             {user ? (

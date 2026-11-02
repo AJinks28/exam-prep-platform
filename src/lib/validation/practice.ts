@@ -25,3 +25,8 @@ export const checkAnswerSchema = z.object({
 });
 
 export const attemptIdSchema = z.uuid();
+
+export const bookmarkInputSchema = z.object({
+  questionId: z.uuid(),
+  saved: z.boolean(),
+});

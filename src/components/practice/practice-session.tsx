@@ -8,6 +8,7 @@ import {
   type Reveal,
 } from "@/app/(student)/practice/actions";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { BookmarkButton } from "@/components/practice/bookmark-button";
 import { Button } from "@/components/ui/button";
 import { answerState, firstUnansweredIndex } from "@/lib/practice/rules";
 import { cn } from "@/lib/utils";
@@ -28,6 +29,8 @@ type Props = {
   initialReveals: Record<string, Reveal>;
   // Questions of the session that cannot be shown now (for example the plan ended).
   unavailable: number;
+  // Ids of the session's questions the student has bookmarked.
+  initialBookmarks: string[];
 };
 
 const stateLabel = {
@@ -44,8 +47,11 @@ export function PracticeSession({
   questions,
   initialReveals,
   unavailable,
+  initialBookmarks,
 }: Props) {
   const [reveals, setReveals] = useState(initialReveals);
+  // Kept here so the button shows the right state when you come back to a question.
+  const [bookmarks, setBookmarks] = useState(() => new Set(initialBookmarks));
   const [index, setIndex] = useState(() =>
     firstUnansweredIndex(
       questions.map((q) => ({
@@ -145,9 +151,24 @@ export function PracticeSession({
         aria-labelledby="question-text"
         className="space-y-4 rounded-lg border p-4"
       >
-        <p className="text-muted-foreground text-xs capitalize">
-          {question.difficulty}
-        </p>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-muted-foreground text-xs capitalize">
+            {question.difficulty}
+          </p>
+          <BookmarkButton
+            key={question.id}
+            questionId={question.id}
+            initialSaved={bookmarks.has(question.id)}
+            onChange={(saved) =>
+              setBookmarks((current) => {
+                const next = new Set(current);
+                if (saved) next.add(question.id);
+                else next.delete(question.id);
+                return next;
+              })
+            }
+          />
+        </div>
         <p id="question-text" className="whitespace-pre-line">
           {question.stem}
         </p>
