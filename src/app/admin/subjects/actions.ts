@@ -3,13 +3,19 @@
 import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import type { ActionResult } from "@/lib/action-result";
 import {
   classifyUniqueViolation,
   moveId,
   orderUpdates,
   slugify,
 } from "@/lib/admin/catalog";
+import {
+  done,
+  fail,
+  GENERIC_ERROR,
+  invalid,
+  type Result,
+} from "@/lib/admin/results";
 import { requireAdmin } from "@/lib/auth/require-user";
 import { createClient } from "@/lib/supabase/server";
 import {
@@ -24,24 +30,6 @@ import { readFields } from "@/lib/validation/auth";
 // Every action here starts with requireAdmin() (a layout alone is not enough) and
 // then uses the user client, so the admin-only RLS policies are a second layer.
 // No admin client: nothing in these tables needs to bypass RLS.
-
-type Result = ActionResult;
-const done: Result = { ok: true, data: undefined };
-const GENERIC_ERROR = "Something went wrong. Please try again.";
-
-function invalid(error: z.ZodError): Result {
-  return {
-    ok: false,
-    error: "Please fix the highlighted fields.",
-    fieldErrors: z.flattenError(error).fieldErrors,
-  };
-}
-
-// Log only the code: messages can contain what the admin typed.
-function fail(action: string, error: { code?: string }): Result {
-  console.error(`[admin:${action}]`, error.code ?? "unknown");
-  return { ok: false, error: GENERIC_ERROR };
-}
 
 function conflict(
   action: string,

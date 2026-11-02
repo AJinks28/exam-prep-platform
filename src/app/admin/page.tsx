@@ -18,10 +18,14 @@ export default async function AdminPage() {
             Subjects and chapters
           </Link>
         </li>
+        <li>
+          <Link href="/admin/questions" className="underline">
+            Questions
+          </Link>
+        </li>
       </ul>
       <p className="text-muted-foreground text-sm">
-        Questions and the other tools will appear here and in the menu as they
-        are built.
+        The other tools will appear here and in the menu as they are built.
       </p>
     </div>
   );
