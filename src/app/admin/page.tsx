@@ -3,16 +3,18 @@ import { requireAdmin } from "@/lib/auth/require-user";
 
 export const metadata: Metadata = { title: "Admin" };
 
-// Placeholder so the admin guard can be exercised. The admin shell is W2-01.
+// Placeholder overview: links are added as each admin page lands, and the real
+// figures come with W4-06. The shell around it is in layout.tsx.
 export default async function AdminPage() {
-  const user = await requireAdmin();
+  await requireAdmin();
 
   return (
-    <main className="mx-auto max-w-2xl space-y-4 p-4">
+    <div className="max-w-2xl space-y-4">
       <h1 className="text-2xl font-semibold">Admin console</h1>
       <p className="text-muted-foreground text-sm">
-        Signed in as {user.fullName}.
+        Subjects, questions and the other tools will appear in the menu as they
+        are built.
       </p>
-    </main>
+    </div>
   );
 }
