@@ -47,9 +47,10 @@ async function prepare(formData: FormData): Promise<Prepared> {
   const admin = await requireAdmin();
 
   const file = formData.get("file");
-  if (!(file instanceof File) || file.size === 0) {
+  if (!(file instanceof File)) {
     return { ok: false, error: "Choose a file first." };
   }
+  if (file.size === 0) return { ok: false, error: "The file is empty." };
   // Checked on the declared size before the bytes are read into memory.
   if (file.size > MAX_FILE_BYTES) {
     return { ok: false, error: "The file is larger than 5 MB." };

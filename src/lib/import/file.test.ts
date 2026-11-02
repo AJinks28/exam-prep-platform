@@ -165,7 +165,7 @@ describe("readTable: .xlsx", () => {
 
 describe("readTable: .csv", () => {
   it("reads quoted commas and line breaks, and a UTF-8 byte order mark", async () => {
-    const csv = `﻿subject,question\r\nMathematics,"What is 1,000?\r\nSecond line"\r\n`;
+    const csv = `\uFEFFsubject,question\r\nMathematics,"What is 1,000?\r\nSecond line"\r\n`;
     const result = await readTable(text(csv));
     expect(result).toEqual({
       ok: true,
@@ -188,15 +188,48 @@ describe("readTable: .csv", () => {
     });
   });
 
-  it("skips blank lines", async () => {
-    const result = await readTable(text("a,b\n\n1,2\n\n"));
+  it("keeps blank lines in place so row numbers match the spreadsheet, and drops trailing ones", async () => {
+    const result = await readTable(text("a,b\n\n1,2\n,\n\n"));
     expect(result).toMatchObject({
       ok: true,
-      table: [
-        ["a", "b"],
-        ["1", "2"],
-      ],
+      table: [["a", "b"], [""], ["1", "2"]],
     });
+  });
+
+  it("numbers a problem row by its position in the file, blank lines included", async () => {
+    const csv =
+      "subject,chapter,question,option_a,option_b,correct_option,explanation,difficulty\n" +
+      "Mathematics,Algebra,Fine?,1,2,A,Yes,easy\n" +
+      "\n" +
+      ",,,,,,,\n" +
+      "Mathematics,Algebra,Broken?,1,2,A,,easy\n";
+    const read = await readTable(text(csv));
+    if (!read.ok) throw new Error("unreadable");
+    const catalog: Catalog = {
+      subjects: [
+        { id: "11111111-1111-4111-8111-111111111111", name: "Mathematics" },
+      ],
+      chapters: [
+        {
+          id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+          subjectId: "11111111-1111-4111-8111-111111111111",
+          name: "Algebra",
+        },
+      ],
+    };
+    const check = validateTable(read.table, catalog, new Map());
+    expect(check.valid.map((r) => r.row)).toEqual([2]);
+    // The broken question is on line 5 of the file.
+    expect(check.issues).toEqual([
+      { row: 5, column: "explanation", message: "Enter an explanation." },
+    ]);
+  });
+
+  it("does not count blank lines against the row limit", async () => {
+    const lines = ["a"];
+    for (let i = 0; i < MAX_ROWS; i++) lines.push("x", "");
+    const result = await readTable(text(lines.join("\n")));
+    expect(result.ok).toBe(true);
   });
 
   it("refuses text that is not UTF-8 and says how to fix it", async () => {

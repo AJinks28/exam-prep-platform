@@ -73,7 +73,7 @@ export type ValidationResult = {
 // "Option A", "option-a" and " OPTION_A " all mean option_a.
 export function normalizeHeader(header: string): string {
   return header
-    .replace(/^﻿/, "")
+    .replace(/^\uFEFF/, "")
     .trim()
     .toLowerCase()
     .replace(/[\s-]+/g, "_");

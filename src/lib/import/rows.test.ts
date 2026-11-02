@@ -65,7 +65,7 @@ describe("normalizeHeader and normalizeName", () => {
   it("makes headers forgiving", () => {
     expect(normalizeHeader(" Option A ")).toBe("option_a");
     expect(normalizeHeader("OPTION-B")).toBe("option_b");
-    expect(normalizeHeader("﻿subject")).toBe("subject");
+    expect(normalizeHeader("\uFEFFsubject")).toBe("subject");
     expect(normalizeHeader("Correct  Option")).toBe("correct_option");
   });
 

@@ -115,7 +115,7 @@ export function ImportPanel() {
           accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
           onChange={(event) => chooseFile(event.target.files?.[0] ?? null)}
           disabled={pending}
-          className="h-auto py-2 md:h-auto"
+          className="h-auto min-h-11 py-2 md:h-auto"
         />
       </div>
 

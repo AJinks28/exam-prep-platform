@@ -84,11 +84,14 @@ function readCsv(buffer: Uint8Array): TableResult {
     return { ok: false, error: "This is not a CSV or .xlsx file." };
   }
 
-  const parsed = Papa.parse<string[]>(text.replace(/^﻿/, ""), {
-    skipEmptyLines: "greedy",
+  // Blank lines are kept (not skipped by the parser) so that row numbers in the
+  // preview are the numbers the admin sees in Excel. Up to 5,000 blank lines may sit
+  // between questions; reading stops there so a huge file cannot be parsed in full.
+  const lineLimit = MAX_ROWS + 1 + 5000;
+  const parsed = Papa.parse<string[]>(text.replace(/^\uFEFF/, ""), {
     delimitersToGuess: [",", ";", "\t"],
-    // One row more than allowed (plus the header) is enough to know it is too big.
-    preview: MAX_ROWS + 2,
+    // One line more than the limit tells a file at the limit from a longer one.
+    preview: lineLimit + 1,
   });
   if (parsed.errors.some((error) => error.type === "Quotes")) {
     return {
@@ -97,13 +100,20 @@ function readCsv(buffer: Uint8Array): TableResult {
         "A quoted value in the file is not closed. Check the quotation marks.",
     };
   }
-  if (parsed.data.length > MAX_ROWS + 1)
+
+  // Trailing blank lines (a final newline, or empty rows Excel exports) are not rows.
+  const rows = parsed.data.map((row) => row.map(cellToString));
+  while (
+    rows.length > 0 &&
+    rows[rows.length - 1].every((c) => c.trim() === "")
+  ) {
+    rows.pop();
+  }
+  const filled = rows.filter((row) => row.some((cell) => cell.trim() !== ""));
+  if (filled.length > MAX_ROWS + 1 || parsed.data.length > lineLimit) {
     return { ok: false, error: TOO_MANY_ROWS };
-  return {
-    ok: true,
-    kind: "csv",
-    table: parsed.data.map((row) => row.map(cellToString)),
-  };
+  }
+  return { ok: true, kind: "csv", table: rows };
 }
 
 async function readXlsx(buffer: Uint8Array): Promise<TableResult> {

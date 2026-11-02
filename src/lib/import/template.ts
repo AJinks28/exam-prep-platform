@@ -46,5 +46,5 @@ export function templateCsv(): string {
     },
     { newline: "\r\n" },
   );
-  return `﻿${body}\r\n`;
+  return `\uFEFF${body}\r\n`;
 }
