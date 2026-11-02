@@ -3,6 +3,7 @@ export type AdminNavItem = { label: string; href: string };
 // Only pages that exist (no 404 links). Each task adds its own entry as it lands.
 export const adminNavItems: readonly AdminNavItem[] = [
   { label: "Overview", href: "/admin" },
+  { label: "Subjects", href: "/admin/subjects" },
 ];
 
 // "/admin" is the parent of every admin page, so it matches only itself; any

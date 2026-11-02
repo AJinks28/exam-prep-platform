@@ -3,6 +3,8 @@ import { Label } from "@/components/ui/label";
 
 type FormFieldProps = {
   name: string;
+  // Defaults to the name; pass one when a page holds several forms with the same field names.
+  id?: string;
   label: string;
   type?: string;
   autoComplete?: string;
@@ -16,6 +18,7 @@ type FormFieldProps = {
 // Labelled input with its validation message, wired for screen readers.
 export function FormField({
   name,
+  id: idProp,
   label,
   type = "text",
   autoComplete,
@@ -25,22 +28,23 @@ export function FormField({
   required = true,
   errors,
 }: FormFieldProps) {
+  const id = idProp ?? name;
   const hasError = Boolean(errors?.length);
   const describedBy =
-    [hint ? `${name}-hint` : null, hasError ? `${name}-error` : null]
+    [hint ? `${id}-hint` : null, hasError ? `${id}-error` : null]
       .filter(Boolean)
       .join(" ") || undefined;
 
   return (
     <div className="space-y-2">
-      <Label htmlFor={name}>
+      <Label htmlFor={id}>
         {label}
         {required ? null : (
           <span className="text-muted-foreground font-normal"> (optional)</span>
         )}
       </Label>
       <Input
-        id={name}
+        id={id}
         name={name}
         type={type}
         autoComplete={autoComplete}
@@ -51,12 +55,12 @@ export function FormField({
         aria-describedby={describedBy}
       />
       {hint ? (
-        <p id={`${name}-hint`} className="text-muted-foreground text-xs">
+        <p id={`${id}-hint`} className="text-muted-foreground text-xs">
           {hint}
         </p>
       ) : null}
       {hasError ? (
-        <p id={`${name}-error`} className="text-destructive text-sm">
+        <p id={`${id}-error`} className="text-destructive text-sm">
           {errors?.[0]}
         </p>
       ) : null}
