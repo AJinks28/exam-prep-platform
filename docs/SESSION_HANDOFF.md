@@ -1,6 +1,6 @@
 # Session handoff: how to pick this project up
 
-For a fresh Claude Code session (or a new developer). Written 2026-10-30, at the end of Week 1. `docs/PROJECT_APPROACH.md` stays the source of truth for scope, data model, security rules and decisions; this file adds what that document does not say: how the work is actually done here, the traps already hit, and the detailed plan for Week 2.
+For a fresh Claude Code session (or a new developer). Written 2026-10-30, at the end of Week 1; W2-01 and W2-02 were built on 2026-11-02 and images were dropped from scope the same day (DEC-42). `docs/PROJECT_APPROACH.md` stays the source of truth for scope, data model, security rules and decisions; this file adds what that document does not say: how the work is actually done here, the traps already hit, and the detailed plan for Week 2.
 
 Section 1 of the approach doc is the live status. Keep this file for things that stay true; tick tasks in section 19 as they finish.
 
@@ -83,16 +83,19 @@ Definition of done is section 17. AC ids in section 18 are the acceptance criter
 src/app/(marketing)/   homepage (page.tsx), layout with header and footer
 src/app/(auth)/        login, register, forgot-password, reset-password pages
 src/app/(student)/     dashboard (placeholder until W3-05)
-src/app/admin/         admin console (placeholder page until W2-01)
+src/app/admin/         admin console: layout.tsx (guard, header, sidebar), page.tsx (overview placeholder),
+                       subjects/ (list, [id] page, actions.ts)
 src/app/auth/          confirm/route.ts (email links), signout/route.ts (cleans up broken sessions)
 src/proxy.ts           Next 16 proxy: refreshes the session, cookie-only route guards (no DB calls)
 src/lib/auth/          actions.ts, require-user.ts, device.ts, device-token.ts, session-health.ts,
                        route-guards.ts, redirect.ts, stale-signup.ts (+ tests)
 src/lib/supabase/      server.ts (user client, RLS), admin.ts (service role), proxy.ts, cookie-options.ts
-src/lib/validation/    zod schemas (auth.ts so far)
+src/lib/validation/    zod schemas (auth.ts, catalog.ts)
 src/lib/env.ts         validated env, server-only
 src/lib/format.ts      rupees (en-IN) and plan lengths;  src/lib/marketing/data.ts homepage queries
 src/components/ui/     shadcn (radix, neutral): alert, button, card, input, label
+src/components/admin/  admin-nav (sidebar, mobile menu), catalog-form, row-action
+src/lib/admin/         nav.ts (menu items: add one per new page), catalog.ts (slug, ordering rules)
 src/components/auth/   forms (useActionState) + form-field + use-saved-fields
 src/content/home.ts    all homepage copy (placeholder)
 src/types/database.ts  generated; do not edit
@@ -149,7 +152,7 @@ Tell them: read-only, no `gh`, no database calls, never read `.env*`, verify cla
 
 ## 9. Week 2 plan (2 to 8 Nov): admin content and practice mode
 
-Order: W2-01 to W2-06 in section 19. Dependencies on others: the client's first batch of MCQs and the subject and chapter list are due Fri 6 Nov (until then use the 18 sample questions in `seed.sql`); the owner should confirm the image limits below and the Excel reader before W2-03 and W2-04; custom SMTP (OQ-15) is due 9 Nov and is not needed for Week 2.
+Order: W2-01 to W2-06 in section 19. Dependencies on others: the client's first batch of MCQs and the subject and chapter list are due Fri 6 Nov (until then use the 18 sample questions in `seed.sql`); the owner should confirm the Excel reader before W2-04; custom SMTP (OQ-15) is due 9 Nov and is not needed for Week 2.
 
 **What exists to build on.** Admin policies (`is_admin()`) and grants already allow admin insert, update and delete on `subjects`, `chapters` and `questions`, and insert and update (no delete) on `tests` and `question_reports`; the user client (RLS) is enough for those. `question_solutions` is closed to every user: use the admin client. Student writes to `attempts` and `attempt_questions` do not exist: use the admin client after `requireUser()`, an ownership check and a subscription check. `has_active_subscription(uid)` is service-role only; `current_user_has_active_subscription()` is the one a user client can call. There is no payment flow yet: for tests, insert a `payments` row and a `subscriptions` row (matching `payment_id`, dates covering now) with the admin client.
 
@@ -157,7 +160,7 @@ Order: W2-01 to W2-06 in section 19. Dependencies on others: the client's first 
 
 **W2-02 Subjects and chapters.** Create, edit, reorder (`display_order`), deactivate (`is_active`). Deleting is blocked when questions exist (the foreign key restricts it: map `23503` to a clear message, or pre-check). Names are unique case-insensitively (subjects; chapters within a subject): map `23505`. Slugs are unique. Remember that deactivating hides the content's questions from students (policy). Server actions with zod, `requireAdmin()` first. AC-ADM-01.
 
-**W2-03 Questions with image upload.** Fields per section 13: subject, chapter (must belong to the subject: composite foreign key), stem, options (2 to 5, keys A to E), exactly one correct option, a non-blank explanation (database check), optional stem and explanation images, difficulty, draft or published. List with filters and search. Writing a question and its solution touches two tables that need different clients, so do it in one transaction with a `security definer` SQL function executable by `service_role` only (revoke from `public, anon, authenticated`), called by the admin client after `requireAdmin()`; add RLS-script checks for it. Images: a new migration creates the public-read, admin-write bucket `question-images` with storage policies; validate type (JPEG, PNG, WebP) and size (proposed default 2 MB, to confirm with the owner) on the server, and give files random names. Editing needs the correct option: read it with the admin client. AC-ADM-02, AC-ADM-03.
+**W2-03 Questions (text only, DEC-42).** Fields per section 13: subject, chapter (must belong to the subject: composite foreign key), stem, options (2 to 5, keys A to E), exactly one correct option, a non-blank explanation (database check), difficulty, draft or published. List with filters and search. Writing a question and its solution touches two tables that need different clients, so do it in one transaction with a `security definer` SQL function executable by `service_role` only (revoke from `public, anon, authenticated`), called by the admin client after `requireAdmin()`; add RLS-script checks for it. No images: the client confirmed questions are text only in this version, so there is no upload, no bucket and no storage policy; the two `*_image_url` columns stay unused. Editing needs the correct option: read it with the admin client. AC-ADM-02 (AC-ADM-03 is withdrawn).
 
 **W2-04 Bulk upload.** Section 13 has the spec: `.csv` and `.xlsx`, at most 5 MB and 5,000 rows, a downloadable template, parse, validate every row with zod, preview with a per-row error list, admin confirms, import in batches inside a transaction (again via a service-role SQL function). Subject and chapter names match case-insensitively; an unknown name is a row error, never auto-created. Libraries: `papaparse` for CSV plus one maintained xlsx reader; never the stale `xlsx` from the npm registry. Before proposing a reader, check maintenance, install size, audit result and how it treats malicious files; the owner approves the choice (RULE-2). Enforce the size limit before parsing and do not trust the file extension. AC-ADM-04.
 
@@ -169,4 +172,4 @@ For each task: tests for the pure logic, browser verification with throwaway use
 
 ## 10. Open items on the owner's side
 
-OQ-15 custom SMTP and the email templates (needed by 9 Nov; blocks real emails); OQ-17 what to do with internal material in the repo and history before handover; OQ-18 how a mobile number is released (planned in W4-05); brand assets and name (OQ-11) and real homepage copy (OQ-12); the client's first MCQs (6 Nov); confirm the image limits and the Excel reader. The hosted project's OTP expiry must stay at 1 hour or less, or `EMAIL_LINK_EXPIRY_MINUTES` in `stale-signup.ts` must rise with it. Check the hosted project signs tokens with asymmetric keys.
+OQ-15 custom SMTP and the email templates (needed by 9 Nov; blocks real emails); OQ-17 what to do with internal material in the repo and history before handover; OQ-18 how a mobile number is released (planned in W4-05); brand assets and name (OQ-11) and real homepage copy (OQ-12); the client's first MCQs (6 Nov); approve the Excel reader (W2-04). The hosted project's OTP expiry must stay at 1 hour or less, or `EMAIL_LINK_EXPIRY_MINUTES` in `stale-signup.ts` must rise with it. Check the hosted project signs tokens with asymmetric keys.
