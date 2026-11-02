@@ -4,7 +4,7 @@ Manual QA per module (section 17 of `PROJECT_APPROACH.md`), taken from the accep
 
 How the checks were run: a real browser (Playwright) against the development Supabase project, with throwaway users created through the admin API and deleted afterwards. Email links were generated with the admin API because custom SMTP does not exist yet (OQ-15).
 
-Automated checks that must stay green: `npm run lint`, `npm run typecheck`, `npm test` (227 tests), `npm run build`, and the RLS proof `npm run test:rls` (161 checks, development project only). CI runs the first four on every push.
+Automated checks that must stay green: `npm run lint`, `npm run typecheck`, `npm test` (248 tests), `npm run build`, and the RLS proof `npm run test:rls` (210 checks, development project only). CI runs the first four on every push.
 
 ## Week 1, run 2026-10-30
 
@@ -131,6 +131,24 @@ Not exercised: a student calling the server actions directly (each starts with `
 | AC-QA-02 | RLS proof (161 checks): a student and an admin JWT cannot run `admin_import_questions` or its helper; through `service_role` it imports with the right answer keys, refuses a bad row anywhere (all or nothing), a chapter of another subject on the last row, blank text, empty and malformed input, and more than 5,000 rows; 5,000 rows import in under 10 s | Pass; eight deliberate weaknesses each fail the script |
 
 Not exercised: a student calling the import server actions directly (each starts with `requireAdmin()`, and the SQL functions are closed to every user role); a very large stored question bank (the duplicate check pages through stored stems 1,000 at a time and was tried with 5,000); Excel itself (the `.xlsx` files were built by script, not saved from Excel; save one from Excel before the client's first batch).
+
+### W2-05 Practice mode
+
+| Criterion | Check | Result |
+|---|---|---|
+| AC-TEST-01 | A student with no subscription, and one whose subscription ended by date, sees "Practice needs an active subscription" with a link to the plans and no start form | Pass |
+| W2-05 | Unknown and malformed session ids give a 404; another student gets a 404 for a session that is not theirs, and sees none of its sessions in their own list | Pass |
+| AC-TEST-02 | Start by subject, by chapter (only that chapter's published questions: the draft in it is never drawn) and at random; the count is respected; asking for easy questions in a hard-only chapter says "No published questions match" and the form keeps its choices | Pass |
+| AC-TEST-02 | Choose an option, press Check: right and wrong answers show the correct option, a "Correct answer" and "Your answer" label (not colour alone) and the explanation; options lock; a double click on Check stores one answer | Pass |
+| AC-TEST-02 | Skip and come back: Skip moves on, the numbered navigator shows correct, incorrect and not answered for each question and jumps back to a skipped one; the stored answers match the screen exactly | Pass |
+| AC-TEST-02 | Reloading mid-session opens at the first unanswered question and shows the key again for the answered ones only | Pass |
+| AC-TEST-02 | Finish asks first (how many are unanswered), "Keep practising" returns; the summary shows 2 correct, 2 incorrect, 1 skipped and 50% accuracy for a session of 4 answers and 1 skipped, equal to the counts stored in the database and to the section 8 formula | Pass |
+| AC-TEST-07 | The session page's HTML has no explanation text and no answer-key field before Check; the Check response carries the explanation of the one question answered and no other; a reload carries only the explanations of answered questions; the summary page carries explanations for the answered questions and none for the skipped one | Pass (checked with marker text in 11 questions, by reading every response) |
+| AC-TEST-01 | The subscription ending mid-session: the questions disappear (the policy hides them), no explanation is shown, "Close this session" works and the summary has the right counts and a note | Pass |
+| W2-05 | 360 px: no horizontal scroll on the start form and the session; option rows, navigator buttons and the action buttons are 44 px | Pass (the header links were 40 px and were fixed) |
+| AC-QA-02 | RLS proof (210 checks): a student and an admin JWT cannot run the three practice functions; starting is refused for an expired or missing subscription, a bad count, a retired subject or chapter, a mismatched chapter, an unmatched filter, and leaves no attempt behind; a session is exactly the requested number of distinct published questions at positions 1 to n, drawn at random; answers are refused for another student, a question outside the session, a non-option, an expired plan and a finished attempt; the first answer wins; counts are right; a student's own JWT reads the answer they gave but not `is_correct` or the key, and cannot read another student's session | Pass; seventeen deliberate weaknesses each fail the script (finishing twice moving `submitted_at` cannot be observed inside one transaction, so that one is covered only by the counts) |
+
+Not exercised: a student calling the three server actions directly with forged arguments (each starts with `requireUser()` and the database re-checks ownership and the subscription, which the proof covers); `/subscribe` (W4-01), so the plans link goes to the homepage; bookmark and report buttons on practice questions (W2-06 and W3-04).
 
 ## Not verified yet
 

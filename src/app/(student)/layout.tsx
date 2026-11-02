@@ -21,20 +21,20 @@ export default async function StudentLayout({ children }: LayoutProps<"/">) {
         <div className="mx-auto flex max-w-3xl flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2">
           <Link
             href="/dashboard"
-            className="text-sm font-semibold sm:text-base"
+            className="text-sm font-semibold max-md:inline-flex max-md:min-h-11 max-md:items-center sm:text-base"
           >
             {brand.name}
           </Link>
           <nav aria-label="Student" className="flex items-center gap-1 text-sm">
             <Link
               href="/dashboard"
-              className="text-muted-foreground hover:text-foreground rounded px-2 py-2.5"
+              className="text-muted-foreground hover:text-foreground rounded px-2 py-2.5 max-md:inline-flex max-md:min-h-11 max-md:items-center"
             >
               Dashboard
             </Link>
             <Link
               href="/practice"
-              className="text-muted-foreground hover:text-foreground rounded px-2 py-2.5"
+              className="text-muted-foreground hover:text-foreground rounded px-2 py-2.5 max-md:inline-flex max-md:min-h-11 max-md:items-center"
             >
               Practice
             </Link>

@@ -53,6 +53,7 @@ declare
   pc uuid;
   pd uuid;
   pe uuid;
+  pans uuid;                             -- the practice attempt A answered and finished
   prec record;
   psubmitted timestamptz;
 begin
@@ -660,6 +661,7 @@ begin
   -- Starting: only published questions of active subjects and chapters, in scope. In
   -- subject s that is q1 alone (q2 is a draft, q_off_c is in a retired chapter).
   pa := public.start_practice_attempt(a, 5, s);
+  pans := pa;
   select count(*) into cnt from public.attempts
     where id = pa and user_id = a and mode = 'practice' and status = 'in_progress'
       and subject_id = s and chapter_id is null and test_id is null
@@ -1047,9 +1049,7 @@ begin
   -- ===== What a student sees of a practice session they just played =====
   perform set_config('request.jwt.claims', json_build_object('sub', a::text, 'role', 'authenticated')::text, true);
   set local role authenticated;
-  select count(*) into cnt from public.attempt_questions where attempt_id = (
-    select id from public.attempts where user_id = a and status = 'submitted' order by started_at limit 1)
-    and selected_option is not null;
+  select count(*) into cnt from public.attempt_questions where attempt_id = pans and selected_option = 'A';
   if cnt < 1 then raise exception 'FAIL: A cannot read the answers they gave'; end if;
   ok := false;
   begin
@@ -1066,7 +1066,7 @@ begin
   reset role;
   perform set_config('request.jwt.claims', json_build_object('sub', b::text, 'role', 'authenticated')::text, true);
   set local role authenticated;
-  select count(*) into cnt from public.attempt_questions where attempt_id = pa;
+  select count(*) into cnt from public.attempt_questions where attempt_id = pans;
   if cnt <> 0 then raise exception 'FAIL: B can read A''s practice session'; end if;
   reset role;
   n := n + 4;
