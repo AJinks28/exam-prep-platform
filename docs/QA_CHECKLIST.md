@@ -4,7 +4,7 @@ Manual QA per module (section 17 of `PROJECT_APPROACH.md`), taken from the accep
 
 How the checks were run: a real browser (Playwright) against the development Supabase project, with throwaway users created through the admin API and deleted afterwards. Email links were generated with the admin API because custom SMTP does not exist yet (OQ-15).
 
-Automated checks that must stay green: `npm run lint`, `npm run typecheck`, `npm test` (248 tests), `npm run build`, and the RLS proof `npm run test:rls` (210 checks, development project only). CI runs the first four on every push.
+Automated checks that must stay green: `npm run lint`, `npm run typecheck`, `npm test` (249 tests), `npm run build`, and the RLS proof `npm run test:rls` (211 checks, development project only). CI runs the first four on every push.
 
 ## Week 1, run 2026-10-30
 
@@ -149,6 +149,21 @@ Not exercised: a student calling the import server actions directly (each starts
 | AC-QA-02 | RLS proof (210 checks): a student and an admin JWT cannot run the three practice functions; starting is refused for an expired or missing subscription, a bad count, a retired subject or chapter, a mismatched chapter, an unmatched filter, and leaves no attempt behind; a session is exactly the requested number of distinct published questions at positions 1 to n, drawn at random; answers are refused for another student, a question outside the session, a non-option, an expired plan and a finished attempt; the first answer wins; counts are right; a student's own JWT reads the answer they gave but not `is_correct` or the key, and cannot read another student's session | Pass; seventeen deliberate weaknesses each fail the script (finishing twice moving `submitted_at` cannot be observed inside one transaction, so that one is covered only by the counts) |
 
 Not exercised: a student calling the three server actions directly with forged arguments (each starts with `requireUser()` and the database re-checks ownership and the subscription, which the proof covers); `/subscribe` (W4-01), so the plans link goes to the homepage; bookmark and report buttons on practice questions (W2-06 and W3-04).
+
+### W2-06 Bookmarks
+
+| Criterion | Check | Result |
+|---|---|---|
+| AC-TEST-08 | The bookmark toggle on a practice question shows pressed and unpressed (`aria-pressed`, and the label changes), saves straight away, is remembered when you move between questions and after a reload, and the database holds exactly the bookmarked questions | Pass |
+| AC-TEST-08 | The summary shows each question's bookmark state and the toggle works there too | Pass |
+| AC-TEST-08 | `/bookmarks` shows a header link, an empty state, the saved question with its subject, chapter and difficulty, and Remove (the list refreshes); the page contains no explanation text | Pass |
+| AC-TEST-08 | A question taken down (set to draft) after being bookmarked shows "not available any more" and can still be removed; republishing brings it back | Pass |
+| AC-TEST-08 | A student whose plan has ended sees that the bookmarks are kept and returns after renewal, with the count and no question text; after renewal they are listed again | Pass (default accepted by the owner, OQ-20) |
+| AC-TEST-08 | Two students: each sees and changes only their own bookmarks (checked in the database) | Pass |
+| W2-06 | 360 px: no horizontal scroll in the session or the list; every button and header link is 44 px | Pass |
+| AC-QA-02 | RLS proof (211 checks): bookmarking the same question twice with `ON CONFLICT DO NOTHING` works with the student's insert privilege and leaves one row | Pass |
+
+Not covered: the report-a-question button next to Bookmark (W3-04, AC-TEST-08's other half).
 
 ## Not verified yet
 

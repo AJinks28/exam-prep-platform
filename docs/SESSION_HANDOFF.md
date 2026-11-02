@@ -83,7 +83,7 @@ Definition of done is section 17. AC ids in section 18 are the acceptance criter
 src/app/(marketing)/   homepage (page.tsx), layout with header and footer
 src/app/(auth)/        login, register, forgot-password, reset-password pages
 src/app/(student)/     dashboard (placeholder until W3-05)
-src/app/(student)/      layout.tsx (student header), dashboard (placeholder), practice/ (start page, [attemptId] session and summary, actions.ts)
+src/app/(student)/      layout.tsx (student header), dashboard (placeholder), practice/ (start page, [attemptId] session and summary, actions.ts), bookmarks/ (list, actions.ts)
 src/app/admin/         admin console: layout.tsx (guard, header, sidebar), page.tsx (overview placeholder),
                        subjects/ (list, [id] page, actions.ts), questions/ (list, new, [id], actions.ts, import/ with template/)
 src/app/auth/          confirm/route.ts (email links), signout/route.ts (cleans up broken sessions)
@@ -94,7 +94,7 @@ src/lib/supabase/      server.ts (user client, RLS), admin.ts (service role), pr
 src/lib/validation/    zod schemas (auth.ts, catalog.ts, questions.ts)
 src/lib/import/        bulk upload: file.ts, rows.ts, template.ts, limits.ts (+ tests)
 src/lib/practice/      rules.ts (counts, accuracy, answer states, summary)
-src/components/practice/  start-practice-form, practice-session (client), practice-summary
+src/components/practice/  start-practice-form, practice-session (client), practice-summary, bookmark-button
 src/lib/env.ts         validated env, server-only
 src/lib/format.ts      rupees (en-IN) and plan lengths;  src/lib/marketing/data.ts homepage queries
 src/components/ui/     shadcn (radix, neutral): alert, button, card, input, label
@@ -167,7 +167,7 @@ Tell them: read-only, no `gh`, no database calls, never read `.env*`, verify cla
 
 ## 9. Week 2 plan (2 to 8 Nov): admin content and practice mode
 
-Status: W2-01 to W2-05 are done (2 Nov), W2-06 is still to do, then the independent review and the Week 2 pull request. The descriptions of the finished tasks say what was built.
+Status: all of W2-01 to W2-06 are done (2 Nov). What is left of Week 2 is the independent review (section 7) and the pull request. The descriptions of the finished tasks say what was built.
 
 Order: W2-01 to W2-06 in section 19. Dependencies on others: the client's first batch of MCQs and the subject and chapter list are due Fri 6 Nov (until then use the 18 sample questions in `seed.sql`); the owner should confirm the Excel reader before W2-04; custom SMTP (OQ-15) is due 9 Nov and is not needed for Week 2.
 
@@ -183,7 +183,7 @@ Order: W2-01 to W2-06 in section 19. Dependencies on others: the client's first 
 
 **W2-05 Practice mode: done 2026-11-02 (DEC-46).** `/practice` (prompt without a plan, start form, five recent sessions) and `/practice/[attemptId]` (the session, or the summary once finished). The session is one client component (`practice-session.tsx`) that holds question text and options only; `checkAnswer` returns the key for one question. Writes are three SQL functions (migration 7); actions in `src/app/(student)/practice/actions.ts` start with `requireUser()` and pass the session's user id. Pure rules (count, accuracy, states, summary) in `src/lib/practice/rules.ts`. **When you add anything that shows a question to a student, select explicit columns and never include `question_solutions` or `is_correct` before the answer is checked; audit the HTML and every response in the browser (marker text in the explanations makes this easy).** The student layout now provides the header. Open: OQ-20.
 
-**W2-06 Bookmarks.** A toggle on practice questions and a `/bookmarks` list. Own-row insert and delete already work through the user client (RLS). The list reads question text, which students can only read with an active subscription: decide with the owner what an expired subscriber sees. AC-TEST-08 (the report-a-question part is W3-04).
+**W2-06 Bookmarks: done 2026-11-02 (DEC-47).** No migration. `setBookmark` in `src/app/(student)/bookmarks/actions.ts` uses the student's own client (RLS), `BookmarkButton` toggles on practice questions and summary items, `/bookmarks` lists the latest 100 and, with an ended plan, says the bookmarks are kept. The report button is W3-04.
 
 For each task: tests for the pure logic, browser verification with throwaway users, an independent review, QA checklist rows, and the doc updates in section 4.
 
