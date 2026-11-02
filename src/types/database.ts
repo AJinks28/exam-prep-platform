@@ -742,14 +742,47 @@ export type Database = {
         Returns: string;
       };
       current_user_has_active_subscription: { Args: never; Returns: boolean };
+      finish_practice_attempt: {
+        Args: { p_attempt_id: string; p_user_id: string };
+        Returns: {
+          o_correct: number;
+          o_incorrect: number;
+          o_skipped: number;
+          o_total: number;
+        }[];
+      };
       has_active_subscription: { Args: { uid: string }; Returns: boolean };
       is_admin: { Args: never; Returns: boolean };
       options_are_valid: {
         Args: { p_correct: string; p_options: Json };
         Returns: boolean;
       };
+      record_practice_answer: {
+        Args: {
+          p_attempt_id: string;
+          p_question_id: string;
+          p_selected: string;
+          p_user_id: string;
+        };
+        Returns: {
+          o_correct_option: string;
+          o_explanation: string;
+          o_is_correct: boolean;
+          o_selected: string;
+        }[];
+      };
       rotate_device_session: {
         Args: { p_token_hash: string; p_user_agent: string; p_user_id: string };
+        Returns: string;
+      };
+      start_practice_attempt: {
+        Args: {
+          p_chapter_id?: string;
+          p_count: number;
+          p_difficulty?: Database["public"]["Enums"]["difficulty"];
+          p_subject_id?: string;
+          p_user_id: string;
+        };
         Returns: string;
       };
     };

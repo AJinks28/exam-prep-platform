@@ -49,6 +49,12 @@ declare
   bulk jsonb;                            -- a larger import payload
   imported integer;
   t0 timestamptz;
+  pa uuid;                               -- practice attempts used by the checks
+  pc uuid;
+  pd uuid;
+  pe uuid;
+  prec record;
+  psubmitted timestamptz;
 begin
   -- ===== Setup as the database owner =====
   insert into auth.users (id, email, raw_user_meta_data) values
@@ -309,6 +315,23 @@ begin
   select count(*) into cnt from public.questions where stem = 'A forged import';
   if cnt <> 0 then raise exception 'FAIL: a student imported a question'; end if;
   n := n + 3;
+
+  -- The practice functions (migration 7) are for service_role only.
+  foreach bad in array array[
+    format('select public.start_practice_attempt(%L, 5, %L)', a, s),
+    format('select * from public.record_practice_answer(%L, %L, %L, ''A'')', a, att_a, q1),
+    format('select * from public.finish_practice_attempt(%L, %L)', a, att_a)
+  ] loop
+    ok := false;
+    begin
+      execute bad;
+    exception when insufficient_privilege then ok := true;
+    end;
+    if not ok then raise exception 'FAIL: a student can run %', bad; end if;
+  end loop;
+  select count(*) into cnt from public.attempts where user_id = a and id <> att_a;
+  if cnt <> 0 then raise exception 'FAIL: a student created an attempt through a practice function'; end if;
+  n := n + 4;
 
   -- No direct writes to server-only tables.
   ok := false;
@@ -603,7 +626,13 @@ begin
   exception when insufficient_privilege then ok := true;
   end;
   if not ok then raise exception 'FAIL: an admin JWT can run admin_import_questions'; end if;
-  n := n + 2;
+  ok := false;
+  begin
+    perform public.start_practice_attempt(adm, 5, s);
+  exception when insufficient_privilege then ok := true;
+  end;
+  if not ok then raise exception 'FAIL: an admin JWT can run start_practice_attempt'; end if;
+  n := n + 3;
 
   insert into public.subjects (name, slug) values ('Admin made ' || adm, 'admin-made-' || adm);
   update public.question_reports set status = 'resolved', resolved_by = adm, resolved_at = now() where user_id = a;
@@ -626,6 +655,143 @@ begin
   if not public.has_active_subscription(b) then raise exception 'FAIL: service_role should see B as subscribed'; end if;
   if public.has_active_subscription(d) then raise exception 'FAIL: service_role should see D as not subscribed'; end if;
   n := n + 5;
+
+  -- ===== Practice mode (migration 7) =====
+  -- Starting: only published questions of active subjects and chapters, in scope. In
+  -- subject s that is q1 alone (q2 is a draft, q_off_c is in a retired chapter).
+  pa := public.start_practice_attempt(a, 5, s);
+  select count(*) into cnt from public.attempts
+    where id = pa and user_id = a and mode = 'practice' and status = 'in_progress'
+      and subject_id = s and chapter_id is null and test_id is null
+      and deadline_at is null and total_questions = 1;
+  if cnt <> 1 then raise exception 'FAIL: start_practice_attempt did not create a practice attempt of 1 question'; end if;
+  select count(*) into cnt from public.attempt_questions
+    where attempt_id = pa and question_id = q1 and position = 1 and selected_option is null and is_correct is null;
+  if cnt <> 1 then raise exception 'FAIL: the practice snapshot is not q1 at position 1'; end if;
+  select count(*) into cnt from public.attempt_questions where attempt_id = pa;
+  if cnt <> 1 then raise exception 'FAIL: the snapshot holds % questions (a draft or retired question got in)', cnt; end if;
+  n := n + 3;
+
+  -- Every way a start must be refused, and the attempt row must not survive it.
+  foreach bad in array array[
+    '22023|' || format('select public.start_practice_attempt(%L, 0, %L)', a, s),
+    '22023|' || format('select public.start_practice_attempt(%L, 51, %L)', a, s),
+    '22023|' || format('select public.start_practice_attempt(%L, null, %L)', a, s),
+    '42501|' || format('select public.start_practice_attempt(%L, 5, %L)', d, s),
+    '42501|' || format('select public.start_practice_attempt(%L, 5, %L)', gen_random_uuid(), s),
+    'P0002|' || format('select public.start_practice_attempt(%L, 5, %L, null, ''hard'')', a, s),
+    'P0002|' || format('select public.start_practice_attempt(%L, 5, %L)', a, s_off),
+    'P0002|' || format('select public.start_practice_attempt(%L, 5, null, %L)', a, c_off),
+    'P0002|' || format('select public.start_practice_attempt(%L, 5, null, %L)', a, gen_random_uuid()),
+    '22023|' || format('select public.start_practice_attempt(%L, 5, %L, %L)', a, s_off, c)
+  ] loop
+    sqlstate_seen := null;
+    begin
+      execute split_part(bad, '|', 2);
+    exception when others then sqlstate_seen := sqlstate;
+    end;
+    if sqlstate_seen is distinct from split_part(bad, '|', 1) then
+      raise exception 'FAIL: % gave sqlstate %, expected %', split_part(bad, '|', 2), sqlstate_seen, split_part(bad, '|', 1);
+    end if;
+  end loop;
+  select count(*) into cnt from public.attempts where user_id in (a, d) and id <> att_a;
+  if cnt <> 1 then raise exception 'FAIL: refused starts left % attempt rows behind', cnt - 1; end if;
+  n := n + 11;
+
+  -- A chapter alone implies its subject.
+  pc := public.start_practice_attempt(a, 5, null, c);
+  select count(*) into cnt from public.attempts where id = pc and subject_id = s and chapter_id = c;
+  if cnt <> 1 then raise exception 'FAIL: a chapter-only start did not record the chapter''s subject'; end if;
+  n := n + 1;
+
+  -- Answers: ownership, membership, validity, and the first answer wins.
+  foreach bad in array array[
+    'P0002|' || format('select * from public.record_practice_answer(%L, %L, %L, ''A'')', b, pa, q1),
+    'P0002|' || format('select * from public.record_practice_answer(%L, %L, %L, ''A'')', a, pa, q2),
+    'P0002|' || format('select * from public.record_practice_answer(%L, %L, %L, ''A'')', a, gen_random_uuid(), q1),
+    '22023|' || format('select * from public.record_practice_answer(%L, %L, %L, ''Z'')', a, pa, q1),
+    '22023|' || format('select * from public.record_practice_answer(%L, %L, %L, null)', a, pa, q1)
+  ] loop
+    sqlstate_seen := null;
+    begin
+      execute split_part(bad, '|', 2);
+    exception when others then sqlstate_seen := sqlstate;
+    end;
+    if sqlstate_seen is distinct from split_part(bad, '|', 1) then
+      raise exception 'FAIL: % gave sqlstate %, expected %', split_part(bad, '|', 2), sqlstate_seen, split_part(bad, '|', 1);
+    end if;
+  end loop;
+  select count(*) into cnt from public.attempt_questions where attempt_id = pa and selected_option is not null;
+  if cnt <> 0 then raise exception 'FAIL: a refused answer was stored'; end if;
+  -- An expired subscription cannot answer, even in an attempt it owns.
+  insert into public.attempts (user_id, mode) values (d, 'practice') returning id into pd;
+  insert into public.attempt_questions (attempt_id, question_id, position) values (pd, q1, 1);
+  sqlstate_seen := null;
+  begin
+    perform * from public.record_practice_answer(d, pd, q1, 'A');
+  exception when others then sqlstate_seen := sqlstate;
+  end;
+  if sqlstate_seen is distinct from '42501' then
+    raise exception 'FAIL: an expired subscription could answer (sqlstate %)', sqlstate_seen;
+  end if;
+  n := n + 7;
+
+  -- q1's key is A. The right answer is judged and revealed; a second answer changes nothing.
+  select * into prec from public.record_practice_answer(a, pa, q1, 'A');
+  if prec.o_selected <> 'A' or prec.o_is_correct is not true or prec.o_correct_option <> 'A'
+     or prec.o_explanation is distinct from (select explanation from public.question_solutions where question_id = q1) then
+    raise exception 'FAIL: the correct answer was not judged and revealed properly: %', prec;
+  end if;
+  select * into prec from public.record_practice_answer(a, pa, q1, 'B');
+  if prec.o_selected <> 'A' or prec.o_is_correct is not true then
+    raise exception 'FAIL: a second answer changed the first (got %)', prec;
+  end if;
+  select count(*) into cnt from public.attempt_questions
+    where attempt_id = pa and question_id = q1 and selected_option = 'A' and is_correct is true and answered_at is not null;
+  if cnt <> 1 then raise exception 'FAIL: the answer was not stored once, as given'; end if;
+  select * into prec from public.record_practice_answer(a, pc, q1, 'B');
+  if prec.o_selected <> 'B' or prec.o_is_correct is not false or prec.o_correct_option <> 'A' then
+    raise exception 'FAIL: a wrong answer was not judged wrong and revealed: %', prec;
+  end if;
+  n := n + 4;
+
+  -- Finishing: ownership, counts, idempotence, and no answers afterwards.
+  sqlstate_seen := null;
+  begin
+    perform * from public.finish_practice_attempt(b, pa);
+  exception when others then sqlstate_seen := sqlstate;
+  end;
+  if sqlstate_seen is distinct from 'P0002' then
+    raise exception 'FAIL: another student could finish the attempt (sqlstate %)', sqlstate_seen;
+  end if;
+  select * into prec from public.finish_practice_attempt(a, pa);
+  if prec.o_total <> 1 or prec.o_correct <> 1 or prec.o_incorrect <> 0 or prec.o_skipped <> 0 then
+    raise exception 'FAIL: wrong counts for a finished attempt: %', prec;
+  end if;
+  select submitted_at into psubmitted from public.attempts where id = pa and status = 'submitted';
+  if psubmitted is null then raise exception 'FAIL: finishing did not close the attempt'; end if;
+  select * into prec from public.finish_practice_attempt(a, pa);
+  if prec.o_correct <> 1 then raise exception 'FAIL: finishing twice changed the counts'; end if;
+  select count(*) into cnt from public.attempts where id = pa and submitted_at = psubmitted;
+  if cnt <> 1 then raise exception 'FAIL: finishing twice moved submitted_at'; end if;
+  sqlstate_seen := null;
+  begin
+    perform * from public.record_practice_answer(a, pa, q1, 'A');
+  exception when others then sqlstate_seen := sqlstate;
+  end;
+  if sqlstate_seen is distinct from 'P0002' then
+    raise exception 'FAIL: an answer was accepted after the attempt was finished (sqlstate %)', sqlstate_seen;
+  end if;
+  select * into prec from public.finish_practice_attempt(a, pc);
+  if prec.o_correct <> 0 or prec.o_incorrect <> 1 or prec.o_skipped <> 0 then
+    raise exception 'FAIL: wrong counts for an attempt with a wrong answer: %', prec;
+  end if;
+  pe := public.start_practice_attempt(a, 5, s);
+  select * into prec from public.finish_practice_attempt(a, pe);
+  if prec.o_correct <> 0 or prec.o_incorrect <> 0 or prec.o_skipped <> 1 then
+    raise exception 'FAIL: an unanswered question was not counted as skipped: %', prec;
+  end if;
+  n := n + 8;
 
   -- admin_save_question: create, update, and every way it must refuse.
   qn := public.admin_save_question(s, c, 'RLS saved question',
@@ -849,7 +1015,61 @@ begin
     where q.stem like 'RLS bulk %';
   if cnt <> 5000 then raise exception 'FAIL: % of 5000 imported questions have an answer key', cnt; end if;
   n := n + 3;
+
+  -- With a large pool a session is a random subset of exactly the size asked for,
+  -- in positions 1..n, with no question twice, drawn only from published content.
+  pa := public.start_practice_attempt(a, 20, s);
+  select count(*) as total, count(distinct aq.question_id) as uniq, min(aq.position) as lo, max(aq.position) as hi
+    into prec from public.attempt_questions aq where aq.attempt_id = pa;
+  if prec.total <> 20 or prec.uniq <> 20 or prec.lo <> 1 or prec.hi <> 20 then
+    raise exception 'FAIL: a 20-question session is not 20 distinct questions at positions 1 to 20: %', prec;
+  end if;
+  select count(*) into cnt from public.attempt_questions aq
+    join public.questions q on q.id = aq.question_id
+    where aq.attempt_id = pa and (q.status <> 'published' or q.subject_id <> s or q.chapter_id = c_off);
+  if cnt <> 0 then raise exception 'FAIL: a session contains an unpublished or out-of-scope question'; end if;
+  select count(*) into cnt from public.attempts where id = pa and total_questions = 20;
+  if cnt <> 1 then raise exception 'FAIL: total_questions does not match the snapshot'; end if;
+  -- Two sessions are not the same set of questions: the draw is random, so out of
+  -- thousands of candidates two sessions of 20 will not share all 20.
+  pe := public.start_practice_attempt(a, 20, s);
+  select count(*) into cnt from public.attempt_questions x
+    join public.attempt_questions y on y.question_id = x.question_id
+    where x.attempt_id = pa and y.attempt_id = pe;
+  if cnt = 20 then raise exception 'FAIL: two sessions drew the identical 20 questions (the draw is not random)'; end if;
+  -- No scope at all draws from everything, and 50 is allowed.
+  pe := public.start_practice_attempt(a, 50);
+  select count(*) into cnt from public.attempt_questions where attempt_id = pe;
+  if cnt <> 50 then raise exception 'FAIL: an unscoped 50-question session has % questions', cnt; end if;
+  n := n + 6;
   reset role;
+
+  -- ===== What a student sees of a practice session they just played =====
+  perform set_config('request.jwt.claims', json_build_object('sub', a::text, 'role', 'authenticated')::text, true);
+  set local role authenticated;
+  select count(*) into cnt from public.attempt_questions where attempt_id = (
+    select id from public.attempts where user_id = a and status = 'submitted' order by started_at limit 1)
+    and selected_option is not null;
+  if cnt < 1 then raise exception 'FAIL: A cannot read the answers they gave'; end if;
+  ok := false;
+  begin
+    perform is_correct from public.attempt_questions;
+  exception when insufficient_privilege then ok := true;
+  end;
+  if not ok then raise exception 'FAIL: A can read is_correct after answering'; end if;
+  ok := false;
+  begin
+    perform correct_option from public.question_solutions;
+  exception when insufficient_privilege then ok := true;
+  end;
+  if not ok then raise exception 'FAIL: A can read the answer key after answering'; end if;
+  reset role;
+  perform set_config('request.jwt.claims', json_build_object('sub', b::text, 'role', 'authenticated')::text, true);
+  set local role authenticated;
+  select count(*) into cnt from public.attempt_questions where attempt_id = pa;
+  if cnt <> 0 then raise exception 'FAIL: B can read A''s practice session'; end if;
+  reset role;
+  n := n + 4;
 
   raise exception 'PASS: % RLS checks passed (transaction rolled back, no data kept)', n;
 end;
