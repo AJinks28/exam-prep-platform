@@ -4,7 +4,7 @@ Manual QA per module (section 17 of `PROJECT_APPROACH.md`), taken from the accep
 
 How the checks were run: a real browser (Playwright) against the development Supabase project, with throwaway users created through the admin API and deleted afterwards. Email links were generated with the admin API because custom SMTP does not exist yet (OQ-15).
 
-Automated checks that must stay green: `npm run lint`, `npm run typecheck`, `npm test` (107 tests), `npm run build`, and the RLS proof `npm run test:rls` (113 checks, development project only). CI runs the first four on every push.
+Automated checks that must stay green: `npm run lint`, `npm run typecheck`, `npm test` (111 tests), `npm run build`, and the RLS proof `npm run test:rls` (113 checks, development project only). CI runs the first four on every push.
 
 ## Week 1, run 2026-10-30
 
@@ -64,6 +64,18 @@ All of the following were re-run after the fixes. The session scenarios were run
 | Paths | `/%61dmin`, `/%41dmin`, `/admin%2F`, `/ADMIN` are plain 404s (nothing to bypass); the real `/admin` redirects when signed out | Pass |
 | Build | No `[auth:current-user]` error line in the build output | Pass |
 | RLS proof | Seven deliberate weaknesses each fail the script: a policy ignoring `is_active`, a table-wide grant on `attempt_questions`, a dropped report index, an inverted `questions` policy, default privileges that grant to anon, a leaking `tests` policy, an anon grant on `payments` | Pass |
+
+## Week 2, run 2026-11-02
+
+### W2-01 Admin shell
+
+| Criterion | Check | Result |
+|---|---|---|
+| AC-AUTH-07 | A signed-in student who opens `/admin` is sent to `/dashboard` | Pass |
+| W2-01 | Admin at 1280 px: sidebar and header with the admin's name, Overview marked `aria-current="page"`, no menu button, no horizontal scroll | Pass |
+| W2-01 | Admin at 360 px: sidebar hidden, menu button and Log out are 44 px high, no horizontal scroll; the menu closes on Escape, on a tap outside and on a link tap | Pass |
+| W2-01 | The same admin signed in on a second browser: both stay in `/admin` (the device lock is for students only) | Pass |
+| W2-01 | Log out from the admin header goes to `/login`; `/admin` then redirects to `/login` | Pass |
 
 ## Not verified yet
 

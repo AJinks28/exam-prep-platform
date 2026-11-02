@@ -62,7 +62,9 @@ This document is the shared reference for everyone working on this repo, includi
 
 **Waiting on others:** brand assets and platform name (OQ-11, were due 30 Oct), real homepage copy (OQ-12), subject list and first MCQs from the client (due 6 Nov), custom SMTP account (OQ-15).
 
-**Next action:** Week 2 starts in the week of 2 Nov, with W2-01 (admin shell, guard, navigation), then W2-02 subjects and chapters, W2-03 questions with image upload, W2-04 bulk upload, W2-05 practice mode, W2-06 bookmarks.
+**Week 2 progress (2026-11-02):** W2-01 done on branch `feat/admin-shell`: `src/app/admin/layout.tsx` (guard, header with name and logout, sidebar, mobile menu), menu items in `src/lib/admin/nav.ts` (add an entry as each page lands). Browser-verified (`docs/QA_CHECKLIST.md`); 111 unit tests. No independent review yet for this small step.
+
+**Next action:** W2-02 subjects and chapters, then W2-03 questions with image upload, W2-04 bulk upload, W2-05 practice mode, W2-06 bookmarks.
 
 ---
 
@@ -659,7 +661,7 @@ Legend: `[ ]` to do · `[~]` in progress · `[x]` done. *Agents: tick items and 
 
 **Week 2 — 2 to 8 Nov**
 
-- [ ] W2-01 Admin shell, guard, navigation
+- [x] W2-01 (2026-11-02) Admin shell, guard, navigation
 - [ ] W2-02 Subjects and chapters management
 - [ ] W2-03 Question management with image upload
 - [ ] W2-04 Bulk upload (template, preview, validation, import)
