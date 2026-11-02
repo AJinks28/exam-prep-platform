@@ -6,7 +6,7 @@ export type Result = ActionResult;
 export const done: Result = { ok: true, data: undefined };
 export const GENERIC_ERROR = "Something went wrong. Please try again.";
 
-export function invalid(error: z.ZodError): Result {
+export function invalid(error: z.ZodError): ActionResult<never> {
   return {
     ok: false,
     error: "Please fix the highlighted fields.",
@@ -15,7 +15,10 @@ export function invalid(error: z.ZodError): Result {
 }
 
 // Log only the code: messages can contain what the admin typed.
-export function fail(action: string, error: { code?: string }): Result {
+export function fail(
+  action: string,
+  error: { code?: string },
+): ActionResult<never> {
   console.error(`[admin:${action}]`, error.code ?? "unknown");
   return { ok: false, error: GENERIC_ERROR };
 }

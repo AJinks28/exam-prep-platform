@@ -15,6 +15,11 @@ const nextConfig: NextConfig = {
       },
     ];
   },
+  // The bulk upload (section 13) sends a file of up to 5 MB to a Server Action; the
+  // default limit is 1 MB. 6 MB leaves room for the form data around the file.
+  experimental: {
+    serverActions: { bodySizeLimit: "6mb" },
+  },
   turbopack: {
     rules: {
       "*.css": {

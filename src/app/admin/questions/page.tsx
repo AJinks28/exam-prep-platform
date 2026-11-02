@@ -63,9 +63,14 @@ export default async function QuestionsPage(
     <div className="max-w-4xl space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-semibold">Questions</h1>
-        <Button asChild className="max-md:h-11">
-          <Link href="/admin/questions/new">New question</Link>
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button asChild variant="outline" className="max-md:h-11">
+            <Link href="/admin/questions/import">Import from file</Link>
+          </Button>
+          <Button asChild className="max-md:h-11">
+            <Link href="/admin/questions/new">New question</Link>
+          </Button>
+        </div>
       </div>
 
       {/* Keyed on the filters: the fields are uncontrolled, so without a new key
