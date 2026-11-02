@@ -64,7 +64,7 @@ This document is the shared reference for everyone working on this repo, includi
 
 **Week 2 progress (2026-11-02):** all of Week 2 goes into one pull request, on branch `feat/admin-shell`. W2-01 done: `src/app/admin/layout.tsx` (guard, header with name and logout, sidebar, mobile menu), menu items in `src/lib/admin/nav.ts` (add an entry as each page lands). W2-02 done: `/admin/subjects` (list, add, reorder, activate, deactivate) and `/admin/subjects/[id]` (details, chapters, delete); server actions in `src/app/admin/subjects/actions.ts`, pure rules in `src/lib/admin/catalog.ts` (DEC-41). Both browser-verified (`docs/QA_CHECKLIST.md`); 137 unit tests, mutation-checked. No independent review yet; it is planned before the Week 2 pull request.
 
-**Next action:** W2-03 questions with image upload, then W2-04 bulk upload, W2-05 practice mode, W2-06 bookmarks.
+**Next action:** W2-03 question management, then W2-04 bulk upload, W2-05 practice mode, W2-06 bookmarks.
 
 ---
 
@@ -90,7 +90,7 @@ It is a responsive web app, not a native app. The previous developer's proposal 
 | Student Dashboard | Subscription status, subjects, MCQs attempted, correct/incorrect, accuracy %, overall progress, recent tests, bookmarks, performance history |
 | MCQ & Test Engine | Subject-wise, chapter-wise, random practice; full mock tests; timed tests; question navigation; mark for review; skip; submit; instant results; detailed solutions and explanations; correct-answer indication; difficulty tags (Easy/Medium/Hard); bookmarking; report-a-question |
 | Payments | Razorpay (UPI, cards, netbanking), plan selection, payment confirmation, automatic subscription activation |
-| Admin: Content & Ops | Add/edit/delete subjects and chapters; add/edit/delete MCQs (manual entry with explanations and images); bulk MCQ upload via Excel/CSV; create tests (duration, question count, difficulty); view registered students; view active/expired subscriptions |
+| Admin: Content & Ops | Add/edit/delete subjects and chapters; add/edit/delete MCQs (manual entry with explanations); bulk MCQ upload via Excel/CSV; create tests (duration, question count, difficulty); view registered students; view active/expired subscriptions |
 | Admin: Dashboard | Registered users, paid users, active subscriptions, revenue, questions attempted, average accuracy, test-performance view |
 | Static pages | Terms & Conditions, Privacy Policy, Refund/Cancellation Policy, Disclaimer, Contact Us, Copyright notice |
 
@@ -102,7 +102,8 @@ Do not build these. Quote them separately if the client asks.
 - Referral **reward logic** (the referral code field only captures the code)
 - Bulk email or announcement tools for students
 - Multi-language content (English only unless §21 changes this)
-- Rich text or LaTeX in questions (plain text with line breaks, plus images)
+- Rich text or LaTeX in questions (plain text with line breaks)
+- Images in questions, options or explanations (DEC-42): questions are text only, and there is no image upload or storage bucket
 - Admin UI for managing subscription plans (plans are seeded by migration; see OQ-09)
 - Automated refunds, GST invoices, proctoring or anti-cheating beyond server-side timing
 - SMS OTP (email verification only until the client has a DLT-registered sender ID)
@@ -267,8 +268,8 @@ This section is the design. The migrations in `supabase/migrations/` are the sou
 | `profiles` | One row per user, auto-created by a trigger on `auth.users` | `id` (= `auth.users.id`), `full_name`, `mobile` (normalised `+91XXXXXXXXXX`, unique), `referral_code_used` (text, nullable), `role` (default `student`), `created_at` |
 | `subjects` | Subjects | `name`, `slug` (unique), `description`, `display_order`, `is_active` |
 | `chapters` | Chapters within a subject | `subject_id` → subjects, `name`, `display_order`, `is_active`; unique (`subject_id`, `name`) |
-| `questions` | MCQ content visible to students | `subject_id`, `chapter_id`, `stem` (text), `stem_image_url`, `options` (jsonb array of `{key, text, image_url?}`, 2–5 items, CHECK on length), `difficulty`, `status`, `created_by`, `created_at`, `updated_at` |
-| `question_solutions` | Correct answer and explanation, **not readable by students** | `question_id` (PK, → questions), `correct_option` (a key from `options`), `explanation` (text), `explanation_image_url` |
+| `questions` | MCQ content visible to students | `subject_id`, `chapter_id`, `stem` (text), `stem_image_url` (unused, DEC-42), `options` (jsonb array of `{key, text}`, 2–5 items, CHECK on length), `difficulty`, `status`, `created_by`, `created_at`, `updated_at` |
+| `question_solutions` | Correct answer and explanation, **not readable by students** | `question_id` (PK, → questions), `correct_option` (a key from `options`), `explanation` (text), `explanation_image_url` (unused, DEC-42) |
 | `tests` | Test definitions (criteria-based, DEC-14) | `title`, `description`, `test_type`, `subject_id` (nullable), `chapter_id` (nullable), `duration_minutes`, `question_count`, `difficulty` (nullable = any), `is_published`, `created_by` |
 | `attempts` | One practice session or test attempt | `user_id`, `mode`, `test_id` (nullable), `subject_id`/`chapter_id` (nullable, for practice), `status`, `started_at`, `deadline_at` (nullable for practice), `submitted_at`, `total_questions`, `correct_count`, `incorrect_count`, `skipped_count` |
 | `attempt_questions` | Snapshot of questions in an attempt, plus the student's answers | `attempt_id`, `question_id`, `position`, `selected_option` (nullable), `is_correct` (nullable until judged), `marked_for_review`, `answered_at`; unique (`attempt_id`, `position`) and (`attempt_id`, `question_id`) |
@@ -336,7 +337,7 @@ This section is the design. The migrations in `supabase/migrations/` are the sou
 - Never put personal data (email, mobile) in URLs or logs.
 - Cookies: `httpOnly`, `sameSite=lax`, `secure` in production.
 - Send standard security headers (at minimum `X-Content-Type-Options`, `Referrer-Policy`, `X-Frame-Options`) via Next config. A strict CSP is a nice-to-have, not a blocker.
-- Image uploads go to a Storage bucket `question-images`: public read, admin-only write, file-type and size limits enforced server-side.
+- There are no image uploads and no Storage bucket for question content (DEC-42). The one file the admin uploads is the bulk-import CSV or Excel file (§13), which is parsed in memory and never stored.
 - **RLS verification:** keep a SQL script (`supabase/tests/rls.sql`) that, using two test students and one admin, proves student A cannot read student B's attempts, bookmarks, payments, or subscriptions, cannot read `question_solutions`, and cannot change their own `role`.
 
 ---
@@ -471,7 +472,7 @@ All `/admin/*` routes require `role = 'admin'`, checked in the layout and again 
 | Area | Features |
 |---|---|
 | Subjects & chapters | Create, edit, reorder, deactivate. Deleting a subject or chapter that has questions is blocked; deactivate instead |
-| Questions | Create, edit, delete. Fields: subject, chapter, stem, optional stem image, 2–5 options, exactly one correct option, explanation, optional explanation image, difficulty, draft or published. List with filters and search |
+| Questions | Create, edit, delete. Fields: subject, chapter, stem, 2–5 options, exactly one correct option, explanation, difficulty, draft or published. List with filters and search |
 | Bulk upload | See below |
 | Tests | Create and edit tests: title, type (chapter, subject, mock), scope, duration in minutes, question count, difficulty, published flag. Show how many published questions match the criteria and block publishing a test that can't be filled |
 | Students | List registered students with name, email, mobile, joined date, subscription state |
@@ -482,7 +483,7 @@ All `/admin/*` routes require `role = 'admin'`, checked in the layout and again 
 **Bulk upload specification**
 
 - Accepts `.csv` and `.xlsx`; maximum 5 MB and 5,000 rows per file. A downloadable template is provided.
-- Columns: `subject`, `chapter`, `question`, `option_a`, `option_b`, `option_c`, `option_d`, `option_e` (optional), `correct_option` (A–E), `explanation`, `difficulty` (easy/medium/hard), `image_url` (optional).
+- Columns: `subject`, `chapter`, `question`, `option_a`, `option_b`, `option_c`, `option_d`, `option_e` (optional), `correct_option` (A–E), `explanation`, `difficulty` (easy/medium/hard).
 - Flow: upload → parse → validate every row with zod → **preview with a per-row error list** → the admin confirms → insert in batches inside a transaction.
 - Subject and chapter names are matched case-insensitively. An unknown name is a row error (no silent auto-creation).
 - The admin can import only the valid rows after seeing the errors. Questions imported this way default to `published` unless the file says otherwise (default: `published`; confirm with the owner).
@@ -605,7 +606,7 @@ All env access goes through `src/lib/env.ts`, which validates with zod and fails
 
 - AC-ADM-01 Subjects and chapters can be created, edited, deactivated; deleting one that has questions is blocked.
 - AC-ADM-02 A question cannot be saved without exactly one correct option and an explanation.
-- AC-ADM-03 Question images upload and display.
+- AC-ADM-03 Withdrawn (DEC-42): questions have no images. The id is kept so the others do not renumber.
 - AC-ADM-04 Bulk upload shows a preview with row-level errors, imports valid rows after confirmation, and rejects files over the limits.
 - AC-ADM-05 Tests can be created with duration, count, and difficulty; the admin sees how many questions match.
 - AC-ADM-06 Student and subscription lists show correct active or expired states.
@@ -663,7 +664,7 @@ Legend: `[ ]` to do · `[~]` in progress · `[x]` done. *Agents: tick items and 
 
 - [x] W2-01 (2026-11-02) Admin shell, guard, navigation
 - [x] W2-02 (2026-11-02) Subjects and chapters management
-- [ ] W2-03 Question management with image upload
+- [ ] W2-03 Question management (text only, DEC-42)
 - [ ] W2-04 Bulk upload (template, preview, validation, import)
 - [ ] W2-05 Practice mode (start, check, skip, summary)
 - [ ] W2-06 Bookmarks
@@ -742,7 +743,7 @@ Defaults apply until answered. "Owner" means the developer/repo owner; "Client" 
 | OQ-04 | Negative marking in tests? | None | Client | 13 Nov |
 | OQ-05 | Tests: random from criteria, or fixed hand-picked question sets? | Random from criteria (DEC-14) | Client | 9 Nov |
 | OQ-06 | Are admins exempt from the single-device lock? | Yes, exempt | Owner | 28 Oct (overdue, default in use) |
-| OQ-07 | Math formulas or rich text in questions? | Plain text plus images | Client | 6 Nov |
+| OQ-07 | Math formulas or rich text in questions? | Plain text only; no images either (DEC-42) | Client | 6 Nov |
 | OQ-08 | Mobile number unique per account? Verified by OTP? | Unique; not OTP-verified | Owner/Client | 28 Oct (overdue, default in use) |
 | OQ-09 | Does the admin need a plan-management screen? | No; plans changed by migration | Client | 16 Nov |
 | OQ-10 | Hostinger plan, Node version, domain, and who pays? | Node-capable plan with Node 22+ required | Owner/Client | 6 Nov |
@@ -802,6 +803,7 @@ Defaults apply until answered. "Owner" means the developer/repo owner; "Client" 
 | DEC-39 | Deactivating a subject or chapter hides its questions (the `questions` policy checks `is_active` on both). Students cannot read `attempt_questions.is_correct` (migration 4) | Decided | 2026-10-30 |
 | DEC-40 | A resend-verification action and a button on the login form exist, so a pending signup is never a dead end | Decided | 2026-10-30 |
 | DEC-41 | Subjects and chapters are managed with the user client (RLS), not the admin client: the admin policies already allow it, so the database is a second gate behind `requireAdmin()`. A subject's slug is generated from its name at creation and never changes, so a rename cannot break a link. Reordering renumbers the list 1..n (repairs ties) and is not one atomic write; a failure part-way leaves a tie at worst. Deleting is allowed only when nothing references the row (foreign key 23503 gives the "deactivate instead" message) | Decided | 2026-11-02 |
+| DEC-42 | Questions are text only: no images in the stem, options or explanation, so there is no image upload, no `question-images` bucket and no `image_url` column in the bulk template. Removes the image limits question and AC-ADM-03. The columns `questions.stem_image_url` and `question_solutions.explanation_image_url` stay in the schema, unused and never written; dropping them would need a migration and gains nothing. If images are ever wanted they are a new scope item. Requested by the owner in conversation on 2026-11-02 (RULE-3) | Decided | 2026-11-02 |
 
 ---
 
@@ -813,3 +815,4 @@ Defaults apply until answered. "Owner" means the developer/repo owner; "Client" 
 | 1.0 | 2026-10-28 | Approved by the owner; status section updated; added to the repo |
 | 1.1 | 2026-10-30 | Week 1 built; DEC-23 to DEC-35, RISK-13 to RISK-17 and OQ-17 added; Node 22 minimum; §9 answer-key access; §10.3 device check in `requireUser()`; §7 layout brought up to date |
 | 1.2 | 2026-10-30 | Second review round: DEC-36 to DEC-40, RISK-18, OQ-18 added; OQ-17 widened; W3-07 added; section 5 build note, section 9 and 10.1 notes; test, policy and check counts corrected |
+| 1.3 | 2026-11-02 | Week 2 under way: DEC-41 (subjects and chapters) and DEC-42 (questions are text only: images removed from scope, §3, §8, §9, §13, AC-ADM-03, W2-03, OQ-07) added |
