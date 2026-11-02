@@ -42,6 +42,9 @@ declare
   q_off_c uuid := gen_random_uuid();     -- published question in the retired chapter
   t_pub uuid := gen_random_uuid();       -- published test
   t_hid uuid := gen_random_uuid();       -- unpublished test
+  qn uuid;                               -- question saved through admin_save_question
+  bad text;                              -- one malformed options value at a time
+  sqlstate_seen text;                    -- SQLSTATE of an expected failure
 begin
   -- ===== Setup as the database owner =====
   insert into auth.users (id, email, raw_user_meta_data) values
@@ -270,6 +273,18 @@ begin
   get diagnostics rc = row_count;
   if rc <> 0 then raise exception 'FAIL: A could update B''s profile'; end if;
   n := n + 2;
+
+  -- The atomic question save is for service_role only.
+  ok := false;
+  begin
+    perform public.admin_save_question(s, c, 'A forged question',
+      '[{"key":"A","text":"x"},{"key":"B","text":"y"}]'::jsonb, 'easy', 'published', 'A', 'because', a);
+  exception when insufficient_privilege then ok := true;
+  end;
+  if not ok then raise exception 'FAIL: a student can run admin_save_question'; end if;
+  select count(*) into cnt from public.questions where stem = 'A forged question';
+  if cnt <> 0 then raise exception 'FAIL: a student created a question through admin_save_question'; end if;
+  n := n + 1;
 
   -- No direct writes to server-only tables.
   ok := false;
@@ -547,6 +562,16 @@ begin
   if cnt <> 1 then raise exception 'FAIL: admin cannot read payment_events'; end if;
   n := n + 6;
 
+  -- Even an admin's own JWT cannot run it: admins save questions through the server.
+  ok := false;
+  begin
+    perform public.admin_save_question(s, c, 'An admin JWT question',
+      '[{"key":"A","text":"x"},{"key":"B","text":"y"}]'::jsonb, 'easy', 'published', 'A', 'because', adm);
+  exception when insufficient_privilege then ok := true;
+  end;
+  if not ok then raise exception 'FAIL: an admin JWT can run admin_save_question'; end if;
+  n := n + 1;
+
   insert into public.subjects (name, slug) values ('Admin made ' || adm, 'admin-made-' || adm);
   update public.question_reports set status = 'resolved', resolved_by = adm, resolved_at = now() where user_id = a;
   get diagnostics rc = row_count;
@@ -568,6 +593,106 @@ begin
   if not public.has_active_subscription(b) then raise exception 'FAIL: service_role should see B as subscribed'; end if;
   if public.has_active_subscription(d) then raise exception 'FAIL: service_role should see D as not subscribed'; end if;
   n := n + 5;
+
+  -- admin_save_question: create, update, and every way it must refuse.
+  qn := public.admin_save_question(s, c, 'RLS saved question',
+    '[{"key":"A","text":"x"},{"key":"B","text":"y"}]'::jsonb, 'easy', 'draft', 'B', 'because', adm);
+  select count(*) into cnt from public.questions
+    where id = qn and created_by = adm and status = 'draft' and stem = 'RLS saved question';
+  if cnt <> 1 then raise exception 'FAIL: admin_save_question did not create the question'; end if;
+  select count(*) into cnt from public.question_solutions
+    where question_id = qn and correct_option = 'B' and explanation = 'because';
+  if cnt <> 1 then raise exception 'FAIL: admin_save_question did not store the answer key'; end if;
+  n := n + 2;
+
+  perform public.admin_save_question(s, c, 'RLS edited question',
+    '[{"key":"A","text":"x"},{"key":"B","text":"y"},{"key":"C","text":"z"}]'::jsonb, 'hard', 'published', 'C', 'edited', null, qn);
+  select count(*) into cnt from public.questions
+    where id = qn and stem = 'RLS edited question' and status = 'published' and difficulty = 'hard'
+      and created_by = adm and jsonb_array_length(options) = 3;
+  if cnt <> 1 then raise exception 'FAIL: admin_save_question did not update the question (or changed its author)'; end if;
+  select count(*) into cnt from public.question_solutions where question_id = qn;
+  if cnt <> 1 then raise exception 'FAIL: an edit left % solution rows instead of 1', cnt; end if;
+  select count(*) into cnt from public.question_solutions
+    where question_id = qn and correct_option = 'C' and explanation = 'edited';
+  if cnt <> 1 then raise exception 'FAIL: an edit did not update the answer key'; end if;
+  n := n + 3;
+
+  -- The correct option must be one of the options.
+  sqlstate_seen := null;
+  begin
+    perform public.admin_save_question(s, c, 'RLS bad key',
+      '[{"key":"A","text":"x"},{"key":"B","text":"y"}]'::jsonb, 'easy', 'draft', 'E', 'because', adm);
+  exception when others then sqlstate_seen := sqlstate;
+  end;
+  if sqlstate_seen is distinct from '22023' then
+    raise exception 'FAIL: a correct option outside the options was accepted (sqlstate %)', sqlstate_seen;
+  end if;
+  select count(*) into cnt from public.questions where stem = 'RLS bad key';
+  if cnt <> 0 then raise exception 'FAIL: a question with a bad correct option was stored'; end if;
+  n := n + 2;
+
+  -- Malformed options: not an array, unknown key, blank text, repeated key, missing text.
+  foreach bad in array array[
+    '"not an array"',
+    '[{"key":"F","text":"x"},{"key":"B","text":"y"}]',
+    '[{"key":"A","text":"   "},{"key":"B","text":"y"}]',
+    '[{"key":"A","text":"x"},{"key":"A","text":"y"}]',
+    '[{"key":"A"},{"key":"B","text":"y"}]'
+  ] loop
+    sqlstate_seen := null;
+    begin
+      perform public.admin_save_question(s, c, 'RLS malformed options', bad::jsonb, 'easy', 'draft', 'A', 'because', adm);
+    exception when others then sqlstate_seen := sqlstate;
+    end;
+    if sqlstate_seen is distinct from '22023' then
+      raise exception 'FAIL: malformed options % were accepted (sqlstate %)', bad, sqlstate_seen;
+    end if;
+  end loop;
+  select count(*) into cnt from public.questions where stem = 'RLS malformed options';
+  if cnt <> 0 then raise exception 'FAIL: a question with malformed options was stored'; end if;
+  n := n + 6;
+
+  -- One transaction: a blank explanation fails the solution insert AFTER the question
+  -- insert, and the question must not survive it.
+  sqlstate_seen := null;
+  begin
+    perform public.admin_save_question(s, c, 'RLS atomic question',
+      '[{"key":"A","text":"x"},{"key":"B","text":"y"}]'::jsonb, 'easy', 'draft', 'A', '   ', adm);
+  exception when others then sqlstate_seen := sqlstate;
+  end;
+  if sqlstate_seen is distinct from '23514' then
+    raise exception 'FAIL: a blank explanation was accepted (sqlstate %)', sqlstate_seen;
+  end if;
+  select count(*) into cnt from public.questions where stem = 'RLS atomic question';
+  if cnt <> 0 then raise exception 'FAIL: a question was left behind without its answer key'; end if;
+  n := n + 2;
+
+  -- A chapter that belongs to a different subject is refused (composite foreign key).
+  sqlstate_seen := null;
+  begin
+    perform public.admin_save_question(s, c_for_off, 'RLS wrong chapter',
+      '[{"key":"A","text":"x"},{"key":"B","text":"y"}]'::jsonb, 'easy', 'draft', 'A', 'because', adm);
+  exception when others then sqlstate_seen := sqlstate;
+  end;
+  if sqlstate_seen is distinct from '23503' then
+    raise exception 'FAIL: a chapter from another subject was accepted (sqlstate %)', sqlstate_seen;
+  end if;
+  select count(*) into cnt from public.questions where stem = 'RLS wrong chapter';
+  if cnt <> 0 then raise exception 'FAIL: a question with a mismatched chapter was stored'; end if;
+  n := n + 2;
+
+  -- Editing a question that does not exist.
+  sqlstate_seen := null;
+  begin
+    perform public.admin_save_question(s, c, 'RLS ghost',
+      '[{"key":"A","text":"x"},{"key":"B","text":"y"}]'::jsonb, 'easy', 'draft', 'A', 'because', adm, gen_random_uuid());
+  exception when others then sqlstate_seen := sqlstate;
+  end;
+  if sqlstate_seen is distinct from 'P0002' then
+    raise exception 'FAIL: editing a missing question did not report not found (sqlstate %)', sqlstate_seen;
+  end if;
+  n := n + 1;
   reset role;
 
   raise exception 'PASS: % RLS checks passed (transaction rolled back, no data kept)', n;

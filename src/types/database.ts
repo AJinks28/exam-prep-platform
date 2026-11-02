@@ -722,6 +722,21 @@ export type Database = {
       [_ in never]: never;
     };
     Functions: {
+      admin_save_question: {
+        Args: {
+          p_chapter_id: string;
+          p_correct_option: string;
+          p_created_by: string;
+          p_difficulty: Database["public"]["Enums"]["difficulty"];
+          p_explanation: string;
+          p_id?: string;
+          p_options: Json;
+          p_status: Database["public"]["Enums"]["question_status"];
+          p_stem: string;
+          p_subject_id: string;
+        };
+        Returns: string;
+      };
       current_user_has_active_subscription: { Args: never; Returns: boolean };
       has_active_subscription: { Args: { uid: string }; Returns: boolean };
       is_admin: { Args: never; Returns: boolean };
