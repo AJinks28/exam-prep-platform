@@ -722,6 +722,10 @@ export type Database = {
       [_ in never]: never;
     };
     Functions: {
+      admin_import_questions: {
+        Args: { p_created_by: string; p_rows: Json };
+        Returns: number;
+      };
       admin_save_question: {
         Args: {
           p_chapter_id: string;
@@ -740,6 +744,10 @@ export type Database = {
       current_user_has_active_subscription: { Args: never; Returns: boolean };
       has_active_subscription: { Args: { uid: string }; Returns: boolean };
       is_admin: { Args: never; Returns: boolean };
+      options_are_valid: {
+        Args: { p_correct: string; p_options: Json };
+        Returns: boolean;
+      };
       rotate_device_session: {
         Args: { p_token_hash: string; p_user_agent: string; p_user_id: string };
         Returns: string;

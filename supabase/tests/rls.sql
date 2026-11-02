@@ -45,6 +45,10 @@ declare
   qn uuid;                               -- question saved through admin_save_question
   bad text;                              -- one malformed options value at a time
   sqlstate_seen text;                    -- SQLSTATE of an expected failure
+  r_ok jsonb;                            -- one valid import row
+  bulk jsonb;                            -- a larger import payload
+  imported integer;
+  t0 timestamptz;
 begin
   -- ===== Setup as the database owner =====
   insert into auth.users (id, email, raw_user_meta_data) values
@@ -285,6 +289,26 @@ begin
   select count(*) into cnt from public.questions where stem = 'A forged question';
   if cnt <> 0 then raise exception 'FAIL: a student created a question through admin_save_question'; end if;
   n := n + 1;
+
+  -- The bulk import and its helper are for service_role only, too.
+  ok := false;
+  begin
+    perform public.admin_import_questions(jsonb_build_array(jsonb_build_object(
+      'subject_id', s, 'chapter_id', c, 'stem', 'A forged import',
+      'options', '[{"key":"A","text":"x"},{"key":"B","text":"y"}]'::jsonb,
+      'difficulty', 'easy', 'status', 'published', 'correct_option', 'A', 'explanation', 'because')), a);
+  exception when insufficient_privilege then ok := true;
+  end;
+  if not ok then raise exception 'FAIL: a student can run admin_import_questions'; end if;
+  ok := false;
+  begin
+    perform public.options_are_valid('[]'::jsonb, 'A');
+  exception when insufficient_privilege then ok := true;
+  end;
+  if not ok then raise exception 'FAIL: a student can run options_are_valid'; end if;
+  select count(*) into cnt from public.questions where stem = 'A forged import';
+  if cnt <> 0 then raise exception 'FAIL: a student imported a question'; end if;
+  n := n + 3;
 
   -- No direct writes to server-only tables.
   ok := false;
@@ -570,7 +594,16 @@ begin
   exception when insufficient_privilege then ok := true;
   end;
   if not ok then raise exception 'FAIL: an admin JWT can run admin_save_question'; end if;
-  n := n + 1;
+  ok := false;
+  begin
+    perform public.admin_import_questions(jsonb_build_array(jsonb_build_object(
+      'subject_id', s, 'chapter_id', c, 'stem', 'An admin JWT import',
+      'options', '[{"key":"A","text":"x"},{"key":"B","text":"y"}]'::jsonb,
+      'difficulty', 'easy', 'status', 'published', 'correct_option', 'A', 'explanation', 'because')), adm);
+  exception when insufficient_privilege then ok := true;
+  end;
+  if not ok then raise exception 'FAIL: an admin JWT can run admin_import_questions'; end if;
+  n := n + 2;
 
   insert into public.subjects (name, slug) values ('Admin made ' || adm, 'admin-made-' || adm);
   update public.question_reports set status = 'resolved', resolved_by = adm, resolved_at = now() where user_id = a;
@@ -693,6 +726,129 @@ begin
     raise exception 'FAIL: editing a missing question did not report not found (sqlstate %)', sqlstate_seen;
   end if;
   n := n + 1;
+
+  -- options_are_valid: the rules, one by one.
+  if not public.options_are_valid('[{"key":"A","text":"x"},{"key":"C","text":"y"}]'::jsonb, 'C') then
+    raise exception 'FAIL: options_are_valid refused a good options array';
+  end if;
+  foreach bad in array array[
+    '[]', '"text"', '{"key":"A"}',
+    '[{"key":"A","text":"x"}]',
+    '[{"key":"A","text":"1"},{"key":"B","text":"2"},{"key":"C","text":"3"},{"key":"D","text":"4"},{"key":"E","text":"5"},{"key":"A","text":"6"}]',
+    '[{"key":"A","text":"x"},{"key":"A","text":"y"}]',
+    '[{"key":"F","text":"x"},{"key":"B","text":"y"}]',
+    '[{"key":"A","text":""},{"key":"B","text":"y"}]',
+    '[{"key":"A","text":"x"},"B"]'
+  ] loop
+    if public.options_are_valid(bad::jsonb, 'A') then
+      raise exception 'FAIL: options_are_valid accepted %', bad;
+    end if;
+  end loop;
+  if public.options_are_valid('[{"key":"A","text":"x"},{"key":"B","text":"y"}]'::jsonb, 'C')
+     or public.options_are_valid('[{"key":"A","text":"x"},{"key":"B","text":"y"}]'::jsonb, null) then
+    raise exception 'FAIL: options_are_valid accepted a correct option that is not among the options';
+  end if;
+  n := n + 3;
+
+  -- admin_import_questions: success, with the answer keys attached.
+  r_ok := jsonb_build_object(
+    'subject_id', s, 'chapter_id', c, 'stem', '  RLS import A  ',
+    'options', '[{"key":"A","text":"x"},{"key":"B","text":"y"}]'::jsonb,
+    'difficulty', 'easy', 'status', 'published', 'correct_option', 'B', 'explanation', ' because ');
+  imported := public.admin_import_questions(jsonb_build_array(
+    r_ok,
+    r_ok || jsonb_build_object('stem', 'RLS import B', 'status', 'draft', 'correct_option', 'A'),
+    r_ok || jsonb_build_object('stem', 'RLS import C', 'difficulty', 'hard')), adm);
+  if imported <> 3 then raise exception 'FAIL: import reported % rows instead of 3', imported; end if;
+  select count(*) into cnt from public.questions
+    where stem like 'RLS import _' and created_by = adm and subject_id = s and chapter_id = c;
+  if cnt <> 3 then raise exception 'FAIL: import stored % questions instead of 3 (stems are stored trimmed)', cnt; end if;
+  select count(*) into cnt from public.questions q join public.question_solutions k on k.question_id = q.id
+    where q.stem = 'RLS import A' and q.status = 'published' and k.correct_option = 'B' and k.explanation = 'because';
+  if cnt <> 1 then raise exception 'FAIL: import did not attach the right answer key to row A'; end if;
+  select count(*) into cnt from public.questions q join public.question_solutions k on k.question_id = q.id
+    where q.stem = 'RLS import B' and q.status = 'draft' and k.correct_option = 'A';
+  if cnt <> 1 then raise exception 'FAIL: import did not keep the status and answer key of row B'; end if;
+  n := n + 4;
+
+  -- All or nothing: one bad row in the middle stores none of the others.
+  sqlstate_seen := null;
+  begin
+    perform public.admin_import_questions(jsonb_build_array(
+      r_ok || jsonb_build_object('stem', 'RLS all-or-nothing 1'),
+      r_ok || jsonb_build_object('stem', 'RLS all-or-nothing 2', 'correct_option', 'D'),
+      r_ok || jsonb_build_object('stem', 'RLS all-or-nothing 3')), adm);
+  exception when others then sqlstate_seen := sqlstate; msg := sqlerrm;
+  end;
+  if sqlstate_seen is distinct from '22023' then
+    raise exception 'FAIL: an import with a bad row was accepted (sqlstate %)', sqlstate_seen;
+  end if;
+  if msg not like 'row 2 %' then
+    raise exception 'FAIL: the bad row was not named in the error: %', msg;
+  end if;
+  select count(*) into cnt from public.questions where stem like 'RLS all-or-nothing%';
+  if cnt <> 0 then raise exception 'FAIL: an import with a bad row stored % other rows', cnt; end if;
+  n := n + 3;
+
+  -- A database-level failure on the LAST row (chapter of another subject) also stores nothing.
+  sqlstate_seen := null;
+  begin
+    perform public.admin_import_questions(jsonb_build_array(
+      r_ok || jsonb_build_object('stem', 'RLS late failure 1'),
+      r_ok || jsonb_build_object('stem', 'RLS late failure 2', 'chapter_id', c_for_off)), adm);
+  exception when others then sqlstate_seen := sqlstate;
+  end;
+  if sqlstate_seen is distinct from '23503' then
+    raise exception 'FAIL: a chapter from another subject was imported (sqlstate %)', sqlstate_seen;
+  end if;
+  select count(*) into cnt from public.questions where stem like 'RLS late failure%';
+  if cnt <> 0 then raise exception 'FAIL: a late failure left % rows behind', cnt; end if;
+  select count(*) into cnt from public.question_solutions k
+    where not exists (select 1 from public.questions q where q.id = k.question_id);
+  if cnt <> 0 then raise exception 'FAIL: orphan answer keys after a failed import'; end if;
+  n := n + 3;
+
+  -- Other refusals: blank explanation, blank stem, empty, not an array, missing options.
+  foreach bad in array array[
+    '[{"subject_id":"%s","chapter_id":"%c","stem":"RLS refused","options":[{"key":"A","text":"x"},{"key":"B","text":"y"}],"difficulty":"easy","status":"draft","correct_option":"A","explanation":"   "}]',
+    '[{"subject_id":"%s","chapter_id":"%c","stem":"  ","options":[{"key":"A","text":"x"},{"key":"B","text":"y"}],"difficulty":"easy","status":"draft","correct_option":"A","explanation":"e"}]',
+    '[{"subject_id":"%s","chapter_id":"%c","stem":"RLS refused","difficulty":"easy","status":"draft","correct_option":"A","explanation":"e"}]',
+    '[]', '{}', '"rows"', '[1]'
+  ] loop
+    sqlstate_seen := null;
+    begin
+      perform public.admin_import_questions(replace(replace(bad, '%s', s::text), '%c', c::text)::jsonb, adm);
+    exception when others then sqlstate_seen := sqlstate;
+    end;
+    if sqlstate_seen is distinct from '22023' then
+      raise exception 'FAIL: import accepted % (sqlstate %)', bad, sqlstate_seen;
+    end if;
+  end loop;
+  select count(*) into cnt from public.questions where stem = 'RLS refused';
+  if cnt <> 0 then raise exception 'FAIL: a refused import stored a question'; end if;
+  n := n + 8;
+
+  -- The size limit, and a full-size import that is quick and consistent.
+  select jsonb_agg(r_ok || jsonb_build_object('stem', 'RLS bulk ' || g)) into bulk from generate_series(1, 5001) g;
+  sqlstate_seen := null;
+  begin
+    perform public.admin_import_questions(bulk, adm);
+  exception when others then sqlstate_seen := sqlstate;
+  end;
+  if sqlstate_seen is distinct from '22023' then
+    raise exception 'FAIL: 5001 rows were accepted (sqlstate %)', sqlstate_seen;
+  end if;
+  select jsonb_agg(r_ok || jsonb_build_object('stem', 'RLS bulk ' || g)) into bulk from generate_series(1, 5000) g;
+  t0 := clock_timestamp();
+  imported := public.admin_import_questions(bulk, adm);
+  if imported <> 5000 then raise exception 'FAIL: the full import reported % rows', imported; end if;
+  if clock_timestamp() - t0 > interval '10 seconds' then
+    raise exception 'FAIL: importing 5000 rows took %', clock_timestamp() - t0;
+  end if;
+  select count(*) into cnt from public.questions q join public.question_solutions k on k.question_id = q.id
+    where q.stem like 'RLS bulk %';
+  if cnt <> 5000 then raise exception 'FAIL: % of 5000 imported questions have an answer key', cnt; end if;
+  n := n + 3;
   reset role;
 
   raise exception 'PASS: % RLS checks passed (transaction rolled back, no data kept)', n;
