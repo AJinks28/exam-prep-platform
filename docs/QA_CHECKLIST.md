@@ -4,7 +4,7 @@ Manual QA per module (section 17 of `PROJECT_APPROACH.md`), taken from the accep
 
 How the checks were run: a real browser (Playwright) against the development Supabase project, with throwaway users created through the admin API and deleted afterwards. Email links were generated with the admin API because custom SMTP does not exist yet (OQ-15).
 
-Automated checks that must stay green: `npm run lint`, `npm run typecheck`, `npm test` (172 tests), `npm run build`, and the RLS proof `npm run test:rls` (133 checks, development project only). CI runs the first four on every push.
+Automated checks that must stay green: `npm run lint`, `npm run typecheck`, `npm test` (227 tests), `npm run build`, and the RLS proof `npm run test:rls` (161 checks, development project only). CI runs the first four on every push.
 
 ## Week 1, run 2026-10-30
 
@@ -111,6 +111,26 @@ Not exercised: a student calling the server actions directly (each starts with `
 | AC-QA-02 | RLS proof: a student and an admin JWT cannot run `admin_save_question`; through `service_role` it creates, edits and keeps one answer key; it refuses a bad correct option, five kinds of malformed options, a chapter of another subject and an unknown id; a blank explanation leaves no question behind (atomic) | Pass (133 checks); five deliberate weaknesses each fail the script: execute granted to `authenticated`, no correct-option check, the solution insert error swallowed, repeated keys allowed, an edit overwriting the author |
 
 Not exercised: a student calling the server actions directly (each starts with `requireAdmin()`, and the function is closed to every user role); the practice screens that will show these questions (W2-05).
+
+### W2-04 Bulk upload
+
+| Criterion | Check | Result |
+|---|---|---|
+| AC-AUTH-07 | A student and a logged-out visitor are sent away from `/admin/questions/import` and from the template download | Pass |
+| AC-ADM-04 | The template downloads as `question-import-template.csv` (text/csv, attachment, no-store, UTF-8 byte order mark, header and two example rows); the page explains the columns, limits and rules | Pass |
+| AC-ADM-04 | A clean CSV previews as "7 rows read: 7 ready to import" with a sample, then imports; the database holds 7 questions each with one answer key; names in other case and spacing resolve, `b` becomes `B`, `Hard` becomes `hard`, `₹`, a quoted comma and a quoted line break survive | Pass |
+| AC-ADM-04 | A file with every kind of mistake lists each one with its row and column: unknown subject, unknown chapter, bad difficulty together with a gap between options, a repeat of an earlier row, a question already stored, a missing explanation, a correct option with no text, a repeated option text; a blank line is skipped | Pass (bug found and fixed: row numbers after a blank CSV line were one too low) |
+| AC-ADM-04 | "Import 2 questions" imports only the valid rows and says how many were skipped; uploading the same file again reports every row as already existing and offers nothing to import | Pass |
+| AC-ADM-04 | Extra columns are listed as not used; an optional `status` column makes a draft | Pass |
+| AC-ADM-04 | `.xlsx`: header names in other case, numbers in option cells and a second chapter read correctly; a real `.xlsx` named `.csv` is read as a workbook (the format comes from the bytes) | Pass |
+| AC-ADM-04 | Refused with a plain message: a CSV that is not UTF-8 (how to save it), an empty file, a header with no questions, missing columns (named), a text file, a zip of garbage, more than 5,000 rows, a file over 5 MB (before it is sent) | Pass (the empty-file message was wrong and was fixed) |
+| AC-QA-02 | Hostile files: a 2.4 MB file that inflates to 1.5 GB is refused in about 0.6 s without being opened and the server's memory does not grow; a file whose headers understate its size fails inside the reader; an XML entity-expansion file and an external-entity file are read as plain text, nothing is expanded or fetched | Pass |
+| W2-04 | The preview is checked again at import: the same question stored behind an open preview makes "Import" refuse with "The result changed since the preview", and nothing is imported | Pass |
+| W2-04 | 5,000 rows: preview in 1.3 s, import in 3.3 s, 5,000 questions and 5,000 answer keys; the same file again lists the first 200 of 5,000 problems with a "showing the first 200" note (2.8 s) | Pass |
+| W2-04 | 360 px: no horizontal scroll on the page or with a long problem list | Pass |
+| AC-QA-02 | RLS proof (161 checks): a student and an admin JWT cannot run `admin_import_questions` or its helper; through `service_role` it imports with the right answer keys, refuses a bad row anywhere (all or nothing), a chapter of another subject on the last row, blank text, empty and malformed input, and more than 5,000 rows; 5,000 rows import in under 10 s | Pass; eight deliberate weaknesses each fail the script |
+
+Not exercised: a student calling the import server actions directly (each starts with `requireAdmin()`, and the SQL functions are closed to every user role); a very large stored question bank (the duplicate check pages through stored stems 1,000 at a time and was tried with 5,000); Excel itself (the `.xlsx` files were built by script, not saved from Excel; save one from Excel before the client's first batch).
 
 ## Not verified yet
 

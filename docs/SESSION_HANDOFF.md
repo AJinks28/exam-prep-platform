@@ -22,7 +22,7 @@ git remote -v                            # git@github.com:AJinks28/exam-prep-pla
 git fetch origin && git status && git log --oneline -5
 node -v                                  # 22 or newer (engine-strict is on)
 ls .env.local                            # existence only; never open it
-npx supabase migration list --linked     # local and remote the same (five once the Week 2 PR is merged: the fifth is already on the dev project)
+npx supabase migration list --linked     # local and remote the same (six once the Week 2 PR is merged: the fifth and sixth are already on the dev project)
 npm run typecheck && npm run lint && npm test
 ```
 
@@ -84,23 +84,24 @@ src/app/(marketing)/   homepage (page.tsx), layout with header and footer
 src/app/(auth)/        login, register, forgot-password, reset-password pages
 src/app/(student)/     dashboard (placeholder until W3-05)
 src/app/admin/         admin console: layout.tsx (guard, header, sidebar), page.tsx (overview placeholder),
-                       subjects/ (list, [id] page, actions.ts), questions/ (list, new, [id], actions.ts)
+                       subjects/ (list, [id] page, actions.ts), questions/ (list, new, [id], actions.ts, import/ with template/)
 src/app/auth/          confirm/route.ts (email links), signout/route.ts (cleans up broken sessions)
 src/proxy.ts           Next 16 proxy: refreshes the session, cookie-only route guards (no DB calls)
 src/lib/auth/          actions.ts, require-user.ts, device.ts, device-token.ts, session-health.ts,
                        route-guards.ts, redirect.ts, stale-signup.ts (+ tests)
 src/lib/supabase/      server.ts (user client, RLS), admin.ts (service role), proxy.ts, cookie-options.ts
 src/lib/validation/    zod schemas (auth.ts, catalog.ts, questions.ts)
+src/lib/import/        bulk upload: file.ts, rows.ts, template.ts, limits.ts (+ tests)
 src/lib/env.ts         validated env, server-only
 src/lib/format.ts      rupees (en-IN) and plan lengths;  src/lib/marketing/data.ts homepage queries
 src/components/ui/     shadcn (radix, neutral): alert, button, card, input, label
-src/components/admin/  admin-nav (sidebar, mobile menu), catalog-form, row-action, question-form
+src/components/admin/  admin-nav (sidebar, mobile menu), catalog-form, row-action, question-form, import-panel
 src/lib/admin/         nav.ts (menu items: add one per new page), catalog.ts (slug, ordering rules),
                        question-list.ts (filters, search, paging), results.ts, catalog-options.ts
 src/components/auth/   forms (useActionState) + form-field + use-saved-fields
 src/content/home.ts    all homepage copy (placeholder)
 src/types/database.ts  generated; do not edit
-supabase/migrations/   5 applied migrations (the fifth, admin_save_question, ships with the Week 2 PR);  seed.sql;  tests/rls.sql
+supabase/migrations/   6 applied migrations (the fifth and sixth, admin_save_question and admin_import_questions, ship with the Week 2 PR);  seed.sql;  tests/rls.sql
 scripts/rls-check.mjs  runs the RLS proof and turns PASS or FAIL into an exit code
 docs/                  PROJECT_APPROACH.md, QA_CHECKLIST.md, this file
 ```
@@ -154,11 +155,14 @@ Tell them: read-only, no `gh`, no database calls, never read `.env*`, verify cla
 - **A `<textarea>` is submitted with CRLF line breaks.** Normalise to LF in the zod schema (done for the question stem and explanation).
 - **An uncontrolled GET filter form keeps stale field values** after a client navigation (Clear) and the browser restores old values on Back. Give the form a `key` built from the active filters and `autoComplete="off"`.
 - **Playwright MCP and `window.confirm`:** a confirm dialog interrupts the tool's output (the result is lost, but the script goes on). Register `page.on("dialog", d => d.accept())`, then read the state in a separate call. Never run two scripts at once: they share the page.
+- **The Write tool can turn `\uFEFF`-style escapes into the raw invisible character** (it happened to a regex for accents and to a byte order mark). A raw BOM in a regex or string is unreadable and a mutation check cannot find it. After writing such code, run `grep -rn $'\xef\xbb\xbf' src -l` and replace any hit with the escape.
+- **A hostile `.xlsx` is a decompression bomb until proven otherwise**: a 2 MB file inflates to 1.5 GB inside `read-excel-file`. Only call it through `readTable` (zip index checked first). Papaparse's `skipEmptyLines` shifts every later row number: keep blank lines and skip them in your own code.
+- **PostgREST returns at most 1,000 rows per request**, silently. Any "delete or read all" script or helper must loop (`.range()` or `.limit()` until empty); a cleanup that does not loops leaves rows behind.
 - **A zsh glob with no match aborts the whole command** (`grep --include=*.ts` hit this); quote the pattern.
 
 ## 9. Week 2 plan (2 to 8 Nov): admin content and practice mode
 
-Status: W2-01, W2-02 and W2-03 are done (2 Nov), W2-04 to W2-06 are still to do. The descriptions of the finished tasks say what was built.
+Status: W2-01 to W2-04 are done (2 Nov), W2-05 and W2-06 are still to do. The descriptions of the finished tasks say what was built.
 
 Order: W2-01 to W2-06 in section 19. Dependencies on others: the client's first batch of MCQs and the subject and chapter list are due Fri 6 Nov (until then use the 18 sample questions in `seed.sql`); the owner should confirm the Excel reader before W2-04; custom SMTP (OQ-15) is due 9 Nov and is not needed for Week 2.
 
@@ -170,7 +174,7 @@ Order: W2-01 to W2-06 in section 19. Dependencies on others: the client's first 
 
 **W2-03 Questions (text only, DEC-42): done 2026-11-02 (DEC-43).** Built as: `/admin/questions` (filters, search, 25 per page), `/admin/questions/new`, `/admin/questions/[id]`; one form (`question-form.tsx`) with options A to E (A and B required, filled in order), one marked correct. Writes go through `admin_save_question` (migration 5, `SECURITY INVOKER`, `service_role` only; question and answer key in one transaction, shape re-checked in SQL); the page reads the answer key with the admin client after `requireAdmin()`. Delete is refused once students have practised the question. There are no images (the client confirmed). The RLS proof has 20 checks for the function (133 in total) and was mutation-checked. AC-ADM-02 is covered; AC-ADM-03 is withdrawn.
 
-**W2-04 Bulk upload.** Section 13 has the spec: `.csv` and `.xlsx`, at most 5 MB and 5,000 rows, a downloadable template, parse, validate every row with zod, preview with a per-row error list, admin confirms, import in batches inside a transaction (again via a service-role SQL function). Subject and chapter names match case-insensitively; an unknown name is a row error, never auto-created. Libraries: `papaparse` for CSV plus one maintained xlsx reader; never the stale `xlsx` from the npm registry. Before proposing a reader, check maintenance, install size, audit result and how it treats malicious files; the owner approves the choice (RULE-2). Enforce the size limit before parsing and do not trust the file extension. AC-ADM-04.
+**W2-04 Bulk upload: done 2026-11-02 (DEC-44, DEC-45).** `/admin/questions/import` with a CSV template download, "Check file" (stores nothing) and "Import" (the server re-validates the same file). Parsing is in `src/lib/import/`: `file.ts` (format from the bytes, `checkZipSize`, CSV and `.xlsx` into a table of text), `rows.ts` (headers, name matching, the question form's schema, duplicates), `template.ts`, `limits.ts`. The import is one SQL function, `admin_import_questions` (migration 6). Libraries: `papaparse`, `read-excel-file`, `fflate`, pinned. **`read-excel-file` does not limit how much it inflates: always go through `readTable`, which checks the zip index first.** Re-run the hostile-file checks in the QA checklist after upgrading any of the three. Open: OQ-19 (imported questions default to published).
 
 **W2-05 Practice mode.** Section 11.2. Start (subject, chapter or random, count default 10, optional difficulty) creates an `attempts` row (`mode = practice`, no deadline) and snapshots questions into `attempt_questions`; pages `/practice` and `/practice/[attemptId]`. The student picks an option and presses Check: a server action records the answer, reads the solution with the admin client and returns the correct option and explanation. Skip and return, then a summary (accuracy formula in section 8). Gate on an active subscription (AC-TEST-01: blocked, with a prompt to subscribe). The page and its network responses must not contain the correct option or explanation before Check (AC-TEST-07): select explicit columns and audit the responses in the browser. Every admin-client call checks that the attempt belongs to the signed-in user. Add pure functions with unit tests for selection counts, scoring and accuracy. AC-TEST-02.
 
