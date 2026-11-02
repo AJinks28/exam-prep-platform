@@ -4,7 +4,7 @@ Manual QA per module (section 17 of `PROJECT_APPROACH.md`), taken from the accep
 
 How the checks were run: a real browser (Playwright) against the development Supabase project, with throwaway users created through the admin API and deleted afterwards. Email links were generated with the admin API because custom SMTP does not exist yet (OQ-15).
 
-Automated checks that must stay green: `npm run lint`, `npm run typecheck`, `npm test` (111 tests), `npm run build`, and the RLS proof `npm run test:rls` (113 checks, development project only). CI runs the first four on every push.
+Automated checks that must stay green: `npm run lint`, `npm run typecheck`, `npm test` (137 tests), `npm run build`, and the RLS proof `npm run test:rls` (113 checks, development project only). CI runs the first four on every push.
 
 ## Week 1, run 2026-10-30
 
@@ -76,6 +76,22 @@ All of the following were re-run after the fixes. The session scenarios were run
 | W2-01 | Admin at 360 px: sidebar hidden, menu button and Log out are 44 px high, no horizontal scroll; the menu closes on Escape, on a tap outside and on a link tap | Pass |
 | W2-01 | The same admin signed in on a second browser: both stay in `/admin` (the device lock is for students only) | Pass |
 | W2-01 | Log out from the admin header goes to `/login`; `/admin` then redirects to `/login` | Pass |
+
+### W2-02 Subjects and chapters
+
+| Criterion | Check | Result |
+|---|---|---|
+| AC-ADM-01 | Subjects list shows the seed subjects in order with chapter and question counts; a student sent to `/dashboard`, a logged-out visitor to `/login` | Pass |
+| AC-ADM-01 | Add a subject: empty name, a name with no letter or digit and a 301-character description are rejected with the typed values kept; a valid one is added last and the form clears | Pass |
+| AC-ADM-01 | A duplicate name in another case, and a different name with the same slug, are both refused with a clear message | Pass (an exact duplicate gets the "or a very similar one" wording: Postgres reports the slug rule first) |
+| AC-ADM-01 | Move up and down changes the order; the first Up and last Down buttons are disabled; deactivating hides the subject from the homepage and shows an Inactive badge; activating brings it back | Pass |
+| AC-ADM-01 | Rename a subject (a taken name is refused, a valid one saved), clear its description; the slug stays the same after a rename | Pass |
+| AC-ADM-01 | Chapters: add, duplicate name in the same subject refused, rename (duplicate refused), reorder, deactivate, delete an empty one | Pass |
+| AC-ADM-01 | Delete is blocked with a "deactivate instead" message for a subject with chapters, for a seeded subject with questions, and for a seeded chapter with questions; seed data unchanged afterwards. Deleting an empty subject goes back to the list | Pass |
+| W2-02 | A malformed id and an unknown id on `/admin/subjects/[id]` give a 404 | Pass |
+| W2-02 | 360 px: no horizontal scroll on either page; row buttons are 44 px high | Pass |
+
+Not exercised: a student calling the server actions directly (each starts with `requireAdmin()`, and the admin-only policies sit behind it; the RLS proof already covers student writes to these tables).
 
 ## Not verified yet
 

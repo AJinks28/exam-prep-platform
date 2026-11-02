@@ -62,9 +62,9 @@ This document is the shared reference for everyone working on this repo, includi
 
 **Waiting on others:** brand assets and platform name (OQ-11, were due 30 Oct), real homepage copy (OQ-12), subject list and first MCQs from the client (due 6 Nov), custom SMTP account (OQ-15).
 
-**Week 2 progress (2026-11-02):** W2-01 done on branch `feat/admin-shell`: `src/app/admin/layout.tsx` (guard, header with name and logout, sidebar, mobile menu), menu items in `src/lib/admin/nav.ts` (add an entry as each page lands). Browser-verified (`docs/QA_CHECKLIST.md`); 111 unit tests. No independent review yet for this small step.
+**Week 2 progress (2026-11-02):** all of Week 2 goes into one pull request, on branch `feat/admin-shell`. W2-01 done: `src/app/admin/layout.tsx` (guard, header with name and logout, sidebar, mobile menu), menu items in `src/lib/admin/nav.ts` (add an entry as each page lands). W2-02 done: `/admin/subjects` (list, add, reorder, activate, deactivate) and `/admin/subjects/[id]` (details, chapters, delete); server actions in `src/app/admin/subjects/actions.ts`, pure rules in `src/lib/admin/catalog.ts` (DEC-41). Both browser-verified (`docs/QA_CHECKLIST.md`); 137 unit tests, mutation-checked. No independent review yet; it is planned before the Week 2 pull request.
 
-**Next action:** W2-02 subjects and chapters, then W2-03 questions with image upload, W2-04 bulk upload, W2-05 practice mode, W2-06 bookmarks.
+**Next action:** W2-03 questions with image upload, then W2-04 bulk upload, W2-05 practice mode, W2-06 bookmarks.
 
 ---
 
@@ -662,7 +662,7 @@ Legend: `[ ]` to do · `[~]` in progress · `[x]` done. *Agents: tick items and 
 **Week 2 — 2 to 8 Nov**
 
 - [x] W2-01 (2026-11-02) Admin shell, guard, navigation
-- [ ] W2-02 Subjects and chapters management
+- [x] W2-02 (2026-11-02) Subjects and chapters management
 - [ ] W2-03 Question management with image upload
 - [ ] W2-04 Bulk upload (template, preview, validation, import)
 - [ ] W2-05 Practice mode (start, check, skip, summary)
@@ -801,6 +801,7 @@ Defaults apply until answered. "Owner" means the developer/repo owner; "Client" 
 | DEC-38 | Forgot-password and resend-verification give the same answer whatever the address and whatever the mail outcome; only the per-IP limit is shown. Sending failures are logged, not shown, because they would reveal which addresses have accounts | Decided | 2026-10-30 |
 | DEC-39 | Deactivating a subject or chapter hides its questions (the `questions` policy checks `is_active` on both). Students cannot read `attempt_questions.is_correct` (migration 4) | Decided | 2026-10-30 |
 | DEC-40 | A resend-verification action and a button on the login form exist, so a pending signup is never a dead end | Decided | 2026-10-30 |
+| DEC-41 | Subjects and chapters are managed with the user client (RLS), not the admin client: the admin policies already allow it, so the database is a second gate behind `requireAdmin()`. A subject's slug is generated from its name at creation and never changes, so a rename cannot break a link. Reordering renumbers the list 1..n (repairs ties) and is not one atomic write; a failure part-way leaves a tie at worst. Deleting is allowed only when nothing references the row (foreign key 23503 gives the "deactivate instead" message) | Decided | 2026-11-02 |
 
 ---
 
