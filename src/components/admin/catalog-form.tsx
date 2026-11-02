@@ -125,7 +125,7 @@ export function CatalogForm({
           Saved.
         </p>
       ) : null}
-      <Button type="submit" disabled={pending}>
+      <Button type="submit" disabled={pending} className="max-md:h-11">
         {pending ? "Saving..." : submitLabel}
       </Button>
     </form>

@@ -67,7 +67,10 @@ function conflict(
       ok: false,
       error: "Please fix the highlighted fields.",
       fieldErrors: {
-        name: ["Another subject has a very similar name. Choose another."],
+        // An exact duplicate also lands here: Postgres reports the slug rule first.
+        name: [
+          "A subject with this name or a very similar one already exists.",
+        ],
       },
     };
   }
