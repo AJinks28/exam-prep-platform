@@ -1,9 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useId, useState, type ReactNode } from "react";
+import {
+  startTransition,
+  useActionState,
+  useId,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from "react";
 import type { CatalogAction } from "@/components/admin/catalog-form";
-import { useSavedFields } from "@/components/auth/use-saved-fields";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -71,8 +77,13 @@ function Field({
 }
 
 // Subject, chapter, question, 2 to 5 options with one marked correct, explanation,
-// difficulty and status. Plain text only (DEC-42). A failed save keeps everything
-// that was typed; a successful edit shows what is now stored.
+// difficulty and status. Plain text only (DEC-42).
+//
+// The form is submitted by calling the action inside startTransition instead of
+// through the form's action prop. React resets a form after its action finishes,
+// and it does not bring back the choice in a <select>, so a failed save would have
+// lost the subject and chapter. Submitted this way nothing is reset: every field
+// keeps what was typed, after a failure and after a successful edit.
 export function QuestionForm({
   action,
   subjects,
@@ -82,13 +93,11 @@ export function QuestionForm({
   hidden,
 }: QuestionFormProps) {
   const [state, formAction, pending] = useActionState(action, undefined);
-  const { saved, onSubmit } = useSavedFields(questionFieldNames);
   const formId = useId();
   const [subjectId, setSubjectId] = useState(initial.subjectId);
 
   const failed = state && !state.ok ? state : undefined;
-  const value = (name: keyof QuestionFormValues) =>
-    (failed ? saved[name] : initial[name]) ?? "";
+  const value = (name: keyof QuestionFormValues) => initial[name];
   const error = (name: keyof QuestionFormValues) =>
     failed?.fieldErrors?.[name]?.[0];
   const ids = (name: string) => `${formId}-${name}`;
@@ -106,13 +115,14 @@ export function QuestionForm({
     ? chosenChapter
     : "";
 
+  function onSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    startTransition(() => formAction(data));
+  }
+
   return (
-    <form
-      action={formAction}
-      onSubmit={onSubmit}
-      noValidate
-      className="max-w-2xl space-y-6"
-    >
+    <form onSubmit={onSubmit} noValidate className="max-w-2xl space-y-6">
       {Object.entries(hidden ?? {}).map(([name, v]) => (
         <input key={name} type="hidden" name={name} value={v} />
       ))}
@@ -199,6 +209,7 @@ export function QuestionForm({
                 <Input
                   id={ids(name)}
                   name={name}
+                  className="h-11 md:h-8"
                   defaultValue={value(name)}
                   aria-invalid={error(name) ? true : undefined}
                   aria-describedby={describe(name)}

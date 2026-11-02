@@ -68,9 +68,14 @@ export default async function QuestionsPage(
         </Button>
       </div>
 
+      {/* Keyed on the filters: the fields are uncontrolled, so without a new key
+          they would keep stale values after Clear; autoComplete off stops the browser
+          restoring old field values on Back. */}
       <form
+        key={listHref(params)}
         method="get"
         action="/admin/questions"
+        autoComplete="off"
         className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3"
       >
         <div className="space-y-1 sm:col-span-2 lg:col-span-3">
@@ -80,6 +85,7 @@ export default async function QuestionsPage(
             name="q"
             defaultValue={params.q ?? ""}
             maxLength={100}
+            className="h-11 md:h-8"
           />
         </div>
         <div className="space-y-1">

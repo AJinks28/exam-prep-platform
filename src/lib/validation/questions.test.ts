@@ -65,10 +65,29 @@ describe("questionSchema: a valid question", () => {
     ]);
   });
 
-  it("keeps line breaks inside the stem", () => {
-    expect(
-      questionSchema.parse({ ...valid, stem: "Line one\nLine two" }).stem,
-    ).toBe("Line one\nLine two");
+  it("keeps line breaks inside the stem and explanation", () => {
+    const result = questionSchema.parse({
+      ...valid,
+      stem: "Line one\nLine two",
+      explanation: "Step 1\n\nStep 2",
+    });
+    expect(result.stem).toBe("Line one\nLine two");
+    expect(result.explanation).toBe("Step 1\n\nStep 2");
+  });
+
+  it("stores line breaks as LF whatever the browser sent (CRLF or CR)", () => {
+    const result = questionSchema.parse({
+      ...valid,
+      stem: "One\r\nTwo\rThree",
+      explanation: "A\r\nB",
+    });
+    expect(result.stem).toBe("One\nTwo\nThree");
+    expect(result.explanation).toBe("A\nB");
+  });
+
+  it("counts a CRLF break once against the length limit", () => {
+    const stem = `${"x".repeat(998)}\r\n${"y".repeat(1000)}`; // 1999 characters stored
+    expect(questionSchema.safeParse({ ...valid, stem }).success).toBe(true);
   });
 });
 

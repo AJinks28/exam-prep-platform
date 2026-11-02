@@ -29,27 +29,37 @@ const optionText = z
   .optional()
   .transform((value) => value ?? "");
 
+// Browsers send a textarea's line breaks as CRLF. Store plain LF so the text is the
+// same wherever it came from, and so length limits count a break once.
+const multiline = z
+  .string()
+  .transform((value) => value.replace(/\r\n?/g, "\n"));
+
 // Plain text only (DEC-42): no images, no rich text. Line breaks are kept.
 export const questionSchema = z
   .object({
     subjectId: z.uuid("Choose a subject."),
     chapterId: z.uuid("Choose a chapter."),
-    stem: z
-      .string()
-      .trim()
-      .min(1, "Enter the question.")
-      .max(2000, "Use at most 2000 characters."),
+    stem: multiline.pipe(
+      z
+        .string()
+        .trim()
+        .min(1, "Enter the question.")
+        .max(2000, "Use at most 2000 characters."),
+    ),
     optionA: optionText,
     optionB: optionText,
     optionC: optionText,
     optionD: optionText,
     optionE: optionText,
     correct: z.enum(optionKeys, { error: "Choose the correct option." }),
-    explanation: z
-      .string()
-      .trim()
-      .min(1, "Enter an explanation.")
-      .max(5000, "Use at most 5000 characters."),
+    explanation: multiline.pipe(
+      z
+        .string()
+        .trim()
+        .min(1, "Enter an explanation.")
+        .max(5000, "Use at most 5000 characters."),
+    ),
     difficulty: z.enum(difficulties, { error: "Choose a difficulty." }),
     status: z.enum(statuses, { error: "Choose draft or published." }),
   })
