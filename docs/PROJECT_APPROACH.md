@@ -62,9 +62,9 @@ This document is the shared reference for everyone working on this repo, includi
 
 **Waiting on others:** brand assets and platform name (OQ-11, were due 30 Oct), real homepage copy (OQ-12), subject list and first MCQs from the client (due 6 Nov), custom SMTP account (OQ-15).
 
-**Week 2 progress (2026-11-02):** all of Week 2 goes into one pull request, on branch `feat/admin-shell`. W2-01 done: `src/app/admin/layout.tsx` (guard, header with name and logout, sidebar, mobile menu), menu items in `src/lib/admin/nav.ts` (add an entry as each page lands). W2-02 done: `/admin/subjects` (list, add, reorder, activate, deactivate) and `/admin/subjects/[id]` (details, chapters, delete); server actions in `src/app/admin/subjects/actions.ts`, pure rules in `src/lib/admin/catalog.ts` (DEC-41). Both browser-verified (`docs/QA_CHECKLIST.md`); 137 unit tests, mutation-checked. No independent review yet; it is planned before the Week 2 pull request.
+**Week 2 progress (2026-11-02):** all of Week 2 goes into one pull request, on branch `feat/admin-shell`. W2-01 done: `src/app/admin/layout.tsx` (guard, header with name and logout, sidebar, mobile menu), menu items in `src/lib/admin/nav.ts` (add an entry as each page lands). W2-02 done: `/admin/subjects` and `/admin/subjects/[id]` (DEC-41). W2-03 done, text only (DEC-42, DEC-43): `/admin/questions` (filters, search, pagination), `/admin/questions/new`, `/admin/questions/[id]`; migration 5 adds `admin_save_question` (question and answer key in one transaction, `service_role` only), applied to the dev project; the RLS proof grew from 113 to 133 checks. All browser-verified (`docs/QA_CHECKLIST.md`); 172 unit tests, mutation-checked. No independent review yet; it is planned before the Week 2 pull request.
 
-**Next action:** W2-03 question management, then W2-04 bulk upload, W2-05 practice mode, W2-06 bookmarks.
+**Next action:** W2-04 bulk upload (the owner approves the Excel reader first, RULE-2), then W2-05 practice mode, W2-06 bookmarks.
 
 ---
 
@@ -664,7 +664,7 @@ Legend: `[ ]` to do · `[~]` in progress · `[x]` done. *Agents: tick items and 
 
 - [x] W2-01 (2026-11-02) Admin shell, guard, navigation
 - [x] W2-02 (2026-11-02) Subjects and chapters management
-- [ ] W2-03 Question management (text only, DEC-42)
+- [x] W2-03 (2026-11-02) Question management (text only, DEC-42)
 - [ ] W2-04 Bulk upload (template, preview, validation, import)
 - [ ] W2-05 Practice mode (start, check, skip, summary)
 - [ ] W2-06 Bookmarks
@@ -804,6 +804,7 @@ Defaults apply until answered. "Owner" means the developer/repo owner; "Client" 
 | DEC-40 | A resend-verification action and a button on the login form exist, so a pending signup is never a dead end | Decided | 2026-10-30 |
 | DEC-41 | Subjects and chapters are managed with the user client (RLS), not the admin client: the admin policies already allow it, so the database is a second gate behind `requireAdmin()`. A subject's slug is generated from its name at creation and never changes, so a rename cannot break a link. Reordering renumbers the list 1..n (repairs ties) and is not one atomic write; a failure part-way leaves a tie at worst. Deleting is allowed only when nothing references the row (foreign key 23503 gives the "deactivate instead" message) | Decided | 2026-11-02 |
 | DEC-42 | Questions are text only: no images in the stem, options or explanation, so there is no image upload, no `question-images` bucket and no `image_url` column in the bulk template. Removes the image limits question and AC-ADM-03. The columns `questions.stem_image_url` and `question_solutions.explanation_image_url` stay in the schema, unused and never written; dropping them would need a migration and gains nothing. If images are ever wanted they are a new scope item. Requested by the owner in conversation on 2026-11-02 (RULE-3), who confirmed it with the client: no images in this version | Decided | 2026-11-02 |
+| DEC-43 | A question and its answer key are saved by one SQL function, `admin_save_question` (migration 5), so a question can never exist without an answer: both writes are one transaction, and a failure in the second rolls back the first. It is `SECURITY INVOKER` and executable by `service_role` only (the plan said `security definer`: nothing here needs the owner's privileges, so the narrower form is used). The server calls it with the admin client after `requireAdmin()`. The function re-checks the shape the form guarantees (keys A to E used once, text present, the correct option among the options). Option keys come from the form position, so options are filled in order with no gaps. A question that students have practised cannot be deleted (`attempt_questions` has no cascade): set it to draft. Line breaks are stored as LF | Decided | 2026-11-02 |
 
 ---
 
@@ -815,4 +816,4 @@ Defaults apply until answered. "Owner" means the developer/repo owner; "Client" 
 | 1.0 | 2026-10-28 | Approved by the owner; status section updated; added to the repo |
 | 1.1 | 2026-10-30 | Week 1 built; DEC-23 to DEC-35, RISK-13 to RISK-17 and OQ-17 added; Node 22 minimum; §9 answer-key access; §10.3 device check in `requireUser()`; §7 layout brought up to date |
 | 1.2 | 2026-10-30 | Second review round: DEC-36 to DEC-40, RISK-18, OQ-18 added; OQ-17 widened; W3-07 added; section 5 build note, section 9 and 10.1 notes; test, policy and check counts corrected |
-| 1.3 | 2026-11-02 | Week 2 under way: DEC-41 (subjects and chapters) and DEC-42 (questions are text only: images removed from scope, §3, §8, §9, §13, AC-ADM-03, W2-03, OQ-07) added |
+| 1.3 | 2026-11-02 | Week 2 under way: DEC-41 (subjects and chapters), DEC-43 (migration 5, `admin_save_question`) and DEC-42 (questions are text only: images removed from scope, §3, §8, §9, §13, AC-ADM-03, W2-03, OQ-07) added |

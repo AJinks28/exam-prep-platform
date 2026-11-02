@@ -4,7 +4,7 @@ Manual QA per module (section 17 of `PROJECT_APPROACH.md`), taken from the accep
 
 How the checks were run: a real browser (Playwright) against the development Supabase project, with throwaway users created through the admin API and deleted afterwards. Email links were generated with the admin API because custom SMTP does not exist yet (OQ-15).
 
-Automated checks that must stay green: `npm run lint`, `npm run typecheck`, `npm test` (137 tests), `npm run build`, and the RLS proof `npm run test:rls` (113 checks, development project only). CI runs the first four on every push.
+Automated checks that must stay green: `npm run lint`, `npm run typecheck`, `npm test` (172 tests), `npm run build`, and the RLS proof `npm run test:rls` (133 checks, development project only). CI runs the first four on every push.
 
 ## Week 1, run 2026-10-30
 
@@ -92,6 +92,25 @@ All of the following were re-run after the fixes. The session scenarios were run
 | W2-02 | 360 px: no horizontal scroll on either page; row buttons are 44 px high | Pass |
 
 Not exercised: a student calling the server actions directly (each starts with `requireAdmin()`, and the admin-only policies sit behind it; the RLS proof already covers student writes to these tables).
+
+### W2-03 Questions (text only)
+
+| Criterion | Check | Result |
+|---|---|---|
+| AC-AUTH-07 | A student sent to `/dashboard` from `/admin/questions` and `/admin/questions/new` | Pass |
+| W2-03 | List: 28 questions over 2 pages of 25, Next and Previous work, the menu marks Questions as current; a page past the end shows a message and a link back; junk filter values in the address are ignored | Pass |
+| W2-03 | Filters (difficulty, status, subject) and the search box narrow the list; Clear resets the fields and so does Back; searching for `100%` finds only the literal "100%" question, not "100 sure" | Pass (two bugs found and fixed: stale filter fields after Clear, Back) |
+| AC-ADM-02 | Saving with nothing filled in lists every missing field; a gap between options, a repeated option text, an empty correct option and a blank explanation are each refused with their own message | Pass |
+| AC-ADM-02 | After a refused save every field keeps what was typed, including the subject, chapter and the chosen correct option | Pass (bug found and fixed: React's form reset dropped the subject and chapter) |
+| W2-03 | The chapter list follows the chosen subject; a chapter id that does not exist for the subject is refused with a message and nothing is changed | Pass |
+| W2-03 | Create goes back to the list; the edit page shows the stored options, correct option, difficulty and status; an edit (option text, correct option, status, explanation) shows "Saved." and survives a reload; the database holds one answer key per question | Pass |
+| W2-03 | Line breaks typed in the question are stored as LF, not CRLF | Pass (bug found and fixed) |
+| W2-03 | Delete: a question a student has practised is refused with "set it to draft"; an unused one is deleted and the page goes back to the list | Pass |
+| W2-03 | `/admin/questions/[id]` with a malformed or unknown id gives a 404 | Pass |
+| W2-03 | 360 px: no horizontal scroll on the list and the form | Pass |
+| AC-QA-02 | RLS proof: a student and an admin JWT cannot run `admin_save_question`; through `service_role` it creates, edits and keeps one answer key; it refuses a bad correct option, five kinds of malformed options, a chapter of another subject and an unknown id; a blank explanation leaves no question behind (atomic) | Pass (133 checks); five deliberate weaknesses each fail the script: execute granted to `authenticated`, no correct-option check, the solution insert error swallowed, repeated keys allowed, an edit overwriting the author |
+
+Not exercised: a student calling the server actions directly (each starts with `requireAdmin()`, and the function is closed to every user role); the practice screens that will show these questions (W2-05).
 
 ## Not verified yet
 

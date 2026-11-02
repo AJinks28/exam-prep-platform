@@ -22,7 +22,7 @@ git remote -v                            # git@github.com:AJinks28/exam-prep-pla
 git fetch origin && git status && git log --oneline -5
 node -v                                  # 22 or newer (engine-strict is on)
 ls .env.local                            # existence only; never open it
-npx supabase migration list --linked     # four migrations, local and remote the same
+npx supabase migration list --linked     # local and remote the same (five once the Week 2 PR is merged: the fifth is already on the dev project)
 npm run typecheck && npm run lint && npm test
 ```
 
@@ -84,22 +84,23 @@ src/app/(marketing)/   homepage (page.tsx), layout with header and footer
 src/app/(auth)/        login, register, forgot-password, reset-password pages
 src/app/(student)/     dashboard (placeholder until W3-05)
 src/app/admin/         admin console: layout.tsx (guard, header, sidebar), page.tsx (overview placeholder),
-                       subjects/ (list, [id] page, actions.ts)
+                       subjects/ (list, [id] page, actions.ts), questions/ (list, new, [id], actions.ts)
 src/app/auth/          confirm/route.ts (email links), signout/route.ts (cleans up broken sessions)
 src/proxy.ts           Next 16 proxy: refreshes the session, cookie-only route guards (no DB calls)
 src/lib/auth/          actions.ts, require-user.ts, device.ts, device-token.ts, session-health.ts,
                        route-guards.ts, redirect.ts, stale-signup.ts (+ tests)
 src/lib/supabase/      server.ts (user client, RLS), admin.ts (service role), proxy.ts, cookie-options.ts
-src/lib/validation/    zod schemas (auth.ts, catalog.ts)
+src/lib/validation/    zod schemas (auth.ts, catalog.ts, questions.ts)
 src/lib/env.ts         validated env, server-only
 src/lib/format.ts      rupees (en-IN) and plan lengths;  src/lib/marketing/data.ts homepage queries
 src/components/ui/     shadcn (radix, neutral): alert, button, card, input, label
-src/components/admin/  admin-nav (sidebar, mobile menu), catalog-form, row-action
-src/lib/admin/         nav.ts (menu items: add one per new page), catalog.ts (slug, ordering rules)
+src/components/admin/  admin-nav (sidebar, mobile menu), catalog-form, row-action, question-form
+src/lib/admin/         nav.ts (menu items: add one per new page), catalog.ts (slug, ordering rules),
+                       question-list.ts (filters, search, paging), results.ts, catalog-options.ts
 src/components/auth/   forms (useActionState) + form-field + use-saved-fields
 src/content/home.ts    all homepage copy (placeholder)
 src/types/database.ts  generated; do not edit
-supabase/migrations/   4 applied migrations;  seed.sql;  tests/rls.sql
+supabase/migrations/   5 applied migrations (the fifth, admin_save_question, ships with the Week 2 PR);  seed.sql;  tests/rls.sql
 scripts/rls-check.mjs  runs the RLS proof and turns PASS or FAIL into an exit code
 docs/                  PROJECT_APPROACH.md, QA_CHECKLIST.md, this file
 ```
@@ -149,8 +150,15 @@ Tell them: read-only, no `gh`, no database calls, never read `.env*`, verify cla
 - **zsh**: do not name a loop variable `path` (it overwrites `PATH`); an unmatched glob in `rm` aborts the command; stop background servers with `pkill -f "next dev"`.
 - **Do not run commands from inside a throwaway directory you plan to delete**: the harness treats it as a workspace directory and blocks the delete.
 - Prettier ignores markdown (`docs/`, README, CLAUDE.md, AGENTS.md); run `npm run format` before committing code.
+- **React resets a form after its action finishes, and does not restore `<select>` values** (text inputs are restored through `defaultValue`). A long form with selects (the question form) therefore submits with `startTransition(() => formAction(new FormData(form)))` from `onSubmit`, which skips the reset. Simple text-only forms use `useSavedFields` instead.
+- **A `<textarea>` is submitted with CRLF line breaks.** Normalise to LF in the zod schema (done for the question stem and explanation).
+- **An uncontrolled GET filter form keeps stale field values** after a client navigation (Clear) and the browser restores old values on Back. Give the form a `key` built from the active filters and `autoComplete="off"`.
+- **Playwright MCP and `window.confirm`:** a confirm dialog interrupts the tool's output (the result is lost, but the script goes on). Register `page.on("dialog", d => d.accept())`, then read the state in a separate call. Never run two scripts at once: they share the page.
+- **A zsh glob with no match aborts the whole command** (`grep --include=*.ts` hit this); quote the pattern.
 
 ## 9. Week 2 plan (2 to 8 Nov): admin content and practice mode
+
+Status: W2-01, W2-02 and W2-03 are done (2 Nov), W2-04 to W2-06 are still to do. The descriptions of the finished tasks say what was built.
 
 Order: W2-01 to W2-06 in section 19. Dependencies on others: the client's first batch of MCQs and the subject and chapter list are due Fri 6 Nov (until then use the 18 sample questions in `seed.sql`); the owner should confirm the Excel reader before W2-04; custom SMTP (OQ-15) is due 9 Nov and is not needed for Week 2.
 
@@ -160,7 +168,7 @@ Order: W2-01 to W2-06 in section 19. Dependencies on others: the client's first 
 
 **W2-02 Subjects and chapters.** Create, edit, reorder (`display_order`), deactivate (`is_active`). Deleting is blocked when questions exist (the foreign key restricts it: map `23503` to a clear message, or pre-check). Names are unique case-insensitively (subjects; chapters within a subject): map `23505`. Slugs are unique. Remember that deactivating hides the content's questions from students (policy). Server actions with zod, `requireAdmin()` first. AC-ADM-01.
 
-**W2-03 Questions (text only, DEC-42).** Fields per section 13: subject, chapter (must belong to the subject: composite foreign key), stem, options (2 to 5, keys A to E), exactly one correct option, a non-blank explanation (database check), difficulty, draft or published. List with filters and search. Writing a question and its solution touches two tables that need different clients, so do it in one transaction with a `security definer` SQL function executable by `service_role` only (revoke from `public, anon, authenticated`), called by the admin client after `requireAdmin()`; add RLS-script checks for it. No images: the client confirmed questions are text only in this version, so there is no upload, no bucket and no storage policy; the two `*_image_url` columns stay unused. Editing needs the correct option: read it with the admin client. AC-ADM-02 (AC-ADM-03 is withdrawn).
+**W2-03 Questions (text only, DEC-42): done 2026-11-02 (DEC-43).** Built as: `/admin/questions` (filters, search, 25 per page), `/admin/questions/new`, `/admin/questions/[id]`; one form (`question-form.tsx`) with options A to E (A and B required, filled in order), one marked correct. Writes go through `admin_save_question` (migration 5, `SECURITY INVOKER`, `service_role` only; question and answer key in one transaction, shape re-checked in SQL); the page reads the answer key with the admin client after `requireAdmin()`. Delete is refused once students have practised the question. There are no images (the client confirmed). The RLS proof has 20 checks for the function (133 in total) and was mutation-checked. AC-ADM-02 is covered; AC-ADM-03 is withdrawn.
 
 **W2-04 Bulk upload.** Section 13 has the spec: `.csv` and `.xlsx`, at most 5 MB and 5,000 rows, a downloadable template, parse, validate every row with zod, preview with a per-row error list, admin confirms, import in batches inside a transaction (again via a service-role SQL function). Subject and chapter names match case-insensitively; an unknown name is a row error, never auto-created. Libraries: `papaparse` for CSV plus one maintained xlsx reader; never the stale `xlsx` from the npm registry. Before proposing a reader, check maintenance, install size, audit result and how it treats malicious files; the owner approves the choice (RULE-2). Enforce the size limit before parsing and do not trust the file extension. AC-ADM-04.
 
