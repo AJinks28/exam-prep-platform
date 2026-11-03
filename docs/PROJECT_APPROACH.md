@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| **Document status** | v1.2 — v1.0 approved by the owner on 2026-10-28; amended 2026-10-30 (see §23) |
-| **Last updated** | 2026-10-30 (Fri) |
+| **Document status** | v1.4 — v1.0 approved by the owner on 2026-10-28; amended 2026-10-30 and 2026-11-03 (see §23) |
+| **Last updated** | 2026-11-03 (Tue) |
 | **Delivery deadline** | **Tuesday, 1 December 2026** |
 | **Client** | Harshvardhan |
 | **Repo** | `AJinks28/exam-prep-platform` (private) |
@@ -39,7 +39,7 @@ This document is the shared reference for everyone working on this repo, includi
 
 *Agents: update this section at the end of every session.*
 
-**As of 2026-10-30 (end of Week 1)**
+**Week 1, as of 2026-10-30.** Week 2 is below; its numbers (tests, RLS checks, migrations) are the current ones.
 
 **Done: all of Week 1 (W1-01 to W1-09).** A build from scratch; no code was carried over from the previous developer.
 
@@ -56,13 +56,15 @@ This document is the shared reference for everyone working on this repo, includi
 **Known gaps (expected at this point)**
 
 - Real verification and reset emails are untested. They need custom SMTP first (OQ-15, needed by 9 Nov), then the email templates in §15.
-- Footer links 404 until W5-01; the logged-in CTAs 404 until `/subscribe` exists (W4-01). `/dashboard` and `/admin` are placeholders (W3-05, W2-01).
-- `npm audit` reports 3 low findings (`deepmerge`, inside the shadcn CLI dev tool). The suggested fix is a breaking downgrade. Review in W5-04.
+- Footer links 404 until W5-01; the logged-in CTAs 404 until `/subscribe` exists (W4-01). `/dashboard` is a placeholder (W3-05) and the admin overview shows no figures yet (W4-06).
+- `npm audit` reports 22 findings (2 low, 20 moderate), all in development tooling (eslint and its plugins, the shadcn CLI, `minimatch`, `deepmerge`); `npm audit --omit=dev` finds none. Checked on 2026-11-02, unchanged by the Week 2 dependencies. The suggested fix is a breaking downgrade. Review in W5-04.
 - Registration reveals whether a mobile number is registered (DEC-28, RISK-13); add rate limiting before launch.
 
 **Waiting on others:** brand assets and platform name (OQ-11, were due 30 Oct), real homepage copy (OQ-12), subject list and first MCQs from the client (due 6 Nov), custom SMTP account (OQ-15).
 
-**Next action:** Week 2 starts in the week of 2 Nov, with W2-01 (admin shell, guard, navigation), then W2-02 subjects and chapters, W2-03 questions with image upload, W2-04 bulk upload, W2-05 practice mode, W2-06 bookmarks.
+**Week 2 progress (2026-11-03):** all of Week 2 goes into one pull request, on branch `feat/admin-shell`. All six tasks are done: the admin shell, subjects and chapters (DEC-41), text-only questions (DEC-42, DEC-43), the bulk upload (DEC-44, DEC-45), practice mode with a student shell (DEC-46) and bookmarks (DEC-47). Migrations 5 to 8 are applied to the dev project; the RLS proof has 219 checks; 277 unit tests, mutation-checked. All browser-verified (`docs/QA_CHECKLIST.md`). **Independent review done (2026-11-03, DEC-48):** three fresh reviews (security, correctness, delivery quality) found no critical or high defects; the confirmed defects were fixed (a forged zip index that bypassed the zip-bomb check, a sparse sheet that padded every row to 16,384 columns, concurrent imports and an answer racing a finish, semicolon CSVs, error handling in the client, stale docs), and what was accepted is recorded in DEC-48 and RISK-20.
+
+**Next action:** the Week 2 pull request (the owner opens it in the browser; push only when asked), then Week 3 (W3-01 admin test creation).
 
 ---
 
@@ -88,7 +90,7 @@ It is a responsive web app, not a native app. The previous developer's proposal 
 | Student Dashboard | Subscription status, subjects, MCQs attempted, correct/incorrect, accuracy %, overall progress, recent tests, bookmarks, performance history |
 | MCQ & Test Engine | Subject-wise, chapter-wise, random practice; full mock tests; timed tests; question navigation; mark for review; skip; submit; instant results; detailed solutions and explanations; correct-answer indication; difficulty tags (Easy/Medium/Hard); bookmarking; report-a-question |
 | Payments | Razorpay (UPI, cards, netbanking), plan selection, payment confirmation, automatic subscription activation |
-| Admin: Content & Ops | Add/edit/delete subjects and chapters; add/edit/delete MCQs (manual entry with explanations and images); bulk MCQ upload via Excel/CSV; create tests (duration, question count, difficulty); view registered students; view active/expired subscriptions |
+| Admin: Content & Ops | Add/edit/delete subjects and chapters; add/edit/delete MCQs (manual entry with explanations); bulk MCQ upload via Excel/CSV; create tests (duration, question count, difficulty); view registered students; view active/expired subscriptions |
 | Admin: Dashboard | Registered users, paid users, active subscriptions, revenue, questions attempted, average accuracy, test-performance view |
 | Static pages | Terms & Conditions, Privacy Policy, Refund/Cancellation Policy, Disclaimer, Contact Us, Copyright notice |
 
@@ -100,7 +102,8 @@ Do not build these. Quote them separately if the client asks.
 - Referral **reward logic** (the referral code field only captures the code)
 - Bulk email or announcement tools for students
 - Multi-language content (English only unless §21 changes this)
-- Rich text or LaTeX in questions (plain text with line breaks, plus images)
+- Rich text or LaTeX in questions (plain text with line breaks)
+- Images in questions, options or explanations (DEC-42): questions are text only, and there is no image upload or storage bucket
 - Admin UI for managing subscription plans (plans are seeded by migration; see OQ-09)
 - Automated refunds, GST invoices, proctoring or anti-cheating beyond server-side timing
 - SMS OTP (email verification only until the client has a DLT-registered sender ID)
@@ -146,7 +149,7 @@ Fixed delivery: **Tue 1 Dec 2026.** Revised plan (26 Oct) with the owner's Week 
 | Supabase client | `@supabase/supabase-js` + `@supabase/ssr` | Cookie-based sessions |
 | Validation | **zod** | At every boundary: forms, server actions, route handlers, file uploads, env |
 | Payments | **Razorpay** (Orders API + Checkout.js + webhooks) | Node SDK `razorpay` |
-| CSV / Excel parsing | `papaparse` (CSV) plus one maintained xlsx reader | Do not use the stale `xlsx` release from the npm registry |
+| CSV / Excel parsing | `papaparse` 5.7.0 (CSV), `read-excel-file` 9.3.14 (.xlsx, read only) and `fflate` 0.8.3 (zip size check before parsing), approved by the owner on 2026-11-02 (DEC-44) | Do not use the stale `xlsx` release from the npm registry. `read-excel-file` does not limit how much it inflates: never call it without `checkZipSize` first |
 | Charts (admin) | `recharts` | Only if the dashboard needs charts |
 | Unit tests | **Vitest 4.x** (pinned 4.1.12, with Vite 7.3.7) | For pure logic only (§17). Kept on 4.x until a deliberate upgrade. See DEC-30 |
 | Package manager | **npm** | Commit `package-lock.json` |
@@ -211,13 +214,17 @@ exam-prep-platform/
 │  │     ├─ payments/create-order/route.ts
 │  │     ├─ payments/verify/route.ts
 │  │     └─ webhooks/razorpay/route.ts
-│  ├─ components/                ← ui/ (shadcn), plus feature components
+│  ├─ components/                ← ui/ (shadcn, plus hand-written select and textarea), admin/, auth/, marketing/, practice/
 │  ├─ lib/
 │  │  ├─ supabase/               ← server.ts, admin.ts, proxy.ts (no browser client, DEC-24)
 │  │  ├─ auth/                   ← requireUser(), requireAdmin(), device lock (device.ts, device-token.ts), route-guards.ts, redirect.ts, actions.ts
 │  │  ├─ payments/               ← razorpay client, signature verification, activation
 │  │  ├─ tests-engine/           ← question selection, scoring, deadline logic
+│  │  ├─ admin/                  ← admin helpers: nav, catalog rules, question list, results, existing-stems, catalog-options
+│  │  ├─ import/                 ← bulk upload: file reading and hardening, row validation, template, limits
+│  │  ├─ practice/               ← pure practice rules (count, accuracy, answer states)
 │  │  ├─ validation/             ← zod schemas
+│  │  ├─ client-errors.ts        ← what the client shows when a server action never answers
 │  │  ├─ format.ts               ← ₹ and plan-length formatting
 │  │  ├─ marketing/              ← homepage data queries
 │  │  └─ env.ts                  ← typed, validated env access
@@ -234,7 +241,7 @@ exam-prep-platform/
 |---|---|
 | Public | `/`, `/login`, `/register`, `/forgot-password`, `/reset-password`, `/terms`, `/privacy`, `/refund-policy`, `/disclaimer`, `/contact`, `/copyright` |
 | Student (login required) | `/dashboard`, `/practice`, `/practice/[attemptId]`, `/tests`, `/tests/[testId]`, `/attempts/[attemptId]` (in progress), `/results/[attemptId]`, `/bookmarks`, `/subscribe`, `/account` |
-| Admin (role = admin) | `/admin`, `/admin/subjects`, `/admin/questions`, `/admin/questions/upload`, `/admin/tests`, `/admin/students`, `/admin/subscriptions`, `/admin/reports` |
+| Admin (role = admin) | `/admin`, `/admin/subjects`, `/admin/subjects/[id]`, `/admin/questions`, `/admin/questions/new`, `/admin/questions/[id]`, `/admin/questions/import` (and `/admin/questions/import/template`, the CSV download), `/admin/tests`, `/admin/students`, `/admin/subscriptions`, `/admin/reports` |
 
 ---
 
@@ -265,8 +272,8 @@ This section is the design. The migrations in `supabase/migrations/` are the sou
 | `profiles` | One row per user, auto-created by a trigger on `auth.users` | `id` (= `auth.users.id`), `full_name`, `mobile` (normalised `+91XXXXXXXXXX`, unique), `referral_code_used` (text, nullable), `role` (default `student`), `created_at` |
 | `subjects` | Subjects | `name`, `slug` (unique), `description`, `display_order`, `is_active` |
 | `chapters` | Chapters within a subject | `subject_id` → subjects, `name`, `display_order`, `is_active`; unique (`subject_id`, `name`) |
-| `questions` | MCQ content visible to students | `subject_id`, `chapter_id`, `stem` (text), `stem_image_url`, `options` (jsonb array of `{key, text, image_url?}`, 2–5 items, CHECK on length), `difficulty`, `status`, `created_by`, `created_at`, `updated_at` |
-| `question_solutions` | Correct answer and explanation, **not readable by students** | `question_id` (PK, → questions), `correct_option` (a key from `options`), `explanation` (text), `explanation_image_url` |
+| `questions` | MCQ content visible to students | `subject_id`, `chapter_id`, `stem` (text), `stem_image_url` (unused, DEC-42), `options` (jsonb array of `{key, text}`, 2–5 items, CHECK on length), `difficulty`, `status`, `created_by`, `created_at`, `updated_at` |
+| `question_solutions` | Correct answer and explanation, **not readable by students** | `question_id` (PK, → questions), `correct_option` (a key from `options`), `explanation` (text), `explanation_image_url` (unused, DEC-42) |
 | `tests` | Test definitions (criteria-based, DEC-14) | `title`, `description`, `test_type`, `subject_id` (nullable), `chapter_id` (nullable), `duration_minutes`, `question_count`, `difficulty` (nullable = any), `is_published`, `created_by` |
 | `attempts` | One practice session or test attempt | `user_id`, `mode`, `test_id` (nullable), `subject_id`/`chapter_id` (nullable, for practice), `status`, `started_at`, `deadline_at` (nullable for practice), `submitted_at`, `total_questions`, `correct_count`, `incorrect_count`, `skipped_count` |
 | `attempt_questions` | Snapshot of questions in an attempt, plus the student's answers | `attempt_id`, `question_id`, `position`, `selected_option` (nullable), `is_correct` (nullable until judged), `marked_for_review`, `answered_at`; unique (`attempt_id`, `position`) and (`attempt_id`, `question_id`) |
@@ -295,6 +302,13 @@ This section is the design. The migrations in `supabase/migrations/` are the sou
 - `has_active_subscription(uid)` returns true when a subscription exists with `status = 'active'`, `starts_at <= now()`, and `ends_at > now()`. **"Active" is always computed from dates, never from a stored flag alone.**
 - `handle_new_user()` is the trigger that creates the `profiles` row from signup metadata.
 - `rotate_device_session(uid, token_hash, user_agent)` revokes the current active row and inserts the new one in one transaction. Executable by the server (secret key) only.
+
+**Server-only SQL functions of Week 2** (`security invoker`, `set search_path = ''`, revoked from `public`, `anon` and `authenticated`, granted to `service_role` only; each is called by the server with the admin client after `requireAdmin()` or `requireUser()`; the RLS proof fails if one becomes callable by a user):
+
+- `admin_save_question(...)` writes a question and its answer key in one transaction (DEC-43).
+- `options_are_valid(options, correct)` checks an options array (2 to 5, keys A to E once each, text present) and that the correct option is one of them.
+- `admin_import_questions(rows, created_by)` imports up to 5,000 validated rows all or nothing; it takes an advisory lock and refuses duplicates in the batch or already stored in the chapter (DEC-45, DEC-48).
+- `start_practice_attempt(...)`, `record_practice_answer(...)` and `finish_practice_attempt(...)` are practice mode (DEC-46); `record_practice_answer` locks the attempt row against a concurrent finish (DEC-48).
 
 **Derived definitions (use these exact formulas everywhere)**
 
@@ -334,7 +348,7 @@ This section is the design. The migrations in `supabase/migrations/` are the sou
 - Never put personal data (email, mobile) in URLs or logs.
 - Cookies: `httpOnly`, `sameSite=lax`, `secure` in production.
 - Send standard security headers (at minimum `X-Content-Type-Options`, `Referrer-Policy`, `X-Frame-Options`) via Next config. A strict CSP is a nice-to-have, not a blocker.
-- Image uploads go to a Storage bucket `question-images`: public read, admin-only write, file-type and size limits enforced server-side.
+- There are no image uploads and no Storage bucket for question content (DEC-42). The one file the admin uploads is the bulk-import CSV or Excel file (§13), which is parsed in memory and never stored.
 - **RLS verification:** keep a SQL script (`supabase/tests/rls.sql`) that, using two test students and one admin, proves student A cannot read student B's attempts, bookmarks, payments, or subscriptions, cannot read `question_solutions`, and cannot change their own `role`.
 
 ---
@@ -469,7 +483,7 @@ All `/admin/*` routes require `role = 'admin'`, checked in the layout and again 
 | Area | Features |
 |---|---|
 | Subjects & chapters | Create, edit, reorder, deactivate. Deleting a subject or chapter that has questions is blocked; deactivate instead |
-| Questions | Create, edit, delete. Fields: subject, chapter, stem, optional stem image, 2–5 options, exactly one correct option, explanation, optional explanation image, difficulty, draft or published. List with filters and search |
+| Questions | Create, edit, delete. Fields: subject, chapter, stem, 2–5 options, exactly one correct option, explanation, difficulty, draft or published. List with filters and search |
 | Bulk upload | See below |
 | Tests | Create and edit tests: title, type (chapter, subject, mock), scope, duration in minutes, question count, difficulty, published flag. Show how many published questions match the criteria and block publishing a test that can't be filled |
 | Students | List registered students with name, email, mobile, joined date, subscription state |
@@ -480,10 +494,11 @@ All `/admin/*` routes require `role = 'admin'`, checked in the layout and again 
 **Bulk upload specification**
 
 - Accepts `.csv` and `.xlsx`; maximum 5 MB and 5,000 rows per file. A downloadable template is provided.
-- Columns: `subject`, `chapter`, `question`, `option_a`, `option_b`, `option_c`, `option_d`, `option_e` (optional), `correct_option` (A–E), `explanation`, `difficulty` (easy/medium/hard), `image_url` (optional).
-- Flow: upload → parse → validate every row with zod → **preview with a per-row error list** → the admin confirms → insert in batches inside a transaction.
+- Columns: `subject`, `chapter`, `question`, `option_a`, `option_b`, `option_c`, `option_d`, `option_e` (optional), `correct_option` (A–E), `explanation`, `difficulty` (easy/medium/hard), and an optional `status` (draft or published; empty means published). Header names are matched ignoring case and spaces; extra columns are ignored and listed. The first sheet of a workbook is read; CSV must be UTF-8.
+- Flow: upload → parse → validate every row with the same zod schema as the question form → **preview with a per-row error list** → the admin confirms → all valid rows are inserted in one transaction (DEC-45). Row numbers are the spreadsheet's, blank rows included.
 - Subject and chapter names are matched case-insensitively. An unknown name is a row error (no silent auto-creation).
-- The admin can import only the valid rows after seeing the errors. Questions imported this way default to `published` unless the file says otherwise (default: `published`; confirm with the owner).
+- The admin can import only the valid rows after seeing the errors. Questions imported this way default to `published` unless the file says otherwise (default in use: `published`, OQ-19).
+- A question whose text (compared ignoring case and spacing) already exists in the same chapter, or appears twice in the file, is a row error. This is what makes it safe to fix the failed rows and upload the whole file again (DEC-45).
 
 ---
 
@@ -603,7 +618,7 @@ All env access goes through `src/lib/env.ts`, which validates with zod and fails
 
 - AC-ADM-01 Subjects and chapters can be created, edited, deactivated; deleting one that has questions is blocked.
 - AC-ADM-02 A question cannot be saved without exactly one correct option and an explanation.
-- AC-ADM-03 Question images upload and display.
+- AC-ADM-03 Withdrawn (DEC-42): questions have no images. The id is kept so the others do not renumber.
 - AC-ADM-04 Bulk upload shows a preview with row-level errors, imports valid rows after confirmation, and rejects files over the limits.
 - AC-ADM-05 Tests can be created with duration, count, and difficulty; the admin sees how many questions match.
 - AC-ADM-06 Student and subscription lists show correct active or expired states.
@@ -659,12 +674,12 @@ Legend: `[ ]` to do · `[~]` in progress · `[x]` done. *Agents: tick items and 
 
 **Week 2 — 2 to 8 Nov**
 
-- [ ] W2-01 Admin shell, guard, navigation
-- [ ] W2-02 Subjects and chapters management
-- [ ] W2-03 Question management with image upload
-- [ ] W2-04 Bulk upload (template, preview, validation, import)
-- [ ] W2-05 Practice mode (start, check, skip, summary)
-- [ ] W2-06 Bookmarks
+- [x] W2-01 (2026-11-02) Admin shell, guard, navigation
+- [x] W2-02 (2026-11-02) Subjects and chapters management
+- [x] W2-03 (2026-11-02) Question management (text only, DEC-42)
+- [x] W2-04 (2026-11-02) Bulk upload (template, preview, validation, import)
+- [x] W2-05 (2026-11-02) Practice mode (start, check, skip, summary)
+- [x] W2-06 (2026-11-02) Bookmarks
 
 **Week 3 — 9 to 15 Nov**
 
@@ -725,6 +740,8 @@ Legend: `[ ]` to do · `[~]` in progress · `[x]` done. *Agents: tick items and 
 | RISK-16 | The single-device lock is enforced in application code, not in the data layer. Someone sharing a login could call the Supabase API directly with their own token and the publishable key and bypass it (a displaced device's token also works against the data API for up to the JWT lifetime, 1 hour), and copying the cookies to a second browser also works | Accepted for now. The app never ships the key to the browser, and answers are not exposed this way (content scraping and licence sharing are the exposure). Hardening path: read questions only through server code with the admin client after `requireUser()`, so students hold no data-API privileges, or put the device session id in the access token and check it in the `questions` policy |
 | RISK-17 | Two logins by the same student within milliseconds can each revoke the other's refresh token, leaving the lock winner silently signed out later | Accepted: only one device is ever active, so the effect is an occasional extra login |
 | RISK-18 | Supabase Auth rate limits are per IP (about 30 sign-ins or sign-ups and 30 token checks per 5 minutes, and 150 token refreshes). Every Auth call is made by the Next server, so they may all share the server's IP: anyone could trip the limit and lock everyone out, and exam-day traffic could too. Nothing forwards visitor IPs and there is no CAPTCHA | Not verified (needs a load test against the hosted project). Decide in W5-04: forward the visitor IP, raise the limits, add a CAPTCHA |
+| RISK-19 | The `.xlsx` reader (`read-excel-file`) has one maintainer and releases often (9.x within months, one bad publish). A hostile `.xlsx` is parsed on the server | Versions pinned exactly. Mitigations built in and tested: the zip's declared size is checked before parsing (`checkZipSize`: a 2 MB bomb otherwise reaches 1.5 GB of memory), 5 MB and 5,000-row limits, format decided from the bytes, entity expansion and external entities were tried and are not followed. A header that understates its size fails inside the reader at about 110 MB. Re-run the hostile-file checks (QA checklist) after any upgrade of the three libraries. Update 2026-11-03: the first mitigation (checking the zip's declared size) was not enough on its own; the reader now only ever receives a zip rebuilt by this code (DEC-48) |
+| RISK-20 | Smaller risks accepted after the Week 2 review: (a) `serverActions.bodySizeLimit` is 6 MB for every Server Action, including login and registration (a 6 MB body is parsed before any check), and a reverse proxy in front of the app must also allow 6 MB (nginx defaults to 1 MB) or the upload fails; (b) a subject name must contain a Latin letter or digit (its slug is built from it), and "C++" and "C#" cannot both exist; chapters are not affected; (c) `start_practice_attempt` and `record_practice_answer` do not re-check that a question is still published once a session has started; (d) an answer key corrected after a student answered is not applied to the finished session (the summary says so); (e) a hostile `.xlsx` whose headers understate its size costs up to a few seconds of CPU before it is cut off (memory stays bounded) | Accepted; re-check when the host and reverse proxy are chosen (OQ-10) |
 
 ---
 
@@ -740,7 +757,7 @@ Defaults apply until answered. "Owner" means the developer/repo owner; "Client" 
 | OQ-04 | Negative marking in tests? | None | Client | 13 Nov |
 | OQ-05 | Tests: random from criteria, or fixed hand-picked question sets? | Random from criteria (DEC-14) | Client | 9 Nov |
 | OQ-06 | Are admins exempt from the single-device lock? | Yes, exempt | Owner | 28 Oct (overdue, default in use) |
-| OQ-07 | Math formulas or rich text in questions? | Plain text plus images | Client | 6 Nov |
+| OQ-07 | Math formulas or rich text in questions? | Plain text only; no images either (DEC-42) | Client | 6 Nov |
 | OQ-08 | Mobile number unique per account? Verified by OTP? | Unique; not OTP-verified | Owner/Client | 28 Oct (overdue, default in use) |
 | OQ-09 | Does the admin need a plan-management screen? | No; plans changed by migration | Client | 16 Nov |
 | OQ-10 | Hostinger plan, Node version, domain, and who pays? | Node-capable plan with Node 22+ required | Owner/Client | 6 Nov |
@@ -750,8 +767,10 @@ Defaults apply until answered. "Owner" means the developer/repo owner; "Client" 
 | OQ-14 | GST invoices needed? | Not included | Client | Week 4 |
 | OQ-15 | Which email/SMTP provider and whose account? | Free-tier transactional provider, set up under the client's account | Owner/Client | 9 Nov (hard blocker for real emails: the built-in sender cannot edit templates) |
 | OQ-16 | When do Supabase, Razorpay, hosting, and the repo transfer to the client? | Dev in the owner's accounts; production in the client's from Week 5; repo transferred at delivery | Owner/Client | Week 5 |
-| OQ-17 | Before the repo goes to the client, what happens to internal material in it? `docs/PROJECT_APPROACH.md` holds payment milestones, notes about the previous developer and the internal risk register; `CLAUDE.md`, `AGENTS.md` and `.claude/settings.json` are committed too; every commit carries the owner's personal address and Claude co-author trailers; and the git history keeps every version | Move internal parts to a private document, and decide between handing over the history as it is and a clean (squashed) export. Decide before WD-03 | Owner | WD-03 |
+| OQ-17 | Before the repo goes to the client, what happens to internal material in it? `docs/PROJECT_APPROACH.md` holds payment milestones, notes about the previous developer and the internal risk register; `CLAUDE.md`, `AGENTS.md` and `.claude/settings.json` are committed too; every commit carries the owner's personal address and Claude co-author trailers; and the git history keeps every version Also the owner's GitHub account name, which appears in the remote URL and in this document. | Move internal parts to a private document, and decide between handing over the history as it is and a clean (squashed) export. Decide before WD-03 | Owner | WD-03 |
 | OQ-18 | Mobile numbers are unique but never verified, so a confirmed account can hold someone else's number and there is no release path (a stranger can also claim a number through the Supabase signup API) | An admin action to release or reassign a number (W4-05); SMS OTP in a later phase (SMS is out of scope, section 3.2) | Owner/Client | W4-05 |
+| OQ-19 | Should questions from a bulk upload be published straight away or saved as drafts? | Published, unless the file's optional `status` column says draft (the §13 default) | Owner | before the client's first batch (6 Nov) |
+| OQ-20 | Bookmarks: what should a student whose subscription has ended see in `/bookmarks`? The list reads question text, which students can only read with an active plan. Also: should a practice summary show the answers to questions the student skipped? | Expired plan: the page explains that bookmarks are kept and visible again after renewing. Summary: no, only answered questions are revealed (AC-TEST-07) | Owner | Settled 2026-11-02: both defaults accepted (DEC-46, DEC-47) |
 
 ---
 
@@ -799,6 +818,14 @@ Defaults apply until answered. "Owner" means the developer/repo owner; "Client" 
 | DEC-38 | Forgot-password and resend-verification give the same answer whatever the address and whatever the mail outcome; only the per-IP limit is shown. Sending failures are logged, not shown, because they would reveal which addresses have accounts | Decided | 2026-10-30 |
 | DEC-39 | Deactivating a subject or chapter hides its questions (the `questions` policy checks `is_active` on both). Students cannot read `attempt_questions.is_correct` (migration 4) | Decided | 2026-10-30 |
 | DEC-40 | A resend-verification action and a button on the login form exist, so a pending signup is never a dead end | Decided | 2026-10-30 |
+| DEC-41 | Subjects and chapters are managed with the user client (RLS), not the admin client: the admin policies already allow it, so the database is a second gate behind `requireAdmin()`. A subject's slug is generated from its name at creation and never changes, so a rename cannot break a link. Reordering renumbers the list 1..n (repairs ties) and is not one atomic write; a failure part-way leaves a tie at worst. Deleting is allowed only when nothing references the row (foreign key 23503 gives the "deactivate instead" message) | Decided | 2026-11-02 |
+| DEC-42 | Questions are text only: no images in the stem, options or explanation, so there is no image upload, no `question-images` bucket and no `image_url` column in the bulk template. Removes the image limits question and AC-ADM-03. The columns `questions.stem_image_url` and `question_solutions.explanation_image_url` stay in the schema, unused and never written; dropping them would need a migration and gains nothing. If images are ever wanted they are a new scope item. Requested by the owner in conversation on 2026-11-02 (RULE-3), who confirmed it with the client: no images in this version | Decided | 2026-11-02 |
+| DEC-43 | A question and its answer key are saved by one SQL function, `admin_save_question` (migration 5), so a question can never exist without an answer: both writes are one transaction, and a failure in the second rolls back the first. It is `SECURITY INVOKER` and executable by `service_role` only (the plan said `security definer`: nothing here needs the owner's privileges, so the narrower form is used). The server calls it with the admin client after `requireAdmin()`. The function re-checks the shape the form guarantees (keys A to E used once, text present, the correct option among the options). Option keys come from the form position, so options are filled in order with no gaps. A question that students have practised cannot be deleted (`attempt_questions` has no cascade): set it to draft. Line breaks are stored as LF | Decided | 2026-11-02 |
+| DEC-44 | The bulk upload uses `papaparse` 5.7.0 (CSV), `read-excel-file` 9.3.14 (.xlsx) and `fflate` 0.8.3, approved by the owner on 2026-11-02 after a trial in isolation: 7 packages and 0 audit findings for the reader (the alternative `exceljs` has 169 packages, 9 advisories and no release since Dec 2024). The reader has no protection against decompression bombs, so a file declaring more than 30 MB uncompressed, or more than 100 entries, is refused without being opened, and (DEC-48) the reader only ever receives a zip rebuilt from the data parts `fflate` extracted. The format is decided from the bytes (never the name); CSV must be strict UTF-8 (a Windows-1252 file is refused with instructions). `serverActions.bodySizeLimit` is raised to 6 MB for the upload (approved). `@types/papaparse` is a dev dependency | Decided | 2026-11-02 |
+| DEC-45 | The bulk import is two steps with no server-side state: "Check file" validates and stores nothing; "Import" sends the same file again and the server re-validates it instead of trusting the preview, and refuses if the number of valid rows differs from what the admin confirmed. All valid rows are inserted by one SQL function (`admin_import_questions`, migration 6) in one statement, so an import is all or nothing (5,000 rows in about 3 s); invalid rows are skipped and reported. Duplicates (same text in the same chapter, ignoring case and spacing, in the file or already stored) are row errors, so fixing the failed rows and re-uploading the whole file does not duplicate the rest. Subjects and chapters are matched by name, never created. The rows are checked by the same schema as the question form | Decided | 2026-11-02 |
+| DEC-46 | Practice mode (migration 7): a session is `start_practice_attempt` (1 to 50 random published questions of active subjects and chapters, snapshotted with the attempt in one transaction; fewer if fewer match; default 10), `record_practice_answer` (judges and stores one answer, first answer wins, then reveals that question's key) and `finish_practice_attempt` (fixes correct, incorrect and skipped counts; skipped means never answered). All three are `SECURITY INVOKER`, executable by `service_role` only, take the user id from the session (never the request) and check ownership and, except for finishing, the active subscription again in SQL. The page sends question text and options only; a question's correct option and explanation come from the Check action, and again on reload only for questions already answered. A summary reveals answered questions only (OQ-20). A student shell (header with Dashboard, Practice, Log out) now wraps the student pages. The "no plan" prompt links to the homepage pricing until `/subscribe` exists (W4-01) | Decided | 2026-11-02 |
+| DEC-47 | Bookmarks need no migration: a student reads, adds and removes only their own rows through the user client (RLS), pressing Bookmark twice is harmless (`ON CONFLICT DO NOTHING`, checked in the RLS proof). `/bookmarks` lists the latest 100 with subject, chapter and difficulty, and a bookmark whose question was taken down stays and can be removed. A student whose plan has ended sees that their bookmarks are kept and will return after renewal, with the count and no question text (OQ-20, default accepted by the owner on 2026-11-02, which also settled that a practice summary reveals answered questions only). The report-a-question button is W3-04 | Decided | 2026-11-02 |
+| DEC-48 | Independent review of Week 2 (2026-11-03) and what was done with it. **Fixed:** (1) the zip-bomb check read the zip's index with one parser while the reader followed each entry's own header, and a forged index passed the check and inflated to 1.4 GB: the reader is now handed a zip rebuilt from the allow-listed XML parts that `fflate` extracted, bounded by the sizes the index declares; (2) a sheet is measured before it is read (at most 100 columns, rows within the limit), because the reader pads every row to the widest one; (3) `.xlsx` and CSV count blank rows the same way; (4) the CSV separator is chosen from the header line; (5) migration 8: `record_practice_answer` locks the attempt row against a concurrent finish, and `admin_import_questions` takes an advisory lock and refuses duplicates in the batch or already stored, so two imports of one file cannot both store it; (6) client calls that fail show a message inline instead of replacing the page with the error page; (7) dates are shown in IST; (8) catalog lookups are paged past PostgREST's 1,000-row cap; (9) options differing only in inner spacing count as the same; (10) a practice question whose key was corrected after it was answered says so (the stored score is not changed); dead code and stale documents were removed. **Accepted and recorded (RISK-20):** the Server Action body limit of 6 MB applies to every Server Action; names of subjects need a Latin letter or digit and two names can map to one slug; a practice session that was started can still be answered after a question is unpublished (the student has already seen it); a corrected answer key does not re-judge finished sessions | Decided | 2026-11-03 |
 
 ---
 
@@ -810,3 +837,5 @@ Defaults apply until answered. "Owner" means the developer/repo owner; "Client" 
 | 1.0 | 2026-10-28 | Approved by the owner; status section updated; added to the repo |
 | 1.1 | 2026-10-30 | Week 1 built; DEC-23 to DEC-35, RISK-13 to RISK-17 and OQ-17 added; Node 22 minimum; §9 answer-key access; §10.3 device check in `requireUser()`; §7 layout brought up to date |
 | 1.2 | 2026-10-30 | Second review round: DEC-36 to DEC-40, RISK-18, OQ-18 added; OQ-17 widened; W3-07 added; section 5 build note, section 9 and 10.1 notes; test, policy and check counts corrected |
+| 1.3 | 2026-11-02 | Week 2 under way: DEC-41 (subjects and chapters), DEC-43 (migration 5, `admin_save_question`), DEC-44 and DEC-45 (bulk upload, migration 6, RISK-19, OQ-19), DEC-46 (practice mode, migration 7), DEC-47 (bookmarks, OQ-20 settled) and DEC-42 (questions are text only: images removed from scope, §3, §8, §9, §13, AC-ADM-03, W2-03, OQ-07) added |
+| 1.4 | 2026-11-03 | Week 2 complete and independently reviewed: DEC-46 to DEC-48, RISK-20, migration 8, section 7 tree and routes, section 8 function list, section 1 brought up to date |

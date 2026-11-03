@@ -22,3 +22,14 @@ export function formatDuration(days: number): string {
   }
   return days === 1 ? "1 day" : `${days} days`;
 }
+
+// Dates are shown in Indian Standard Time (section 8), whatever time zone the server
+// runs in: a session started at 00:30 IST on the 5th must not be listed as the 4th.
+export function formatDateIst(value: string | Date): string {
+  return new Date(value).toLocaleDateString("en-IN", {
+    timeZone: "Asia/Kolkata",
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+}

@@ -1,5 +1,6 @@
 # Exam Preparation Platform: agent instructions
 Read docs/PROJECT_APPROACH.md first (§0 rules, §1 current status, §3 scope). It is the source of truth; this file only holds the essentials.
+Then read docs/SESSION_HANDOFF.md: how the work is done here, the traps already hit, and the plan for the next tasks. Starting a session? Do its section 2 ("First ten minutes") before anything else.
 
 ## Non-negotiables
 - Git identity: this repo uses a repo-local identity and SSH key. Before any commit, run `git config --show-origin user.email` and confirm it comes from `.git/config`. Never edit global git config, the remote, or the identity.

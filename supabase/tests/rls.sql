@@ -42,6 +42,20 @@ declare
   q_off_c uuid := gen_random_uuid();     -- published question in the retired chapter
   t_pub uuid := gen_random_uuid();       -- published test
   t_hid uuid := gen_random_uuid();       -- unpublished test
+  qn uuid;                               -- question saved through admin_save_question
+  bad text;                              -- one malformed options value at a time
+  sqlstate_seen text;                    -- SQLSTATE of an expected failure
+  r_ok jsonb;                            -- one valid import row
+  bulk jsonb;                            -- a larger import payload
+  imported integer;
+  t0 timestamptz;
+  pa uuid;                               -- practice attempts used by the checks
+  pc uuid;
+  pd uuid;
+  pe uuid;
+  pans uuid;                             -- the practice attempt A answered and finished
+  prec record;
+  psubmitted timestamptz;
 begin
   -- ===== Setup as the database owner =====
   insert into auth.users (id, email, raw_user_meta_data) values
@@ -271,6 +285,55 @@ begin
   if rc <> 0 then raise exception 'FAIL: A could update B''s profile'; end if;
   n := n + 2;
 
+  -- The atomic question save is for service_role only.
+  ok := false;
+  begin
+    perform public.admin_save_question(s, c, 'A forged question',
+      '[{"key":"A","text":"x"},{"key":"B","text":"y"}]'::jsonb, 'easy', 'published', 'A', 'because', a);
+  exception when insufficient_privilege then ok := true;
+  end;
+  if not ok then raise exception 'FAIL: a student can run admin_save_question'; end if;
+  select count(*) into cnt from public.questions where stem = 'A forged question';
+  if cnt <> 0 then raise exception 'FAIL: a student created a question through admin_save_question'; end if;
+  n := n + 1;
+
+  -- The bulk import and its helper are for service_role only, too.
+  ok := false;
+  begin
+    perform public.admin_import_questions(jsonb_build_array(jsonb_build_object(
+      'subject_id', s, 'chapter_id', c, 'stem', 'A forged import',
+      'options', '[{"key":"A","text":"x"},{"key":"B","text":"y"}]'::jsonb,
+      'difficulty', 'easy', 'status', 'published', 'correct_option', 'A', 'explanation', 'because')), a);
+  exception when insufficient_privilege then ok := true;
+  end;
+  if not ok then raise exception 'FAIL: a student can run admin_import_questions'; end if;
+  ok := false;
+  begin
+    perform public.options_are_valid('[]'::jsonb, 'A');
+  exception when insufficient_privilege then ok := true;
+  end;
+  if not ok then raise exception 'FAIL: a student can run options_are_valid'; end if;
+  select count(*) into cnt from public.questions where stem = 'A forged import';
+  if cnt <> 0 then raise exception 'FAIL: a student imported a question'; end if;
+  n := n + 3;
+
+  -- The practice functions (migration 7) are for service_role only.
+  foreach bad in array array[
+    format('select public.start_practice_attempt(%L, 5, %L)', a, s),
+    format('select * from public.record_practice_answer(%L, %L, %L, ''A'')', a, att_a, q1),
+    format('select * from public.finish_practice_attempt(%L, %L)', a, att_a)
+  ] loop
+    ok := false;
+    begin
+      execute bad;
+    exception when insufficient_privilege then ok := true;
+    end;
+    if not ok then raise exception 'FAIL: a student can run %', bad; end if;
+  end loop;
+  select count(*) into cnt from public.attempts where user_id = a and id <> att_a;
+  if cnt <> 0 then raise exception 'FAIL: a student created an attempt through a practice function'; end if;
+  n := n + 4;
+
   -- No direct writes to server-only tables.
   ok := false;
   begin
@@ -332,6 +395,15 @@ begin
   delete from public.bookmarks where user_id = a and question_id = q2;
   get diagnostics rc = row_count;
   if rc <> 1 then raise exception 'FAIL: A cannot delete their own bookmark'; end if;
+  -- Pressing Bookmark twice must not fail: ON CONFLICT DO NOTHING needs only the insert
+  -- privilege students hold, and leaves one row.
+  insert into public.bookmarks (user_id, question_id) values (a, q1)
+    on conflict (user_id, question_id) do nothing;
+  insert into public.bookmarks (user_id, question_id) values (a, q1)
+    on conflict (user_id, question_id) do nothing;
+  select count(*) into cnt from public.bookmarks where user_id = a and question_id = q1;
+  if cnt <> 1 then raise exception 'FAIL: bookmarking twice left % rows', cnt; end if;
+  n := n + 1;
   n := n + 4;
 
   ok := false;
@@ -547,6 +619,31 @@ begin
   if cnt <> 1 then raise exception 'FAIL: admin cannot read payment_events'; end if;
   n := n + 6;
 
+  -- Even an admin's own JWT cannot run it: admins save questions through the server.
+  ok := false;
+  begin
+    perform public.admin_save_question(s, c, 'An admin JWT question',
+      '[{"key":"A","text":"x"},{"key":"B","text":"y"}]'::jsonb, 'easy', 'published', 'A', 'because', adm);
+  exception when insufficient_privilege then ok := true;
+  end;
+  if not ok then raise exception 'FAIL: an admin JWT can run admin_save_question'; end if;
+  ok := false;
+  begin
+    perform public.admin_import_questions(jsonb_build_array(jsonb_build_object(
+      'subject_id', s, 'chapter_id', c, 'stem', 'An admin JWT import',
+      'options', '[{"key":"A","text":"x"},{"key":"B","text":"y"}]'::jsonb,
+      'difficulty', 'easy', 'status', 'published', 'correct_option', 'A', 'explanation', 'because')), adm);
+  exception when insufficient_privilege then ok := true;
+  end;
+  if not ok then raise exception 'FAIL: an admin JWT can run admin_import_questions'; end if;
+  ok := false;
+  begin
+    perform public.start_practice_attempt(adm, 5, s);
+  exception when insufficient_privilege then ok := true;
+  end;
+  if not ok then raise exception 'FAIL: an admin JWT can run start_practice_attempt'; end if;
+  n := n + 3;
+
   insert into public.subjects (name, slug) values ('Admin made ' || adm, 'admin-made-' || adm);
   update public.question_reports set status = 'resolved', resolved_by = adm, resolved_at = now() where user_id = a;
   get diagnostics rc = row_count;
@@ -568,7 +665,461 @@ begin
   if not public.has_active_subscription(b) then raise exception 'FAIL: service_role should see B as subscribed'; end if;
   if public.has_active_subscription(d) then raise exception 'FAIL: service_role should see D as not subscribed'; end if;
   n := n + 5;
+
+  -- ===== Practice mode (migration 7) =====
+  -- Starting: only published questions of active subjects and chapters, in scope. In
+  -- subject s that is q1 alone (q2 is a draft, q_off_c is in a retired chapter).
+  pa := public.start_practice_attempt(a, 5, s);
+  pans := pa;
+  select count(*) into cnt from public.attempts
+    where id = pa and user_id = a and mode = 'practice' and status = 'in_progress'
+      and subject_id = s and chapter_id is null and test_id is null
+      and deadline_at is null and total_questions = 1;
+  if cnt <> 1 then raise exception 'FAIL: start_practice_attempt did not create a practice attempt of 1 question'; end if;
+  select count(*) into cnt from public.attempt_questions
+    where attempt_id = pa and question_id = q1 and position = 1 and selected_option is null and is_correct is null;
+  if cnt <> 1 then raise exception 'FAIL: the practice snapshot is not q1 at position 1'; end if;
+  select count(*) into cnt from public.attempt_questions where attempt_id = pa;
+  if cnt <> 1 then raise exception 'FAIL: the snapshot holds % questions (a draft or retired question got in)', cnt; end if;
+  n := n + 3;
+
+  -- Every way a start must be refused, and the attempt row must not survive it.
+  foreach bad in array array[
+    '22023|' || format('select public.start_practice_attempt(%L, 0, %L)', a, s),
+    '22023|' || format('select public.start_practice_attempt(%L, 51, %L)', a, s),
+    '22023|' || format('select public.start_practice_attempt(%L, null, %L)', a, s),
+    '42501|' || format('select public.start_practice_attempt(%L, 5, %L)', d, s),
+    '42501|' || format('select public.start_practice_attempt(%L, 5, %L)', gen_random_uuid(), s),
+    'P0002|' || format('select public.start_practice_attempt(%L, 5, %L, null, ''hard'')', a, s),
+    'P0002|' || format('select public.start_practice_attempt(%L, 5, %L)', a, s_off),
+    'P0002|' || format('select public.start_practice_attempt(%L, 5, null, %L)', a, c_off),
+    'P0002|' || format('select public.start_practice_attempt(%L, 5, null, %L)', a, gen_random_uuid()),
+    '22023|' || format('select public.start_practice_attempt(%L, 5, %L, %L)', a, s_off, c)
+  ] loop
+    sqlstate_seen := null;
+    begin
+      execute split_part(bad, '|', 2);
+    exception when others then sqlstate_seen := sqlstate;
+    end;
+    if sqlstate_seen is distinct from split_part(bad, '|', 1) then
+      raise exception 'FAIL: % gave sqlstate %, expected %', split_part(bad, '|', 2), sqlstate_seen, split_part(bad, '|', 1);
+    end if;
+  end loop;
+  select count(*) into cnt from public.attempts where user_id in (a, d) and id <> att_a;
+  if cnt <> 1 then raise exception 'FAIL: refused starts left % attempt rows behind', cnt - 1; end if;
+  n := n + 11;
+
+  -- A chapter alone implies its subject.
+  pc := public.start_practice_attempt(a, 5, null, c);
+  select count(*) into cnt from public.attempts where id = pc and subject_id = s and chapter_id = c;
+  if cnt <> 1 then raise exception 'FAIL: a chapter-only start did not record the chapter''s subject'; end if;
+  n := n + 1;
+
+  -- Answers: ownership, membership, validity, and the first answer wins.
+  foreach bad in array array[
+    'P0002|' || format('select * from public.record_practice_answer(%L, %L, %L, ''A'')', b, pa, q1),
+    'P0002|' || format('select * from public.record_practice_answer(%L, %L, %L, ''A'')', a, pa, q2),
+    'P0002|' || format('select * from public.record_practice_answer(%L, %L, %L, ''A'')', a, gen_random_uuid(), q1),
+    '22023|' || format('select * from public.record_practice_answer(%L, %L, %L, ''Z'')', a, pa, q1),
+    '22023|' || format('select * from public.record_practice_answer(%L, %L, %L, null)', a, pa, q1)
+  ] loop
+    sqlstate_seen := null;
+    begin
+      execute split_part(bad, '|', 2);
+    exception when others then sqlstate_seen := sqlstate;
+    end;
+    if sqlstate_seen is distinct from split_part(bad, '|', 1) then
+      raise exception 'FAIL: % gave sqlstate %, expected %', split_part(bad, '|', 2), sqlstate_seen, split_part(bad, '|', 1);
+    end if;
+  end loop;
+  select count(*) into cnt from public.attempt_questions where attempt_id = pa and selected_option is not null;
+  if cnt <> 0 then raise exception 'FAIL: a refused answer was stored'; end if;
+  -- An expired subscription cannot answer, even in an attempt it owns.
+  insert into public.attempts (user_id, mode) values (d, 'practice') returning id into pd;
+  insert into public.attempt_questions (attempt_id, question_id, position) values (pd, q1, 1);
+  sqlstate_seen := null;
+  begin
+    perform * from public.record_practice_answer(d, pd, q1, 'A');
+  exception when others then sqlstate_seen := sqlstate;
+  end;
+  if sqlstate_seen is distinct from '42501' then
+    raise exception 'FAIL: an expired subscription could answer (sqlstate %)', sqlstate_seen;
+  end if;
+  n := n + 7;
+
+  -- q1's key is A. The right answer is judged and revealed; a second answer changes nothing.
+  select * into prec from public.record_practice_answer(a, pa, q1, 'A');
+  if prec.o_selected <> 'A' or prec.o_is_correct is not true or prec.o_correct_option <> 'A'
+     or prec.o_explanation is distinct from (select explanation from public.question_solutions where question_id = q1) then
+    raise exception 'FAIL: the correct answer was not judged and revealed properly: %', prec;
+  end if;
+  select * into prec from public.record_practice_answer(a, pa, q1, 'B');
+  if prec.o_selected <> 'A' or prec.o_is_correct is not true then
+    raise exception 'FAIL: a second answer changed the first (got %)', prec;
+  end if;
+  select count(*) into cnt from public.attempt_questions
+    where attempt_id = pa and question_id = q1 and selected_option = 'A' and is_correct is true and answered_at is not null;
+  if cnt <> 1 then raise exception 'FAIL: the answer was not stored once, as given'; end if;
+  select * into prec from public.record_practice_answer(a, pc, q1, 'B');
+  if prec.o_selected <> 'B' or prec.o_is_correct is not false or prec.o_correct_option <> 'A' then
+    raise exception 'FAIL: a wrong answer was not judged wrong and revealed: %', prec;
+  end if;
+  n := n + 4;
+
+  -- Finishing: ownership, counts, idempotence, and no answers afterwards.
+  sqlstate_seen := null;
+  begin
+    perform * from public.finish_practice_attempt(b, pa);
+  exception when others then sqlstate_seen := sqlstate;
+  end;
+  if sqlstate_seen is distinct from 'P0002' then
+    raise exception 'FAIL: another student could finish the attempt (sqlstate %)', sqlstate_seen;
+  end if;
+  select * into prec from public.finish_practice_attempt(a, pa);
+  if prec.o_total <> 1 or prec.o_correct <> 1 or prec.o_incorrect <> 0 or prec.o_skipped <> 0 then
+    raise exception 'FAIL: wrong counts for a finished attempt: %', prec;
+  end if;
+  select submitted_at into psubmitted from public.attempts where id = pa and status = 'submitted';
+  if psubmitted is null then raise exception 'FAIL: finishing did not close the attempt'; end if;
+  select * into prec from public.finish_practice_attempt(a, pa);
+  if prec.o_correct <> 1 then raise exception 'FAIL: finishing twice changed the counts'; end if;
+  select count(*) into cnt from public.attempts where id = pa and submitted_at = psubmitted;
+  if cnt <> 1 then raise exception 'FAIL: finishing twice moved submitted_at'; end if;
+  sqlstate_seen := null;
+  begin
+    perform * from public.record_practice_answer(a, pa, q1, 'A');
+  exception when others then sqlstate_seen := sqlstate;
+  end;
+  if sqlstate_seen is distinct from 'P0002' then
+    raise exception 'FAIL: an answer was accepted after the attempt was finished (sqlstate %)', sqlstate_seen;
+  end if;
+  select * into prec from public.finish_practice_attempt(a, pc);
+  if prec.o_correct <> 0 or prec.o_incorrect <> 1 or prec.o_skipped <> 0 then
+    raise exception 'FAIL: wrong counts for an attempt with a wrong answer: %', prec;
+  end if;
+  pe := public.start_practice_attempt(a, 5, s);
+  select * into prec from public.finish_practice_attempt(a, pe);
+  if prec.o_correct <> 0 or prec.o_incorrect <> 0 or prec.o_skipped <> 1 then
+    raise exception 'FAIL: an unanswered question was not counted as skipped: %', prec;
+  end if;
+  n := n + 8;
+
+  -- admin_save_question: create, update, and every way it must refuse.
+  qn := public.admin_save_question(s, c, 'RLS saved question',
+    '[{"key":"A","text":"x"},{"key":"B","text":"y"}]'::jsonb, 'easy', 'draft', 'B', 'because', adm);
+  select count(*) into cnt from public.questions
+    where id = qn and created_by = adm and status = 'draft' and stem = 'RLS saved question';
+  if cnt <> 1 then raise exception 'FAIL: admin_save_question did not create the question'; end if;
+  select count(*) into cnt from public.question_solutions
+    where question_id = qn and correct_option = 'B' and explanation = 'because';
+  if cnt <> 1 then raise exception 'FAIL: admin_save_question did not store the answer key'; end if;
+  n := n + 2;
+
+  perform public.admin_save_question(s, c, 'RLS edited question',
+    '[{"key":"A","text":"x"},{"key":"B","text":"y"},{"key":"C","text":"z"}]'::jsonb, 'hard', 'published', 'C', 'edited', null, qn);
+  select count(*) into cnt from public.questions
+    where id = qn and stem = 'RLS edited question' and status = 'published' and difficulty = 'hard'
+      and created_by = adm and jsonb_array_length(options) = 3;
+  if cnt <> 1 then raise exception 'FAIL: admin_save_question did not update the question (or changed its author)'; end if;
+  select count(*) into cnt from public.question_solutions where question_id = qn;
+  if cnt <> 1 then raise exception 'FAIL: an edit left % solution rows instead of 1', cnt; end if;
+  select count(*) into cnt from public.question_solutions
+    where question_id = qn and correct_option = 'C' and explanation = 'edited';
+  if cnt <> 1 then raise exception 'FAIL: an edit did not update the answer key'; end if;
+  n := n + 3;
+
+  -- The correct option must be one of the options.
+  sqlstate_seen := null;
+  begin
+    perform public.admin_save_question(s, c, 'RLS bad key',
+      '[{"key":"A","text":"x"},{"key":"B","text":"y"}]'::jsonb, 'easy', 'draft', 'E', 'because', adm);
+  exception when others then sqlstate_seen := sqlstate;
+  end;
+  if sqlstate_seen is distinct from '22023' then
+    raise exception 'FAIL: a correct option outside the options was accepted (sqlstate %)', sqlstate_seen;
+  end if;
+  select count(*) into cnt from public.questions where stem = 'RLS bad key';
+  if cnt <> 0 then raise exception 'FAIL: a question with a bad correct option was stored'; end if;
+  n := n + 2;
+
+  -- Malformed options: not an array, unknown key, blank text, repeated key, missing text.
+  foreach bad in array array[
+    '"not an array"',
+    '[{"key":"F","text":"x"},{"key":"B","text":"y"}]',
+    '[{"key":"A","text":"   "},{"key":"B","text":"y"}]',
+    '[{"key":"A","text":"x"},{"key":"A","text":"y"}]',
+    '[{"key":"A"},{"key":"B","text":"y"}]'
+  ] loop
+    sqlstate_seen := null;
+    begin
+      perform public.admin_save_question(s, c, 'RLS malformed options', bad::jsonb, 'easy', 'draft', 'A', 'because', adm);
+    exception when others then sqlstate_seen := sqlstate;
+    end;
+    if sqlstate_seen is distinct from '22023' then
+      raise exception 'FAIL: malformed options % were accepted (sqlstate %)', bad, sqlstate_seen;
+    end if;
+  end loop;
+  select count(*) into cnt from public.questions where stem = 'RLS malformed options';
+  if cnt <> 0 then raise exception 'FAIL: a question with malformed options was stored'; end if;
+  n := n + 6;
+
+  -- One transaction: a blank explanation fails the solution insert AFTER the question
+  -- insert, and the question must not survive it.
+  sqlstate_seen := null;
+  begin
+    perform public.admin_save_question(s, c, 'RLS atomic question',
+      '[{"key":"A","text":"x"},{"key":"B","text":"y"}]'::jsonb, 'easy', 'draft', 'A', '   ', adm);
+  exception when others then sqlstate_seen := sqlstate;
+  end;
+  if sqlstate_seen is distinct from '23514' then
+    raise exception 'FAIL: a blank explanation was accepted (sqlstate %)', sqlstate_seen;
+  end if;
+  select count(*) into cnt from public.questions where stem = 'RLS atomic question';
+  if cnt <> 0 then raise exception 'FAIL: a question was left behind without its answer key'; end if;
+  n := n + 2;
+
+  -- A chapter that belongs to a different subject is refused (composite foreign key).
+  sqlstate_seen := null;
+  begin
+    perform public.admin_save_question(s, c_for_off, 'RLS wrong chapter',
+      '[{"key":"A","text":"x"},{"key":"B","text":"y"}]'::jsonb, 'easy', 'draft', 'A', 'because', adm);
+  exception when others then sqlstate_seen := sqlstate;
+  end;
+  if sqlstate_seen is distinct from '23503' then
+    raise exception 'FAIL: a chapter from another subject was accepted (sqlstate %)', sqlstate_seen;
+  end if;
+  select count(*) into cnt from public.questions where stem = 'RLS wrong chapter';
+  if cnt <> 0 then raise exception 'FAIL: a question with a mismatched chapter was stored'; end if;
+  n := n + 2;
+
+  -- Editing a question that does not exist.
+  sqlstate_seen := null;
+  begin
+    perform public.admin_save_question(s, c, 'RLS ghost',
+      '[{"key":"A","text":"x"},{"key":"B","text":"y"}]'::jsonb, 'easy', 'draft', 'A', 'because', adm, gen_random_uuid());
+  exception when others then sqlstate_seen := sqlstate;
+  end;
+  if sqlstate_seen is distinct from 'P0002' then
+    raise exception 'FAIL: editing a missing question did not report not found (sqlstate %)', sqlstate_seen;
+  end if;
+  n := n + 1;
+
+  -- options_are_valid: the rules, one by one.
+  if not public.options_are_valid('[{"key":"A","text":"x"},{"key":"C","text":"y"}]'::jsonb, 'C') then
+    raise exception 'FAIL: options_are_valid refused a good options array';
+  end if;
+  foreach bad in array array[
+    '[]', '"text"', '{"key":"A"}',
+    '[{"key":"A","text":"x"}]',
+    '[{"key":"A","text":"1"},{"key":"B","text":"2"},{"key":"C","text":"3"},{"key":"D","text":"4"},{"key":"E","text":"5"},{"key":"A","text":"6"}]',
+    '[{"key":"A","text":"x"},{"key":"A","text":"y"}]',
+    '[{"key":"F","text":"x"},{"key":"B","text":"y"}]',
+    '[{"key":"A","text":""},{"key":"B","text":"y"}]',
+    '[{"key":"A","text":"x"},"B"]'
+  ] loop
+    if public.options_are_valid(bad::jsonb, 'A') then
+      raise exception 'FAIL: options_are_valid accepted %', bad;
+    end if;
+  end loop;
+  if public.options_are_valid('[{"key":"A","text":"x"},{"key":"B","text":"y"}]'::jsonb, 'C')
+     or public.options_are_valid('[{"key":"A","text":"x"},{"key":"B","text":"y"}]'::jsonb, null) then
+    raise exception 'FAIL: options_are_valid accepted a correct option that is not among the options';
+  end if;
+  n := n + 3;
+
+  -- admin_import_questions: success, with the answer keys attached.
+  r_ok := jsonb_build_object(
+    'subject_id', s, 'chapter_id', c, 'stem', '  RLS import A  ',
+    'options', '[{"key":"A","text":"x"},{"key":"B","text":"y"}]'::jsonb,
+    'difficulty', 'easy', 'status', 'published', 'correct_option', 'B', 'explanation', ' because ');
+  imported := public.admin_import_questions(jsonb_build_array(
+    r_ok,
+    r_ok || jsonb_build_object('stem', 'RLS import B', 'status', 'draft', 'correct_option', 'A'),
+    r_ok || jsonb_build_object('stem', 'RLS import C', 'difficulty', 'hard')), adm);
+  if imported <> 3 then raise exception 'FAIL: import reported % rows instead of 3', imported; end if;
+  select count(*) into cnt from public.questions
+    where stem like 'RLS import _' and created_by = adm and subject_id = s and chapter_id = c;
+  if cnt <> 3 then raise exception 'FAIL: import stored % questions instead of 3 (stems are stored trimmed)', cnt; end if;
+  select count(*) into cnt from public.questions q join public.question_solutions k on k.question_id = q.id
+    where q.stem = 'RLS import A' and q.status = 'published' and k.correct_option = 'B' and k.explanation = 'because';
+  if cnt <> 1 then raise exception 'FAIL: import did not attach the right answer key to row A'; end if;
+  select count(*) into cnt from public.questions q join public.question_solutions k on k.question_id = q.id
+    where q.stem = 'RLS import B' and q.status = 'draft' and k.correct_option = 'A';
+  if cnt <> 1 then raise exception 'FAIL: import did not keep the status and answer key of row B'; end if;
+  n := n + 4;
+
+  -- All or nothing: one bad row in the middle stores none of the others.
+  sqlstate_seen := null;
+  begin
+    perform public.admin_import_questions(jsonb_build_array(
+      r_ok || jsonb_build_object('stem', 'RLS all-or-nothing 1'),
+      r_ok || jsonb_build_object('stem', 'RLS all-or-nothing 2', 'correct_option', 'D'),
+      r_ok || jsonb_build_object('stem', 'RLS all-or-nothing 3')), adm);
+  exception when others then sqlstate_seen := sqlstate; msg := sqlerrm;
+  end;
+  if sqlstate_seen is distinct from '22023' then
+    raise exception 'FAIL: an import with a bad row was accepted (sqlstate %)', sqlstate_seen;
+  end if;
+  if msg not like 'row 2 %' then
+    raise exception 'FAIL: the bad row was not named in the error: %', msg;
+  end if;
+  select count(*) into cnt from public.questions where stem like 'RLS all-or-nothing%';
+  if cnt <> 0 then raise exception 'FAIL: an import with a bad row stored % other rows', cnt; end if;
+  n := n + 3;
+
+  -- A database-level failure on the LAST row (chapter of another subject) also stores nothing.
+  sqlstate_seen := null;
+  begin
+    perform public.admin_import_questions(jsonb_build_array(
+      r_ok || jsonb_build_object('stem', 'RLS late failure 1'),
+      r_ok || jsonb_build_object('stem', 'RLS late failure 2', 'chapter_id', c_for_off)), adm);
+  exception when others then sqlstate_seen := sqlstate;
+  end;
+  if sqlstate_seen is distinct from '23503' then
+    raise exception 'FAIL: a chapter from another subject was imported (sqlstate %)', sqlstate_seen;
+  end if;
+  select count(*) into cnt from public.questions where stem like 'RLS late failure%';
+  if cnt <> 0 then raise exception 'FAIL: a late failure left % rows behind', cnt; end if;
+  select count(*) into cnt from public.question_solutions k
+    where not exists (select 1 from public.questions q where q.id = k.question_id);
+  if cnt <> 0 then raise exception 'FAIL: orphan answer keys after a failed import'; end if;
+  n := n + 3;
+
+  -- Other refusals: blank explanation, blank stem, empty, not an array, missing options.
+  foreach bad in array array[
+    '[{"subject_id":"%s","chapter_id":"%c","stem":"RLS refused","options":[{"key":"A","text":"x"},{"key":"B","text":"y"}],"difficulty":"easy","status":"draft","correct_option":"A","explanation":"   "}]',
+    '[{"subject_id":"%s","chapter_id":"%c","stem":"  ","options":[{"key":"A","text":"x"},{"key":"B","text":"y"}],"difficulty":"easy","status":"draft","correct_option":"A","explanation":"e"}]',
+    '[{"subject_id":"%s","chapter_id":"%c","stem":"RLS refused","difficulty":"easy","status":"draft","correct_option":"A","explanation":"e"}]',
+    '[]', '{}', '"rows"', '[1]'
+  ] loop
+    sqlstate_seen := null;
+    begin
+      perform public.admin_import_questions(replace(replace(bad, '%s', s::text), '%c', c::text)::jsonb, adm);
+    exception when others then sqlstate_seen := sqlstate;
+    end;
+    if sqlstate_seen is distinct from '22023' then
+      raise exception 'FAIL: import accepted % (sqlstate %)', bad, sqlstate_seen;
+    end if;
+  end loop;
+  select count(*) into cnt from public.questions where stem = 'RLS refused';
+  if cnt <> 0 then raise exception 'FAIL: a refused import stored a question'; end if;
+  n := n + 8;
+
+  -- Duplicates (migration 8): the same text twice in one batch, or already stored in the
+  -- chapter, refuses the whole import; case, spacing and Unicode form are ignored.
+  sqlstate_seen := null;
+  begin
+    perform public.admin_import_questions(jsonb_build_array(
+      r_ok || jsonb_build_object('stem', 'RLS dup X'),
+      r_ok || jsonb_build_object('stem', '  rls   DUP x ')), adm);
+  exception when others then sqlstate_seen := sqlstate;
+  end;
+  if sqlstate_seen is distinct from '23505' then
+    raise exception 'FAIL: a batch holding the same question twice was accepted (sqlstate %)', sqlstate_seen;
+  end if;
+  select count(*) into cnt from public.questions where lower(stem) like 'rls dup%';
+  if cnt <> 0 then raise exception 'FAIL: a refused batch stored % rows', cnt; end if;
+  sqlstate_seen := null;
+  begin
+    perform public.admin_import_questions(jsonb_build_array(
+      r_ok || jsonb_build_object('stem', 'RLS fresh question'),
+      r_ok || jsonb_build_object('stem', '  rls IMPORT   a ')), adm);
+  exception when others then sqlstate_seen := sqlstate;
+  end;
+  if sqlstate_seen is distinct from '23505' then
+    raise exception 'FAIL: an import of an already stored question was accepted (sqlstate %)', sqlstate_seen;
+  end if;
+  select count(*) into cnt from public.questions where stem = 'RLS fresh question' or lower(stem) like 'rls import   a%';
+  if cnt <> 0 then raise exception 'FAIL: a refused import left % rows behind', cnt; end if;
+  select count(*) into cnt from public.questions where chapter_id = c and lower(stem) = 'rls import a';
+  if cnt <> 1 then raise exception 'FAIL: the stored question was duplicated (% copies)', cnt; end if;
+  -- The same text in ANOTHER chapter is not a duplicate.
+  imported := public.admin_import_questions(jsonb_build_array(
+    r_ok || jsonb_build_object('stem', 'RLS import A', 'chapter_id', c_off)), adm);
+  if imported <> 1 then raise exception 'FAIL: the same text in another chapter was refused'; end if;
+  -- Concurrency cannot be exercised inside one transaction, so check the mechanism is there.
+  if pg_get_functiondef('public.admin_import_questions(jsonb, uuid)'::regprocedure) not like '%pg_advisory_xact_lock%' then
+    raise exception 'FAIL: admin_import_questions no longer serialises imports with a lock';
+  end if;
+  if pg_get_functiondef('public.record_practice_answer(uuid, uuid, uuid, text)'::regprocedure) not like '%for share%' then
+    raise exception 'FAIL: record_practice_answer no longer locks the attempt row against a concurrent finish';
+  end if;
+  n := n + 8;
+
+  -- The size limit, and a full-size import that is quick and consistent.
+  select jsonb_agg(r_ok || jsonb_build_object('stem', 'RLS bulk ' || g)) into bulk from generate_series(1, 5001) g;
+  sqlstate_seen := null;
+  begin
+    perform public.admin_import_questions(bulk, adm);
+  exception when others then sqlstate_seen := sqlstate;
+  end;
+  if sqlstate_seen is distinct from '22023' then
+    raise exception 'FAIL: 5001 rows were accepted (sqlstate %)', sqlstate_seen;
+  end if;
+  select jsonb_agg(r_ok || jsonb_build_object('stem', 'RLS bulk ' || g)) into bulk from generate_series(1, 5000) g;
+  t0 := clock_timestamp();
+  imported := public.admin_import_questions(bulk, adm);
+  if imported <> 5000 then raise exception 'FAIL: the full import reported % rows', imported; end if;
+  if clock_timestamp() - t0 > interval '10 seconds' then
+    raise exception 'FAIL: importing 5000 rows took %', clock_timestamp() - t0;
+  end if;
+  select count(*) into cnt from public.questions q join public.question_solutions k on k.question_id = q.id
+    where q.stem like 'RLS bulk %';
+  if cnt <> 5000 then raise exception 'FAIL: % of 5000 imported questions have an answer key', cnt; end if;
+  n := n + 3;
+
+  -- With a large pool a session is a random subset of exactly the size asked for,
+  -- in positions 1..n, with no question twice, drawn only from published content.
+  pa := public.start_practice_attempt(a, 20, s);
+  select count(*) as total, count(distinct aq.question_id) as uniq, min(aq.position) as lo, max(aq.position) as hi
+    into prec from public.attempt_questions aq where aq.attempt_id = pa;
+  if prec.total <> 20 or prec.uniq <> 20 or prec.lo <> 1 or prec.hi <> 20 then
+    raise exception 'FAIL: a 20-question session is not 20 distinct questions at positions 1 to 20: %', prec;
+  end if;
+  select count(*) into cnt from public.attempt_questions aq
+    join public.questions q on q.id = aq.question_id
+    where aq.attempt_id = pa and (q.status <> 'published' or q.subject_id <> s or q.chapter_id = c_off);
+  if cnt <> 0 then raise exception 'FAIL: a session contains an unpublished or out-of-scope question'; end if;
+  select count(*) into cnt from public.attempts where id = pa and total_questions = 20;
+  if cnt <> 1 then raise exception 'FAIL: total_questions does not match the snapshot'; end if;
+  -- Two sessions are not the same set of questions: the draw is random, so out of
+  -- thousands of candidates two sessions of 20 will not share all 20.
+  pe := public.start_practice_attempt(a, 20, s);
+  select count(*) into cnt from public.attempt_questions x
+    join public.attempt_questions y on y.question_id = x.question_id
+    where x.attempt_id = pa and y.attempt_id = pe;
+  if cnt = 20 then raise exception 'FAIL: two sessions drew the identical 20 questions (the draw is not random)'; end if;
+  -- No scope at all draws from everything, and 50 is allowed.
+  pe := public.start_practice_attempt(a, 50);
+  select count(*) into cnt from public.attempt_questions where attempt_id = pe;
+  if cnt <> 50 then raise exception 'FAIL: an unscoped 50-question session has % questions', cnt; end if;
+  n := n + 6;
   reset role;
+
+  -- ===== What a student sees of a practice session they just played =====
+  perform set_config('request.jwt.claims', json_build_object('sub', a::text, 'role', 'authenticated')::text, true);
+  set local role authenticated;
+  select count(*) into cnt from public.attempt_questions where attempt_id = pans and selected_option = 'A';
+  if cnt < 1 then raise exception 'FAIL: A cannot read the answers they gave'; end if;
+  ok := false;
+  begin
+    perform is_correct from public.attempt_questions;
+  exception when insufficient_privilege then ok := true;
+  end;
+  if not ok then raise exception 'FAIL: A can read is_correct after answering'; end if;
+  ok := false;
+  begin
+    perform correct_option from public.question_solutions;
+  exception when insufficient_privilege then ok := true;
+  end;
+  if not ok then raise exception 'FAIL: A can read the answer key after answering'; end if;
+  reset role;
+  perform set_config('request.jwt.claims', json_build_object('sub', b::text, 'role', 'authenticated')::text, true);
+  set local role authenticated;
+  select count(*) into cnt from public.attempt_questions where attempt_id = pans;
+  if cnt <> 0 then raise exception 'FAIL: B can read A''s practice session'; end if;
+  reset role;
+  n := n + 4;
 
   raise exception 'PASS: % RLS checks passed (transaction rolled back, no data kept)', n;
 end;

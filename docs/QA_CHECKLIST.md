@@ -4,7 +4,7 @@ Manual QA per module (section 17 of `PROJECT_APPROACH.md`), taken from the accep
 
 How the checks were run: a real browser (Playwright) against the development Supabase project, with throwaway users created through the admin API and deleted afterwards. Email links were generated with the admin API because custom SMTP does not exist yet (OQ-15).
 
-Automated checks that must stay green: `npm run lint`, `npm run typecheck`, `npm test` (107 tests), `npm run build`, and the RLS proof `npm run test:rls` (113 checks, development project only). CI runs the first four on every push.
+Automated checks that must stay green: `npm run lint`, `npm run typecheck`, `npm test` (277 tests), `npm run build`, and the RLS proof `npm run test:rls` (219 checks, development project only). CI runs the first four on every push.
 
 ## Week 1, run 2026-10-30
 
@@ -65,6 +65,121 @@ All of the following were re-run after the fixes. The session scenarios were run
 | Build | No `[auth:current-user]` error line in the build output | Pass |
 | RLS proof | Seven deliberate weaknesses each fail the script: a policy ignoring `is_active`, a table-wide grant on `attempt_questions`, a dropped report index, an inverted `questions` policy, default privileges that grant to anon, a leaking `tests` policy, an anon grant on `payments` | Pass |
 
+## Week 2, run 2026-11-02
+
+### W2-01 Admin shell
+
+| Criterion | Check | Result |
+|---|---|---|
+| AC-AUTH-07 | A signed-in student who opens `/admin` is sent to `/dashboard` | Pass |
+| W2-01 | Admin at 1280 px: sidebar and header with the admin's name, Overview marked `aria-current="page"`, no menu button, no horizontal scroll | Pass |
+| W2-01 | Admin at 360 px: sidebar hidden, menu button and Log out are 44 px high, no horizontal scroll; the menu closes on Escape, on a tap outside and on a link tap | Pass |
+| W2-01 | The same admin signed in on a second browser: both stay in `/admin` (the device lock is for students only) | Pass |
+| W2-01 | Log out from the admin header goes to `/login`; `/admin` then redirects to `/login` | Pass |
+
+### W2-02 Subjects and chapters
+
+| Criterion | Check | Result |
+|---|---|---|
+| AC-ADM-01 | Subjects list shows the seed subjects in order with chapter and question counts; a student sent to `/dashboard`, a logged-out visitor to `/login` | Pass |
+| AC-ADM-01 | Add a subject: empty name, a name with no letter or digit and a 301-character description are rejected with the typed values kept; a valid one is added last and the form clears | Pass |
+| AC-ADM-01 | A duplicate name in another case, and a different name with the same slug, are both refused with a clear message | Pass (an exact duplicate gets the "or a very similar one" wording: Postgres reports the slug rule first) |
+| AC-ADM-01 | Move up and down changes the order; the first Up and last Down buttons are disabled; deactivating hides the subject from the homepage and shows an Inactive badge; activating brings it back | Pass |
+| AC-ADM-01 | Rename a subject (a taken name is refused, a valid one saved), clear its description; the slug stays the same after a rename | Pass |
+| AC-ADM-01 | Chapters: add, duplicate name in the same subject refused, rename (duplicate refused), reorder, deactivate, delete an empty one | Pass |
+| AC-ADM-01 | Delete is blocked with a "deactivate instead" message for a subject with chapters, for a seeded subject with questions, and for a seeded chapter with questions; seed data unchanged afterwards. Deleting an empty subject goes back to the list | Pass |
+| W2-02 | A malformed id and an unknown id on `/admin/subjects/[id]` give a 404 | Pass |
+| W2-02 | 360 px: no horizontal scroll on either page; row buttons are 44 px high | Pass |
+
+Not exercised: a student calling the server actions directly (each starts with `requireAdmin()`, and the admin-only policies sit behind it; the RLS proof already covers student writes to these tables).
+
+### W2-03 Questions (text only)
+
+| Criterion | Check | Result |
+|---|---|---|
+| AC-AUTH-07 | A student sent to `/dashboard` from `/admin/questions` and `/admin/questions/new` | Pass |
+| W2-03 | List: 28 questions over 2 pages of 25, Next and Previous work, the menu marks Questions as current; a page past the end shows a message and a link back; junk filter values in the address are ignored | Pass |
+| W2-03 | Filters (difficulty, status, subject) and the search box narrow the list; Clear resets the fields and so does Back; searching for `100%` finds only the literal "100%" question, not "100 sure" | Pass (two bugs found and fixed: stale filter fields after Clear, Back) |
+| AC-ADM-02 | Saving with nothing filled in lists every missing field; a gap between options, a repeated option text, an empty correct option and a blank explanation are each refused with their own message | Pass |
+| AC-ADM-02 | After a refused save every field keeps what was typed, including the subject, chapter and the chosen correct option | Pass (bug found and fixed: React's form reset dropped the subject and chapter) |
+| W2-03 | The chapter list follows the chosen subject; a chapter id that does not exist for the subject is refused with a message and nothing is changed | Pass |
+| W2-03 | Create goes back to the list; the edit page shows the stored options, correct option, difficulty and status; an edit (option text, correct option, status, explanation) shows "Saved." and survives a reload; the database holds one answer key per question | Pass |
+| W2-03 | Line breaks typed in the question are stored as LF, not CRLF | Pass (bug found and fixed) |
+| W2-03 | Delete: a question a student has practised is refused with "set it to draft"; an unused one is deleted and the page goes back to the list | Pass |
+| W2-03 | `/admin/questions/[id]` with a malformed or unknown id gives a 404 | Pass |
+| W2-03 | 360 px: no horizontal scroll on the list and the form | Pass |
+| AC-QA-02 | RLS proof: a student and an admin JWT cannot run `admin_save_question`; through `service_role` it creates, edits and keeps one answer key; it refuses a bad correct option, five kinds of malformed options, a chapter of another subject and an unknown id; a blank explanation leaves no question behind (atomic) | Pass (133 checks); five deliberate weaknesses each fail the script: execute granted to `authenticated`, no correct-option check, the solution insert error swallowed, repeated keys allowed, an edit overwriting the author |
+
+Not exercised: a student calling the server actions directly (each starts with `requireAdmin()`, and the function is closed to every user role); the practice screens that will show these questions (W2-05).
+
+### W2-04 Bulk upload
+
+| Criterion | Check | Result |
+|---|---|---|
+| AC-AUTH-07 | A student and a logged-out visitor are sent away from `/admin/questions/import` and from the template download | Pass |
+| AC-ADM-04 | The template downloads as `question-import-template.csv` (text/csv, attachment, no-store, UTF-8 byte order mark, header and two example rows); the page explains the columns, limits and rules | Pass |
+| AC-ADM-04 | A clean CSV previews as "7 rows read: 7 ready to import" with a sample, then imports; the database holds 7 questions each with one answer key; names in other case and spacing resolve, `b` becomes `B`, `Hard` becomes `hard`, `₹`, a quoted comma and a quoted line break survive | Pass |
+| AC-ADM-04 | A file with every kind of mistake lists each one with its row and column: unknown subject, unknown chapter, bad difficulty together with a gap between options, a repeat of an earlier row, a question already stored, a missing explanation, a correct option with no text, a repeated option text; a blank line is skipped | Pass (bug found and fixed: row numbers after a blank CSV line were one too low) |
+| AC-ADM-04 | "Import 2 questions" imports only the valid rows and says how many were skipped; uploading the same file again reports every row as already existing and offers nothing to import | Pass |
+| AC-ADM-04 | Extra columns are listed as not used; an optional `status` column makes a draft | Pass |
+| AC-ADM-04 | `.xlsx`: header names in other case, numbers in option cells and a second chapter read correctly; a real `.xlsx` named `.csv` is read as a workbook (the format comes from the bytes) | Pass |
+| AC-ADM-04 | Refused with a plain message: a CSV that is not UTF-8 (how to save it), an empty file, a header with no questions, missing columns (named), a text file, a zip of garbage, more than 5,000 rows, a file over 5 MB (before it is sent) | Pass (the empty-file message was wrong and was fixed) |
+| AC-QA-02 | Hostile files: a 2.4 MB file that inflates to 1.5 GB is refused in about 0.6 s without being opened and the server's memory does not grow; a file whose headers understate its size fails inside the reader; an XML entity-expansion file and an external-entity file are read as plain text, nothing is expanded or fetched | Pass |
+| W2-04 | The preview is checked again at import: the same question stored behind an open preview makes "Import" refuse with "The result changed since the preview", and nothing is imported | Pass |
+| W2-04 | 5,000 rows: preview in 1.3 s, import in 3.3 s, 5,000 questions and 5,000 answer keys; the same file again lists the first 200 of 5,000 problems with a "showing the first 200" note (2.8 s) | Pass |
+| W2-04 | 360 px: no horizontal scroll on the page or with a long problem list | Pass |
+| AC-QA-02 | RLS proof (161 checks): a student and an admin JWT cannot run `admin_import_questions` or its helper; through `service_role` it imports with the right answer keys, refuses a bad row anywhere (all or nothing), a chapter of another subject on the last row, blank text, empty and malformed input, and more than 5,000 rows; 5,000 rows import in under 10 s | Pass; eight deliberate weaknesses each fail the script |
+
+Not exercised: a student calling the import server actions directly (each starts with `requireAdmin()`, and the SQL functions are closed to every user role); a very large stored question bank (the duplicate check pages through stored stems 1,000 at a time and was tried with 5,000); Excel itself (the `.xlsx` files were built by script, not saved from Excel; save one from Excel before the client's first batch).
+
+### W2-05 Practice mode
+
+| Criterion | Check | Result |
+|---|---|---|
+| AC-TEST-01 | A student with no subscription, and one whose subscription ended by date, sees "Practice needs an active subscription" with a link to the plans and no start form | Pass |
+| W2-05 | Unknown and malformed session ids give a 404; another student gets a 404 for a session that is not theirs, and sees none of its sessions in their own list | Pass |
+| AC-TEST-02 | Start by subject, by chapter (only that chapter's published questions: the draft in it is never drawn) and at random; the count is respected; asking for easy questions in a hard-only chapter says "No published questions match" and the form keeps its choices | Pass |
+| AC-TEST-02 | Choose an option, press Check: right and wrong answers show the correct option, a "Correct answer" and "Your answer" label (not colour alone) and the explanation; options lock; a double click on Check stores one answer | Pass |
+| AC-TEST-02 | Skip and come back: Skip moves on, the numbered navigator shows correct, incorrect and not answered for each question and jumps back to a skipped one; the stored answers match the screen exactly | Pass |
+| AC-TEST-02 | Reloading mid-session opens at the first unanswered question and shows the key again for the answered ones only | Pass |
+| AC-TEST-02 | Finish asks first (how many are unanswered), "Keep practising" returns; the summary shows 2 correct, 2 incorrect, 1 skipped and 50% accuracy for a session of 4 answers and 1 skipped, equal to the counts stored in the database and to the section 8 formula | Pass |
+| AC-TEST-07 | The session page's HTML has no explanation text and no answer-key field before Check; the Check response carries the explanation of the one question answered and no other; a reload carries only the explanations of answered questions; the summary page carries explanations for the answered questions and none for the skipped one | Pass (checked with marker text in 11 questions, by reading every response) |
+| AC-TEST-01 | The subscription ending mid-session: the questions disappear (the policy hides them), no explanation is shown, "Close this session" works and the summary has the right counts and a note | Pass |
+| W2-05 | 360 px: no horizontal scroll on the start form and the session; option rows, navigator buttons and the action buttons are 44 px | Pass (the header links were 40 px and were fixed) |
+| AC-QA-02 | RLS proof (210 checks): a student and an admin JWT cannot run the three practice functions; starting is refused for an expired or missing subscription, a bad count, a retired subject or chapter, a mismatched chapter, an unmatched filter, and leaves no attempt behind; a session is exactly the requested number of distinct published questions at positions 1 to n, drawn at random; answers are refused for another student, a question outside the session, a non-option, an expired plan and a finished attempt; the first answer wins; counts are right; a student's own JWT reads the answer they gave but not `is_correct` or the key, and cannot read another student's session | Pass; seventeen deliberate weaknesses each fail the script (finishing twice moving `submitted_at` cannot be observed inside one transaction, so that one is covered only by the counts) |
+
+Not exercised: a student calling the three server actions directly with forged arguments (each starts with `requireUser()` and the database re-checks ownership and the subscription, which the proof covers); `/subscribe` (W4-01), so the plans link goes to the homepage; bookmark and report buttons on practice questions (W2-06 and W3-04).
+
+### W2-06 Bookmarks
+
+| Criterion | Check | Result |
+|---|---|---|
+| AC-TEST-08 | The bookmark toggle on a practice question shows pressed and unpressed (`aria-pressed`, and the label changes), saves straight away, is remembered when you move between questions and after a reload, and the database holds exactly the bookmarked questions | Pass |
+| AC-TEST-08 | The summary shows each question's bookmark state and the toggle works there too | Pass |
+| AC-TEST-08 | `/bookmarks` shows a header link, an empty state, the saved question with its subject, chapter and difficulty, and Remove (the list refreshes); the page contains no explanation text | Pass |
+| AC-TEST-08 | A question taken down (set to draft) after being bookmarked shows "not available any more" and can still be removed; republishing brings it back | Pass |
+| AC-TEST-08 | A student whose plan has ended sees that the bookmarks are kept and returns after renewal, with the count and no question text; after renewal they are listed again | Pass (default accepted by the owner, OQ-20) |
+| AC-TEST-08 | Two students: each sees and changes only their own bookmarks (checked in the database) | Pass |
+| W2-06 | 360 px: no horizontal scroll in the session or the list; every button and header link is 44 px | Pass |
+| AC-QA-02 | RLS proof (211 checks): bookmarking the same question twice with `ON CONFLICT DO NOTHING` works with the student's insert privilege and leaves one row | Pass |
+
+Not covered: the report-a-question button next to Bookmark (W3-04, AC-TEST-08's other half).
+
+### Independent review of Week 2 (2026-11-03): fixes verified
+
+| Area | Check | Result |
+|---|---|---|
+| Upload security | A 783 KB zip whose index claims zero entries but holds a 480 MB sheet (it passed the old size check and the reader inflated it to 1.4 GB): refused in 0.7 s as unreadable | Pass |
+| Upload security | A 17 KB sheet with one cell in column XFD and 3,000 rows (682 MB in the reader before): refused in 0.6 s with "more than 100 columns"; the same sheet without that cell is read | Pass |
+| Upload security | The header-lies bomb, the 1.5 GB bomb and a zip of garbage: each refused in under 2.2 s with a plain message; the dev server's memory stays at its baseline | Pass |
+| Upload | A semicolon CSV whose questions contain commas (misread as one column before) previews all rows; blank separator rows in a workbook no longer count against the limit | Pass |
+| Imports | Two tabs previewed the same 200-row file and clicked Import at the same moment: one imported 200, the other was refused with "added while the file was importing", and the database holds 200, not 400 | Pass |
+| Failure handling | With the connection cut, Check and Bookmark show "Could not reach the server" inline; the session stays on screen with the chosen option kept; Check works again after reconnecting | Pass |
+| Practice | An answer key corrected after a student answered: the session and the summary say so and the stored score is unchanged; the practice list shows the date in IST | Pass |
+| RLS proof (219) | Duplicate in a batch, duplicate of a stored question (other case and spacing), same text allowed in another chapter, and guards that the lock and `FOR SHARE` are in the function definitions; seven deliberate weaknesses of migration 8 each fail the script | Pass |
+
+Not exercised (cannot be observed in one transaction or one browser): the exact interleaving of an answer and a finish; the import lock is checked by the two-tab race above and by its presence in the function definition.
+
 ## Not verified yet
 
 - Real verification and reset emails (needs custom SMTP and the templates, OQ-15).
@@ -73,4 +188,4 @@ All of the following were re-run after the fixes. The session scenarios were run
 - Auth rate limits behind the app server's single IP (RISK-18): needs a load test against the hosted project.
 - The production Supabase project: JWT signing keys (the other-device message relies on asymmetric keys, which the development project uses), Auth settings, SMTP, region.
 - Node 22 on the chosen host (OQ-10).
-- Payments, content management, practice and test engine, admin dashboard: later weeks.
+- Payments, the timed test engine, results, report-a-question, the student dashboard and the admin dashboard: later weeks.
