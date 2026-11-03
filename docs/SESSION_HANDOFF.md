@@ -28,7 +28,7 @@ npm run typecheck && npm run lint && npm test
 
 - If any identity line does not match, stop and tell the owner. Never repair it by editing global git config, the remote or the identity.
 - If `node_modules` is missing: `npm ci`. If `.env.local` is missing, the owner creates it from `.env.example` (README step 3).
-- Baseline after the Week 2 merge (`main` at `770ef2c`): 277 unit tests, 8 migrations, the RLS proof has 219 checks (`npm run test:rls`, development project only), lint, typecheck, format check and build pass, `npm audit --omit=dev` finds nothing.
+- Baseline after the Week 2 merge (`main` at `770ef2c`, 277 unit tests; 303 with W3-01): 8 migrations, the RLS proof has 219 checks (`npm run test:rls`, development project only), lint, typecheck, format check and build pass, `npm audit --omit=dev` finds nothing.
 - Then branch from an up-to-date `main` for the first task: `git switch main && git pull --ff-only` is fine for syncing, merging into `main` is not.
 
 ## 3. Hard rules (the owner has stated these; do not relitigate)
@@ -85,16 +85,18 @@ src/app/(auth)/        login, register, forgot-password, reset-password pages
 src/app/(student)/     layout.tsx (student header), dashboard/ (placeholder until W3-05),
                        practice/ (start page, [attemptId] session and summary, actions.ts), bookmarks/ (list, actions.ts)
 src/app/admin/         admin console: layout.tsx (guard, header, sidebar), page.tsx (overview placeholder),
-                       subjects/ (list, [id], actions.ts), questions/ (list, new, [id], actions.ts, import/ with template/)
+                       subjects/ (list, [id], actions.ts), questions/ (list, new, [id], actions.ts, import/ with template/),
+                       tests/ (list, new, [id], actions.ts)
 src/app/auth/          confirm/route.ts (email links), signout/route.ts (cleans up broken sessions)
 src/proxy.ts           Next 16 proxy: refreshes the session, cookie-only route guards (no DB calls)
 src/lib/auth/          actions.ts, require-user.ts, device.ts, device-token.ts, session-health.ts,
                        route-guards.ts, redirect.ts, stale-signup.ts (+ tests)
 src/lib/supabase/      server.ts (user client, RLS), admin.ts (service role), proxy.ts, cookie-options.ts,
                        fetch-all.ts (pages past PostgREST's 1,000-row cap)
-src/lib/validation/    zod schemas: auth.ts, catalog.ts, questions.ts, practice.ts
+src/lib/validation/    zod schemas: auth.ts, catalog.ts, questions.ts, practice.ts, tests.ts
 src/lib/admin/         nav.ts (menu items: add one per new page), catalog.ts (slug, ordering rules), question-list.ts
-                       (filters, search, paging), results.ts (shared action results), catalog-options.ts, existing-stems.ts
+                       (filters, search, paging), results.ts (shared action results), catalog-options.ts, existing-stems.ts,
+                       test-rules.ts (limits, canPublish, matchFilters), test-matching.ts (the matching count)
 src/lib/import/        bulk upload: file.ts (format from the bytes, sanitizeXlsx, sheet measuring, CSV), rows.ts
                        (headers, name matching, the question schema, duplicates), template.ts, limits.ts (+ tests)
 src/lib/practice/      rules.ts (count, accuracy, answer states, key-corrected rule)
@@ -102,7 +104,7 @@ src/lib/client-errors.ts  what the client shows when a server action never answe
 src/lib/env.ts         validated env, server-only
 src/lib/format.ts      rupees (en-IN), plan lengths, dates in IST;  src/lib/marketing/data.ts homepage queries
 src/components/ui/     shadcn (radix, neutral): alert, button, card, input, label; hand-written select and textarea
-src/components/admin/  admin-nav (sidebar, mobile menu), catalog-form, row-action, question-form, import-panel
+src/components/admin/  admin-nav (sidebar, mobile menu), catalog-form, row-action, question-form, test-form, import-panel
 src/components/practice/  start-practice-form, practice-session (client), practice-summary, bookmark-button
 src/components/auth/   forms (useActionState) + form-field + use-saved-fields
 src/components/marketing/  header, mobile nav, footer, section
@@ -181,6 +183,7 @@ Tell them: read-only, no `gh`, no database calls, never read `.env*`, verify cla
 - **A rejected promise inside `startTransition` is thrown at render and replaces the page with the error page.** Every client call to a server action goes in try/catch (see `client-errors.ts`; rethrow a redirect error). Test it by cutting the connection (Playwright `context.setOffline(true)`).
 - **Papaparse guesses the separator from the whole file** and is fooled by commas in question text: the separator is decided from the header line (`detectDelimiter`).
 - **`create or replace function` keeps the privileges**, so a migration that fixes an applied function can replace it and the RLS proof still checks the grants. Use the function bodies from the earlier migration so only the intended lines change.
+- **`useActionState`'s dispatch does not catch a rejected action**: with the connection cut, a form that submits through it replaces the page with the error page (found on the new test form; `question-form.tsx` still has the pattern). Call the action directly inside `useTransition` with try/catch and keep the result in state (`test-form.tsx`, `practice-session.tsx`). Also: a zod `preprocess` that maps `""` to undefined must map `null` too when a client component sends JSON (the live count did, and failed silently).
 - **A zsh glob with no match aborts the whole command** (`grep --include=*.ts` hit this); quote the pattern.
 
 ## 9. What Weeks 1 and 2 built (reference; the descriptions say what exists and how it works)
@@ -202,9 +205,11 @@ Status: Week 2 (W2-01 to W2-06) was independently reviewed (3 Nov, DEC-48) and m
 **W2-06 Bookmarks: done 2026-11-02 (DEC-47).** No migration. `setBookmark` in `src/app/(student)/bookmarks/actions.ts` uses the student's own client (RLS), `BookmarkButton` toggles on practice questions and summary items, `/bookmarks` lists the latest 100 and, with an ended plan, says the bookmarks are kept. The report button is W3-04.
 
 
+**W3-01 Admin test creation: done 2026-11-03, independently reviewed (DEC-49, RISK-21).** No migration. `/admin/tests` (list with the matching count and Publish or Unpublish per test), `/admin/tests/new`, `/admin/tests/[id]`; actions in `src/app/admin/tests/actions.ts` start with `requireAdmin()` and use the user client (`tests_admin_all`). Rules in `src/lib/admin/test-rules.ts`, the count in `test-matching.ts` (a head-only count with embedded `!inner` filters on `is_active`), the form in `src/components/admin/test-form.tsx`. The form calls the action directly inside `useTransition` with try/catch (not through `useActionState`, whose dispatch turns a dropped connection into the error page). W3-02 must re-check the count at start (RISK-21).
+
 ## 10. Week 3 plan (the owner's demo to the client is Fri 13 Nov)
 
-Order: W3-01 to W3-07 in section 19 of the approach doc. The project is ahead of the calendar (Week 2 was finished on 2 to 3 Nov), so start Week 3 now, in this order: W3-01, W3-02, W3-03, W3-04, W3-05, then W3-06 and W3-07 before the demo. Work one step at a time with the owner (RULE-10), and ask the owner at the start whether Week 3 goes into one pull request again (Week 2 did) or one per task.
+Order: W3-01 to W3-07 in section 19 of the approach doc. The project is ahead of the calendar (Week 2 was finished on 2 to 3 Nov), so start Week 3 now, in this order: W3-01, W3-02, W3-03, W3-04, W3-05, then W3-06 and W3-07 before the demo. Work one step at a time with the owner (RULE-10), and one pull request per task (the owner's choice, 3 Nov; each branch gets its own independent review).
 
 **Dependencies on others.** The client's first MCQs and the subject and chapter list are due Fri 6 Nov: import them with the bulk upload (until then use the sample data in `seed.sql`), and before that first real batch save one `.xlsx` from real Excel and run it through the import (the tests used script-built files). Custom SMTP (OQ-15, due 9 Nov) is not needed for Week 3. There are no payments until Week 4, so give throwaway and demo students a plan with `payments` + `subscriptions` rows (section 6). W3-07 needs the owner's approval of `@playwright/test` as a new library (RULE-2): ask before installing.
 
@@ -216,7 +221,7 @@ Order: W3-01 to W3-07 in section 19 of the approach doc. The project is ahead of
 - Admin pattern: `CatalogForm`, `RowAction`, `nav.ts`, `loadCatalogOptions`, the list-with-filters page (`question-list.ts`). Student pattern: the student layout, `practice-session.tsx` (client state, inline errors through `client-errors.ts`), `practice/[attemptId]/page.tsx` (ownership check, explicit columns, the answer key read with the admin client only for what the student is allowed to see), `fetchAll` for any list that could pass 1,000 rows.
 - Pure helpers to reuse: `accuracyPercent`, `answerState`, `keyChangedSince` (`src/lib/practice/rules.ts`), `formatDateIst`.
 
-**W3-01 Admin test creation with matching-question count (AC-ADM-05).** `/admin/tests` (list), `/admin/tests/new`, `/admin/tests/[id]`; add the menu entry in `nav.ts`. Use the user client with the admin policies, as for subjects (no admin client needed), with zod and `requireAdmin()` first. Fields: title, description, type, scope (subject and chapter chosen from the catalog; a mock test has no chapter and may have no subject, meaning the whole bank), duration, question count, difficulty, published. Show the number of published questions that match: published, in an active subject and chapter, of the chosen difficulty (the same rule `start_practice_attempt` uses; a pure function for the filter and for `canPublish(matching, needed)` with unit tests), and block publishing when there are fewer than `question_count`. The check is repeated when a student starts the test, because questions can be unpublished later. Editing a published test only affects attempts started after the edit (the snapshot protects running ones). Proposed limits (put to the owner): duration 1 to 300 minutes, 1 to 200 questions.
+**W3-01 Admin test creation with matching-question count (AC-ADM-05): DONE, see section 9.** Original plan: `/admin/tests` (list), `/admin/tests/new`, `/admin/tests/[id]`; add the menu entry in `nav.ts`. Use the user client with the admin policies, as for subjects (no admin client needed), with zod and `requireAdmin()` first. Fields: title, description, type, scope (subject and chapter chosen from the catalog; a mock test has no chapter and may have no subject, meaning the whole bank), duration, question count, difficulty, published. Show the number of published questions that match: published, in an active subject and chapter, of the chosen difficulty (the same rule `start_practice_attempt` uses; a pure function for the filter and for `canPublish(matching, needed)` with unit tests), and block publishing when there are fewer than `question_count`. The check is repeated when a student starts the test, because questions can be unpublished later. Editing a published test only affects attempts started after the edit (the snapshot protects running ones). Proposed limits (put to the owner): duration 1 to 300 minutes, 1 to 200 questions.
 
 **W3-02 Timed test engine (AC-TEST-03, 04, 05, 07).** The biggest task; three or four SQL functions in a new migration (9), all `service_role` only: `start_test_attempt(user, test)`, `save_test_answer(user, attempt, question, selected, marked)`, `submit_test_attempt(user, attempt)` and `finalise_expired_attempts(user)`.
 - Start: published test, active plan, no other in-progress test (finalise the user's expired ones first so a forgotten test does not block them; map the unique-index `23505` to "you already have a test in progress: resume it"), random `question_count` published questions in scope, refuse when fewer are available, `deadline_at = now() + duration`, snapshot in the same transaction. Retaking a test later is allowed (one at a time) unless the owner says otherwise.
