@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  answerSummary,
   clockOffsetMs,
   formatClock,
   initiallyVisited,
@@ -121,5 +122,23 @@ describe("testScopeLabel", () => {
     expect(testScopeLabel({ subjectName: null, chapterName: null })).toBe(
       "All subjects",
     );
+  });
+});
+
+describe("answerSummary", () => {
+  it("counts answered, not answered and marked questions", () => {
+    expect(
+      answerSummary([
+        { answered: true, marked: false },
+        { answered: false, marked: true },
+        { answered: true, marked: true },
+        { answered: false, marked: false },
+      ]),
+    ).toEqual({ answered: 2, notAnswered: 2, marked: 2 });
+    expect(answerSummary([])).toEqual({
+      answered: 0,
+      notAnswered: 0,
+      marked: 0,
+    });
   });
 });

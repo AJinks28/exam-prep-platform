@@ -83,3 +83,15 @@ export function testScopeLabel(scope: {
   }
   return scope.subjectName ?? scope.chapterName ?? "All subjects";
 }
+
+// What the submit confirmation tells the student.
+export function answerSummary(
+  answers: readonly { answered: boolean; marked: boolean }[],
+) {
+  const answered = answers.filter((a) => a.answered).length;
+  return {
+    answered,
+    notAnswered: answers.length - answered,
+    marked: answers.filter((a) => a.marked).length,
+  };
+}
