@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { testSchema } from "@/lib/validation/tests";
+import { testScopeSchema, testSchema } from "@/lib/validation/tests";
 
 const subjectId = "0fdce553-9add-4088-8a7a-68634290acff";
 const chapterId = "5b1c1f0e-6f5a-4f43-9a3e-0f3f8d1a2b3c";
@@ -152,5 +152,47 @@ describe("testSchema", () => {
     expect(fieldsWithErrors({ ...valid, status: "archived" })).toEqual([
       "status",
     ]);
+  });
+});
+
+describe("testScopeSchema", () => {
+  it("turns empty fields into null", () => {
+    expect(
+      testScopeSchema.parse({
+        testType: "mock",
+        subjectId: "",
+        chapterId: "",
+        difficulty: "",
+      }),
+    ).toEqual({
+      testType: "mock",
+      subjectId: null,
+      chapterId: null,
+      difficulty: null,
+    });
+  });
+
+  it("treats null as not chosen (the live count sends null)", () => {
+    expect(
+      testScopeSchema.parse({
+        testType: "mock",
+        subjectId: null,
+        chapterId: null,
+        difficulty: null,
+      }),
+    ).toEqual({
+      testType: "mock",
+      subjectId: null,
+      chapterId: null,
+      difficulty: null,
+    });
+  });
+
+  it("rejects an unknown type and an id that is not a uuid", () => {
+    expect(testScopeSchema.safeParse({ testType: "quiz" }).success).toBe(false);
+    expect(
+      testScopeSchema.safeParse({ testType: "subject", subjectId: "x" })
+        .success,
+    ).toBe(false);
   });
 });

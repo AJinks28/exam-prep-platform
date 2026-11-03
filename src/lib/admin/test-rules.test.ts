@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { canPublish, publishBlockedMessage } from "@/lib/admin/test-rules";
+import {
+  canPublish,
+  matchFilters,
+  publishBlockedMessage,
+  type TestScope,
+} from "@/lib/admin/test-rules";
 
 describe("canPublish", () => {
   it("allows publishing when exactly enough or more questions match", () => {
@@ -33,5 +38,59 @@ describe("publishBlockedMessage", () => {
     expect(publishBlockedMessage(1, 30)).toContain(
       "Only 1 published question matches",
     );
+  });
+});
+
+describe("matchFilters", () => {
+  const scope = (over: Partial<TestScope>): TestScope => ({
+    testType: "subject",
+    subjectId: "s1",
+    chapterId: "c1",
+    difficulty: null,
+    ...over,
+  });
+
+  it("filters a chapter test on its chapter only", () => {
+    expect(matchFilters(scope({ testType: "chapter" }))).toEqual({
+      subjectId: null,
+      chapterId: "c1",
+      difficulty: null,
+    });
+  });
+
+  it("filters a subject test on its subject and ignores a stale chapter", () => {
+    expect(matchFilters(scope({ testType: "subject" }))).toEqual({
+      subjectId: "s1",
+      chapterId: null,
+      difficulty: null,
+    });
+  });
+
+  it("lets a mock test span one subject or the whole bank", () => {
+    expect(matchFilters(scope({ testType: "mock" }))).toEqual({
+      subjectId: "s1",
+      chapterId: null,
+      difficulty: null,
+    });
+    expect(matchFilters(scope({ testType: "mock", subjectId: null }))).toEqual({
+      subjectId: null,
+      chapterId: null,
+      difficulty: null,
+    });
+  });
+
+  it("carries the difficulty through", () => {
+    expect(
+      matchFilters(scope({ testType: "mock", difficulty: "hard" })),
+    ).toMatchObject({ difficulty: "hard" });
+  });
+
+  it("is null while the scope is incomplete", () => {
+    expect(
+      matchFilters(scope({ testType: "chapter", chapterId: null })),
+    ).toBeNull();
+    expect(
+      matchFilters(scope({ testType: "subject", subjectId: null })),
+    ).toBeNull();
   });
 });

@@ -2,9 +2,11 @@ import { z } from "zod";
 import { testLimits, testTypes } from "@/lib/admin/test-rules";
 import { difficulties, statuses } from "@/lib/validation/questions";
 
-// An empty form field means "not chosen".
+// An empty form field means "not chosen"; so does null (the live count sends it).
 const emptyToUndefined = (value: unknown) =>
-  typeof value === "string" && value.trim() === "" ? undefined : value;
+  value === null || (typeof value === "string" && value.trim() === "")
+    ? undefined
+    : value;
 
 // A whole number from a text field. Number("") is 0 and Number("1e2") is 100, so
 // the text is checked first rather than coerced.
@@ -24,6 +26,34 @@ function wholeNumber(
         .max(limits.max, `The ${label} must be at most ${limits.max}.`),
     );
 }
+
+export const testFieldNames = [
+  "title",
+  "description",
+  "testType",
+  "subjectId",
+  "chapterId",
+  "durationMinutes",
+  "questionCount",
+  "difficulty",
+  "status",
+] as const;
+
+// The fields that decide which questions a test draws from, for the live count
+// on the form (it asks before anything is saved).
+export const testScopeSchema = z
+  .object({
+    testType: z.enum(testTypes),
+    subjectId: z.preprocess(emptyToUndefined, z.uuid().optional()),
+    chapterId: z.preprocess(emptyToUndefined, z.uuid().optional()),
+    difficulty: z.preprocess(emptyToUndefined, z.enum(difficulties).optional()),
+  })
+  .transform((data) => ({
+    testType: data.testType,
+    subjectId: data.subjectId ?? null,
+    chapterId: data.chapterId ?? null,
+    difficulty: data.difficulty ?? null,
+  }));
 
 // Scope follows the test type (the tests_scope_matches_type check in the
 // database): a chapter test needs a subject and a chapter, a subject test needs
