@@ -2,10 +2,9 @@
 
 import Link from "next/link";
 import {
-  startTransition,
-  useActionState,
   useId,
   useState,
+  useTransition,
   type FormEvent,
   type ReactNode,
 } from "react";
@@ -16,6 +15,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import type { ActionResult } from "@/lib/action-result";
+import { CONNECTION_ERROR, isRedirectError } from "@/lib/client-errors";
 import {
   optionKeys,
   questionFieldNames,
@@ -79,11 +80,13 @@ function Field({
 // Subject, chapter, question, 2 to 5 options with one marked correct, explanation,
 // difficulty and status. Plain text only (DEC-42).
 //
-// The form is submitted by calling the action inside startTransition instead of
+// The form is submitted by calling the action inside a transition instead of
 // through the form's action prop. React resets a form after its action finishes,
 // and it does not bring back the choice in a <select>, so a failed save would have
 // lost the subject and chapter. Submitted this way nothing is reset: every field
-// keeps what was typed, after a failure and after a successful edit.
+// keeps what was typed, after a failure and after a successful edit. The call is in
+// try/catch because a request that never answers would otherwise replace the page
+// with the error page (useActionState's dispatch does not catch it).
 export function QuestionForm({
   action,
   subjects,
@@ -92,7 +95,8 @@ export function QuestionForm({
   submitLabel,
   hidden,
 }: QuestionFormProps) {
-  const [state, formAction, pending] = useActionState(action, undefined);
+  const [state, setState] = useState<ActionResult | undefined>();
+  const [pending, startTransition] = useTransition();
   const formId = useId();
   const [subjectId, setSubjectId] = useState(initial.subjectId);
 
@@ -118,7 +122,15 @@ export function QuestionForm({
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
-    startTransition(() => formAction(data));
+    startTransition(async () => {
+      try {
+        setState(await action(state, data));
+      } catch (e) {
+        // A redirect after a create is navigation, not a failure.
+        if (isRedirectError(e)) throw e;
+        setState({ ok: false, error: CONNECTION_ERROR });
+      }
+    });
   }
 
   return (
