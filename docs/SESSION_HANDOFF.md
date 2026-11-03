@@ -1,6 +1,6 @@
 # Session handoff: how to pick this project up
 
-For a fresh Claude Code session (or a new developer). Written 2026-10-30, at the end of Week 1; W2-01 and W2-02 were built on 2026-11-02 and images were dropped from scope the same day (DEC-42). `docs/PROJECT_APPROACH.md` stays the source of truth for scope, data model, security rules and decisions; this file adds what that document does not say: how the work is actually done here, the traps already hit, and the detailed plan for Week 2.
+For a fresh Claude Code session (or a new developer). Written 2026-10-30 at the end of Week 1 and brought up to date on 2026-11-03, after Week 2 was merged into `main` (PR 3, merge commit `770ef2c`), for the start of Week 3. `docs/PROJECT_APPROACH.md` stays the source of truth for scope, data model, security rules and decisions; this file adds what that document does not say: how the work is actually done here, the traps already hit, and the detailed plan for Week 3.
 
 Section 1 of the approach doc is the live status. Keep this file for things that stay true; tick tasks in section 19 as they finish.
 
@@ -22,13 +22,13 @@ git remote -v                            # must be this repo's own SSH remote (t
 git fetch origin && git status && git log --oneline -5
 node -v                                  # 22 or newer (engine-strict is on)
 ls .env.local                            # existence only; never open it
-npx supabase migration list --linked     # local and remote the same (seven once the Week 2 PR is merged: the fifth to seventh are already on the dev project)
+npx supabase migration list --linked     # eight migrations, local and remote the same
 npm run typecheck && npm run lint && npm test
 ```
 
 - If any identity line does not match, stop and tell the owner. Never repair it by editing global git config, the remote or the identity.
 - If `node_modules` is missing: `npm ci`. If `.env.local` is missing, the owner creates it from `.env.example` (README step 3).
-- Baseline at the end of Week 1: `main` included PR 1 and PR 2; 107 unit tests; the RLS proof had 113 checks. After the Week 2 pull request is merged expect 277 unit tests, 219 RLS checks and 8 migrations.
+- Baseline after the Week 2 merge (`main` at `770ef2c`): 277 unit tests, 8 migrations, the RLS proof has 219 checks (`npm run test:rls`, development project only), lint, typecheck, format check and build pass, `npm audit --omit=dev` finds nothing.
 - Then branch from an up-to-date `main` for the first task: `git switch main && git pull --ff-only` is fine for syncing, merging into `main` is not.
 
 ## 3. Hard rules (the owner has stated these; do not relitigate)
@@ -118,7 +118,7 @@ Commands: `npm run dev | build | lint | typecheck | format | format:check | test
 
 State of the dev Supabase project: the CLI is already linked (project reference in the untracked `supabase/.temp/`) and logged in on the owner's machine; no database password is needed. If the login expires, the owner runs `npx supabase login` themselves (it opens a browser). Docker is not used. The project is on the free plan, region eu-west-1; production will be a separate project in the client's account (OQ-16).
 
-## 6. Testing in a real browser (what was done in Week 1, and how)
+## 6. Testing in a real browser (what was done in Weeks 1 and 2, and how)
 
 The Playwright MCP tools (`browser_run_code_unsafe` and friends) drive a real Chromium. Pattern:
 
@@ -130,8 +130,17 @@ The Playwright MCP tools (`browser_run_code_unsafe` and friends) drive a real Ch
 5. Always clean up: stop the dev server, delete the throwaway users (list with `admin.auth.admin.listUsers`, match on your prefix, `deleteUser`; profiles cascade), delete credential files, delete the `.playwright-mcp/` folder (it is git-ignored but should not linger). Confirm 0 users remain.
 6. For screenshots, hide the Next dev badge with `nextjs-portal { display: none !important }`.
 7. Never put these scripts in the repo as they are: they hold generated credentials. W3-07 plans a committed Playwright suite with a proper helper.
+8. Learned in Week 2:
+   - Upload a file with `page.locator("input[type=file]").setInputFiles("/absolute/path")` (no file-chooser dialog needed).
+   - A `window.confirm` dialog interrupts the tool's output (the script goes on, the result is lost): register `page.on("dialog", d => d.accept())`, then read the state in a separate call. Never run two scripts at once: they share the page.
+   - To inspect what a server action returns, wrap `window.fetch` in the page before the click (`window.__log.push(await r.clone().text())`); response listeners do not see action bodies reliably. To inspect the HTML, listen for `resourceType() === "document"` responses and reload.
+   - **Leak audit (AC-TEST-07):** give the test data marker text in every explanation (for example `ZZEXPLAINZZ 17`), then regex the document HTML, the action responses and a reload for the markers. Only the answered questions' markers may appear. Field names such as `correctOption` appear in the JavaScript bundles legitimately: search for the marker text, not the field names.
+   - Cut the connection with `page.context().setOffline(true)` to test failure handling (the page must stay, with an inline message).
+   - For a plan, insert a `payments` row and a `subscriptions` row for the test student with the admin client (dates covering now). **Delete those rows before deleting the user** (they do not cascade). Expire it by moving the dates into the past.
+   - Test data that survives a purge is a bug in the purge: PostgREST returns at most 1,000 rows, so delete in a loop until nothing is left, by a marker prefix on the stems or names. Finish every session by counting the tables back to the baseline (18 questions, 3 subjects, 6 chapters, 0 attempts, 0 users).
+   - Two tabs in one browser context (`context.newPage()`) share cookies: use them for races (two imports, answer versus finish).
 
-## 7. Independent review (done for Week 1 twice and for Week 2 once; it found real bugs every time)
+## 7. Independent review (done for Week 1 twice and for Week 2 once; it found real bugs every time; do it again for Week 3)
 
 Before the owner sees a non-trivial change, launch three read-only agents with fresh context, each with one lens, and give them only the spec and the diff range (not your conclusions):
 
@@ -174,11 +183,9 @@ Tell them: read-only, no `gh`, no database calls, never read `.env*`, verify cla
 - **`create or replace function` keeps the privileges**, so a migration that fixes an applied function can replace it and the RLS proof still checks the grants. Use the function bodies from the earlier migration so only the intended lines change.
 - **A zsh glob with no match aborts the whole command** (`grep --include=*.ts` hit this); quote the pattern.
 
-## 9. Week 2 plan (2 to 8 Nov): admin content and practice mode
+## 9. What Weeks 1 and 2 built (reference; the descriptions say what exists and how it works)
 
-Status: all of W2-01 to W2-06 are done (2 Nov) and the independent review is done (3 Nov, DEC-48). What is left of Week 2 is the pull request, which the owner opens. The descriptions of the finished tasks say what was built.
-
-Order: W2-01 to W2-06 in section 19. Dependencies on others: the client's first batch of MCQs and the subject and chapter list are due Fri 6 Nov (until then use the 18 sample questions in `seed.sql`); the Excel reader was approved by the owner on 2026-11-02 (DEC-44); custom SMTP (OQ-15) is due 9 Nov and is not needed for Week 2.
+Status: Week 2 (W2-01 to W2-06) was independently reviewed (3 Nov, DEC-48) and merged into `main` as PR 3 on 3 Nov. The pages and helpers below are the pattern to copy for Week 3.
 
 **What exists to build on.** Admin policies (`is_admin()`) and grants already allow admin insert, update and delete on `subjects`, `chapters` and `questions`, and insert and update (no delete) on `tests` and `question_reports`; the user client (RLS) is enough for those. `question_solutions` is closed to every user: use the admin client. Student writes to `attempts` and `attempt_questions` do not exist: use the admin client after `requireUser()`, an ownership check and a subscription check. `has_active_subscription(uid)` is service-role only; `current_user_has_active_subscription()` is the one a user client can call. There is no payment flow yet: for tests, insert a `payments` row and a `subscriptions` row (matching `payment_id`, dates covering now) with the admin client.
 
@@ -194,8 +201,51 @@ Order: W2-01 to W2-06 in section 19. Dependencies on others: the client's first 
 
 **W2-06 Bookmarks: done 2026-11-02 (DEC-47).** No migration. `setBookmark` in `src/app/(student)/bookmarks/actions.ts` uses the student's own client (RLS), `BookmarkButton` toggles on practice questions and summary items, `/bookmarks` lists the latest 100 and, with an ended plan, says the bookmarks are kept. The report button is W3-04.
 
-For each task: tests for the pure logic, browser verification with throwaway users, an independent review, QA checklist rows, and the doc updates in section 4.
 
-## 10. Open items on the owner's side
+## 10. Week 3 plan (the owner's demo to the client is Fri 13 Nov)
 
-OQ-15 custom SMTP and the email templates (needed by 9 Nov; blocks real emails); OQ-17 what to do with internal material in the repo and history before handover; OQ-18 how a mobile number is released (planned in W4-05); brand assets and name (OQ-11) and real homepage copy (OQ-12); the client's first MCQs (6 Nov). The hosted project's OTP expiry must stay at 1 hour or less, or `EMAIL_LINK_EXPIRY_MINUTES` in `stale-signup.ts` must rise with it. Check the hosted project signs tokens with asymmetric keys.
+Order: W3-01 to W3-07 in section 19 of the approach doc. The project is ahead of the calendar (Week 2 was finished on 2 to 3 Nov), so start Week 3 now, in this order: W3-01, W3-02, W3-03, W3-04, W3-05, then W3-06 and W3-07 before the demo. Work one step at a time with the owner (RULE-10), and ask the owner at the start whether Week 3 goes into one pull request again (Week 2 did) or one per task.
+
+**Dependencies on others.** The client's first MCQs and the subject and chapter list are due Fri 6 Nov: import them with the bulk upload (until then use the sample data in `seed.sql`), and before that first real batch save one `.xlsx` from real Excel and run it through the import (the tests used script-built files). Custom SMTP (OQ-15, due 9 Nov) is not needed for Week 3. There are no payments until Week 4, so give throwaway and demo students a plan with `payments` + `subscriptions` rows (section 6). W3-07 needs the owner's approval of `@playwright/test` as a new library (RULE-2): ask before installing.
+
+**What exists to build on for Week 3.**
+- `tests` table (migration 1): `title`, `description`, `test_type` (`chapter`, `subject`, `mock`), `subject_id`, `chapter_id`, `duration_minutes > 0`, `question_count > 0`, `difficulty` (null means any), `is_published`, `created_by`. The check `tests_scope_matches_type` means chapter tests need subject and chapter, subject tests need a subject and no chapter, mock tests need no chapter. Admins may insert and update (no delete grant: unpublish instead); students read published tests only.
+- `attempts` already supports tests: `mode = 'test'` needs `test_id` and `deadline_at` (check `attempts_mode_fields`); a partial unique index allows one in-progress test per user (DEC-22). `attempt_questions` holds the snapshot, `selected_option`, `marked_for_review`, `answered_at`, and `is_correct` (null until judged; students cannot read it). Students cannot write either table: use SQL functions.
+- The practice functions in migration 7 are the pattern: `SECURITY INVOKER`, `search_path = ''`, `service_role` only, the user id passed in from `requireUser()`, ownership and subscription re-checked in SQL, one transaction, errors as SQLSTATE codes mapped to messages in the action (42501 plan, P0002 not found, 22023 bad input, 23505 conflict). Copy their RLS proof checks too (closed to students and admin JWTs, every refusal, exact counts) and mutation-check them.
+- `question_reports` (migration 1 and 4): students insert and read their own rows (policy forces `status = 'open'`), admins do everything, one open report per user per question (partial unique index), `reason` 1 to 1000 characters.
+- Admin pattern: `CatalogForm`, `RowAction`, `nav.ts`, `loadCatalogOptions`, the list-with-filters page (`question-list.ts`). Student pattern: the student layout, `practice-session.tsx` (client state, inline errors through `client-errors.ts`), `practice/[attemptId]/page.tsx` (ownership check, explicit columns, the answer key read with the admin client only for what the student is allowed to see), `fetchAll` for any list that could pass 1,000 rows.
+- Pure helpers to reuse: `accuracyPercent`, `answerState`, `keyChangedSince` (`src/lib/practice/rules.ts`), `formatDateIst`.
+
+**W3-01 Admin test creation with matching-question count (AC-ADM-05).** `/admin/tests` (list), `/admin/tests/new`, `/admin/tests/[id]`; add the menu entry in `nav.ts`. Use the user client with the admin policies, as for subjects (no admin client needed), with zod and `requireAdmin()` first. Fields: title, description, type, scope (subject and chapter chosen from the catalog; a mock test has no chapter and may have no subject, meaning the whole bank), duration, question count, difficulty, published. Show the number of published questions that match: published, in an active subject and chapter, of the chosen difficulty (the same rule `start_practice_attempt` uses; a pure function for the filter and for `canPublish(matching, needed)` with unit tests), and block publishing when there are fewer than `question_count`. The check is repeated when a student starts the test, because questions can be unpublished later. Editing a published test only affects attempts started after the edit (the snapshot protects running ones). Proposed limits (put to the owner): duration 1 to 300 minutes, 1 to 200 questions.
+
+**W3-02 Timed test engine (AC-TEST-03, 04, 05, 07).** The biggest task; three or four SQL functions in a new migration (9), all `service_role` only: `start_test_attempt(user, test)`, `save_test_answer(user, attempt, question, selected, marked)`, `submit_test_attempt(user, attempt)` and `finalise_expired_attempts(user)`.
+- Start: published test, active plan, no other in-progress test (finalise the user's expired ones first so a forgotten test does not block them; map the unique-index `23505` to "you already have a test in progress: resume it"), random `question_count` published questions in scope, refuse when fewer are available, `deadline_at = now() + duration`, snapshot in the same transaction. Retaking a test later is allowed (one at a time) unless the owner says otherwise.
+- The deadline lives in the database. The page receives the server's current time and the deadline and counts down from the offset, so a refresh resumes with the right time. Autosave each answer and mark-for-review change through the action; the function rejects writes after `deadline_at` plus a 5 second grace period. Do not judge on save: `is_correct` is set only at submit.
+- Autosave can fail on a bad connection. Show "not saved" and retry, and let the final submit carry the student's current answers as well (accepted only before deadline plus grace), so a dropped save does not cost an answer.
+- Submit asks for confirmation, judges every question in SQL (`selected_option` against `question_solutions.correct_option`), fills the counts exactly as in section 8 (no negative marking, skipped means never answered) and sets `submitted`; finishing twice is harmless. Expiry: the client auto-submits at zero; if the browser was closed, finalise lazily (status `expired`, judge what was saved) when the student next opens the attempt, `/tests` or starts a test. No background job.
+- Pages: `/tests` (published tests, a resume banner), `/tests/[testId]` (details and Start), `/attempts/[attemptId]` (in progress). Navigator with the five states: not visited, not answered, answered, marked for review, answered and marked. "Not visited" is not stored; proposed default: kept in the client for the current page load (a resumed attempt treats answered or marked questions as visited). Put to the owner.
+- AC-TEST-07 again: the page and every response must carry no correct option or explanation until the attempt is submitted. Audit it with marker text (section 6).
+- Pitfalls: `now()` is frozen inside a transaction (use it for the deadline, but do not build tests that compare two timestamps from one transaction); an action that is slow must not make a valid save fail (that is what the grace period is for); two tabs on the same attempt; the admin exemption from the device lock does not matter here; a subscription that ends during a test (let the attempt finish, as practice does).
+- Tests: pure functions for remaining time, the deadline and grace check, navigator state and scoring, with unit tests; extend `rls.sql` (functions closed to students and admin JWTs, the unique active test, grace boundary, expiry and lazy finalisation, judging, idempotence, another student's attempt) and mutation-check it; to test expiry in the browser move `deadline_at` into the past with the admin client instead of waiting.
+
+**W3-03 Results and per-question review (AC-TEST-06).** `/results/[attemptId]`: only for a submitted or expired attempt (otherwise send the student to the attempt page). Score = `correct_count`, correct, incorrect, skipped, accuracy by the section 8 formula, and a per-question review with the student's answer, the correct answer, the explanation and the difficulty badge, with the bookmark button (and the report button once W3-04 exists). Read the key with the admin client after the ownership and status check, as the practice page does. Reuse `keyChangedSince`.
+
+**W3-04 Report-a-question (AC-TEST-08, second half) and `/admin/reports`.** A Report button next to Bookmark on practice questions, the practice summary and the results page; a short reason (1 to 1000 characters) inserted through the student's own client (RLS). A second open report for the same question gives the unique-index `23505`: say it is already reported. `/admin/reports` (menu entry): open reports first, with the question text, the reason, who reported it and when, a link to edit the question, and Resolve and Dismiss buttons (update `status`, `resolved_by`, `resolved_at` through the admin policy). Remember RISK-20(d): correcting an answer key does not re-judge finished sessions.
+
+**W3-05 Student dashboard (AC-TEST-09).** Replace the placeholder `/dashboard`. Subscription status (active until a date, expired, none), subjects with progress, MCQs attempted, correct and incorrect totals, accuracy %, overall progress %, recent tests, bookmarks (count and link) and performance history (a per-attempt list or a small chart), using the section 8 formulas. Aggregates come from SQL, not the browser; students cannot read `is_correct`, so use a `service_role`-only function that takes the session's user id (the established pattern), or a `security_invoker` view only if it never needs `is_correct`. Write the definitions down as a decision before coding: "attempted" counts answered questions in finished practice sessions and submitted or expired tests; progress is distinct published questions answered at least once divided by all published questions (also per subject).
+
+**W3-06 Demo preparation for Fri 13 Nov.** Seed data (the client's real MCQs if they arrived, otherwise the samples), a walkthrough script and a known-issues list, in a new `docs/DEMO.md` (the task names these deliverables). Known gaps to list honestly: no payments until Week 4 (demo students get a plan by SQL), real emails need SMTP (OQ-15), `/subscribe` and the footer pages do not exist yet, the admin dashboard figures come in W4-06. Create demo accounts with the admin API as in section 6; never commit credentials or put them in a seed file.
+
+**W3-07 Committed browser test suite (Playwright).** For auth, the device lock and the test engine, plus practice, with a helper that creates and deletes throwaway users (including their `payments` and `subscriptions` rows first). Needs the owner's approval of `@playwright/test`. It runs by hand against the dev project (it needs a real Supabase and the service key), not in CI; keep credentials out of the repo and the helper reading its values from the environment. Port the checks that found real bugs: the two-device lock matrix, the leak audit, the offline test, the two-tab races.
+
+**Proposed defaults to confirm with the owner as each task starts** (use them and say so if the owner is not available, RULE-4): tests can be retaken, one in progress at a time; duration 1 to 300 minutes and 1 to 200 questions; "not visited" is a client-side state; a test that cannot be filled at start is refused with a clear message; an attempt that expires is judged on what was saved.
+
+**For every task:** tests for the pure logic first; migrations only as new files (`npx supabase migration new`, then `npx supabase db push --linked`, then regenerate the types and `npm run format`); `npm run test:rls` more than once after you add checks; mutation-check new rules and new SQL; browser verification with throwaway users; client calls inside try/catch; explicit column lists, never `select *`; an independent review of the whole branch before the pull request (section 7); QA checklist rows, a new `DEC-` entry for each decision (the next is DEC-49) and the section 1 and section 19 updates (section 4).
+## 11. Open items on the owner's side
+
+- The client's first MCQs and the final subject and chapter list (due Fri 6 Nov); then run one real Excel `.xlsx` through the import.
+- OQ-15 custom SMTP and the email templates (needed by 9 Nov; blocks real emails). The hosted project's OTP expiry must stay at 1 hour or less, or `EMAIL_LINK_EXPIRY_MINUTES` in `stale-signup.ts` must rise with it; check the hosted project signs tokens with asymmetric keys.
+- OQ-19 (imported questions are published unless the file says draft) is a default in use; OQ-17 (what to do with internal material and the GitHub account name in the repo and its history before handover); OQ-18 (how a mobile number is released, planned in W4-05); brand assets and name (OQ-11) and real homepage copy (OQ-12).
+- Approval of `@playwright/test` for W3-07, and the Week 3 questions in section 10 (one pull request or several; the proposed defaults).
+- Housekeeping the owner may want: the local branches `chore/session-handoff` and `feat/admin-shell` are merged or redundant and can be deleted; the remote `feat/admin-shell` branch can be deleted on GitHub.
+- Before production: apply the migrations to the production project, the reverse proxy must allow 6 MB request bodies (README deployment note, RISK-20).
