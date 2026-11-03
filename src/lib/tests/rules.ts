@@ -3,19 +3,35 @@
 // are decided by the database (migration 9); this file only turns what the server
 // said into what the student sees.
 
-// The deadline is the database's. The page receives the server's time when it loads
-// and counts down from the offset between the two clocks, so a client clock that is
-// wrong (or changed mid-test) does not change how much time is left.
-export function clockOffsetMs(serverNowMs: number, clientNowMs: number) {
-  return serverNowMs - clientNowMs;
+// The deadline is the database's, and so is the clock the page counts down from.
+// The page asks the server for its time and pairs the answer with the browser's
+// monotonic timer (performance.now), which does not jump when the person's clock is
+// changed. The answer is taken to have been read halfway through the round trip, so
+// a slow connection or a page restored from the browser's history does not leave the
+// countdown behind.
+export type ClockAnchor = { serverMs: number; perfMs: number };
+
+export function anchorFromRoundTrip(
+  serverMs: number,
+  sentPerfMs: number,
+  receivedPerfMs: number,
+): ClockAnchor {
+  return { serverMs, perfMs: (sentPerfMs + receivedPerfMs) / 2 };
+}
+
+export function estimateServerNowMs(
+  anchor: ClockAnchor,
+  perfNowMs: number,
+): number {
+  return anchor.serverMs + (perfNowMs - anchor.perfMs);
 }
 
 export function remainingMs(
   deadlineMs: number,
-  clientNowMs: number,
-  offsetMs: number,
+  anchor: ClockAnchor,
+  perfNowMs: number,
 ): number {
-  return Math.max(0, deadlineMs - (clientNowMs + offsetMs));
+  return Math.max(0, deadlineMs - estimateServerNowMs(anchor, perfNowMs));
 }
 
 // m:ss below an hour, h:mm:ss from an hour up. Rounded up, so the clock shows 0:01

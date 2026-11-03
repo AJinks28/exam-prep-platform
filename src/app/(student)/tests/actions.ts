@@ -5,6 +5,7 @@ import type { ActionResult } from "@/lib/action-result";
 import { fail } from "@/lib/admin/results";
 import { requireUser } from "@/lib/auth/require-user";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { finaliseExpiredAttempts } from "@/lib/tests/finalise";
 import { saveAnswerSchema, submitTestSchema } from "@/lib/validation/attempts";
 import { idSchema } from "@/lib/validation/catalog";
 
@@ -124,7 +125,13 @@ export async function submitTest(input: {
   if (error) {
     if (error.code === "P0002") return { ok: false, error: ATTEMPT_NOT_FOUND };
     if (error.code === "22023") {
-      return { ok: false, error: "Those answers are not valid." };
+      // One refused entry must not stop the test being handed in: the page sends
+      // it again without answers (what is saved is judged).
+      return {
+        ok: false,
+        code: "invalid_answers",
+        error: "Those answers are not valid.",
+      };
     }
     return fail("test-submit", error);
   }
@@ -143,4 +150,18 @@ export async function submitTest(input: {
       skipped: row.o_skipped,
     },
   };
+}
+
+// The database's clock, for the page's countdown (the deadline is the database's).
+// Also finishes this student's tests whose time ran out, as the pages do.
+export async function serverClock(): Promise<ActionResult<{ nowMs: number }>> {
+  const user = await requireUser();
+  try {
+    return {
+      ok: true,
+      data: { nowMs: await finaliseExpiredAttempts(user.id) },
+    };
+  } catch (error) {
+    return fail("test-clock", { code: (error as Error).message });
+  }
 }

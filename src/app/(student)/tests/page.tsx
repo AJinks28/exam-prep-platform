@@ -16,6 +16,11 @@ export default async function TestsPage() {
   const user = await requireUser();
   const supabase = await createClient();
 
+  // A test whose time ran out in a closed browser is finished now, so it is neither
+  // shown as running nor in the way of the next one. Before the subscription check:
+  // a plan that ends mid-test must not hide the test that is still running.
+  await finaliseExpiredAttempts(user.id);
+
   // Section 11.1: tests need an active subscription. The database enforces it as
   // well (the start function).
   const { data: subscribed, error: subscribedError } = await supabase.rpc(
@@ -25,9 +30,34 @@ export default async function TestsPage() {
     throw new Error(`subscription lookup failed: ${subscribedError.code}`);
   }
   if (!subscribed) {
+    const { data: unfinished, error: unfinishedError } = await supabase
+      .from("attempts")
+      .select("id, tests(title)")
+      .eq("user_id", user.id)
+      .eq("mode", "test")
+      .eq("status", "in_progress")
+      .maybeSingle();
+    if (unfinishedError) {
+      throw new Error(`attempt lookup failed: ${unfinishedError.code}`);
+    }
     return (
       <div className="max-w-xl space-y-4">
         <h1 className="text-2xl font-semibold">Tests</h1>
+        {unfinished ? (
+          <div
+            className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-4"
+            role="status"
+          >
+            <p className="text-sm">
+              <span className="font-medium">You have a test in progress</span>
+              {unfinished.tests?.title ? `: ${unfinished.tests.title}` : ""}.
+              Your plan has ended, but you can finish this test.
+            </p>
+            <Button asChild className="max-md:h-11">
+              <Link href={`/attempts/${unfinished.id}`}>Resume</Link>
+            </Button>
+          </div>
+        ) : null}
         <div className="space-y-3 rounded-lg border p-4">
           <p className="font-medium">Tests need an active subscription.</p>
           <p className="text-muted-foreground text-sm">
@@ -41,10 +71,6 @@ export default async function TestsPage() {
     );
   }
 
-  // A test whose time ran out in a closed browser is finished now, so it is neither
-  // shown as running nor in the way of the next one.
-  await finaliseExpiredAttempts(user.id);
-
   const [tests, running, recent] = await Promise.all([
     fetchAll((from, to) =>
       supabase
@@ -52,6 +78,8 @@ export default async function TestsPage() {
         .select(
           "id, title, description, test_type, duration_minutes, question_count, difficulty, subjects(name), chapters(name)",
         )
+        // RLS hides unpublished tests from students, not from an admin.
+        .eq("is_published", true)
         .order("title")
         .order("id")
         .range(from, to),

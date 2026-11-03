@@ -27,6 +27,8 @@ export default async function TestDetailsPage(
       "id, title, description, test_type, duration_minutes, question_count, difficulty, subjects(name), chapters(name)",
     )
     .eq("id", parsedId.data)
+    // RLS hides unpublished tests from students, not from an admin.
+    .eq("is_published", true)
     .maybeSingle();
   if (error) throw new Error(`test lookup failed: ${error.code}`);
   if (!test) notFound();
@@ -97,14 +99,7 @@ export default async function TestDetailsPage(
         <li>Correct answers and explanations are shown after the test ends.</li>
       </ul>
 
-      {!subscribed ? (
-        <div className="space-y-3 rounded-lg border p-4">
-          <p className="font-medium">Tests need an active subscription.</p>
-          <Button asChild className="max-md:h-11">
-            <Link href="/#pricing">See the plans</Link>
-          </Button>
-        </div>
-      ) : running ? (
+      {running ? (
         <div className="space-y-3 rounded-lg border p-4" role="status">
           <p className="text-sm">
             <span className="font-medium">You have a test in progress</span>
@@ -113,6 +108,13 @@ export default async function TestDetailsPage(
           </p>
           <Button asChild className="max-md:h-11">
             <Link href={`/attempts/${running.id}`}>Resume</Link>
+          </Button>
+        </div>
+      ) : !subscribed ? (
+        <div className="space-y-3 rounded-lg border p-4">
+          <p className="font-medium">Tests need an active subscription.</p>
+          <Button asChild className="max-md:h-11">
+            <Link href="/#pricing">See the plans</Link>
           </Button>
         </div>
       ) : (

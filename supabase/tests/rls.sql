@@ -1150,6 +1150,7 @@ begin
     got text;
     fn text;
     who uuid;
+    a_att uuid;                            -- A's finished test attempt
   begin
     insert into public.subjects (id, name, slug) values (s2, 'RLS Engine ' || s2, 'rls-engine-' || s2);
     insert into public.chapters (id, subject_id, name) values (c2, s2, 'Engine chapter');
@@ -1193,6 +1194,25 @@ begin
       reset role;
     end loop;
     n := n + 10;
+
+    -- The grants themselves, not only what happens when a call is tried: a call to
+    -- start_test_attempt as a user fails on has_active_subscription (also closed), so it
+    -- would pass even if this function's own grant were widened.
+    foreach fn in array array[
+      'public.close_test_attempt(uuid, public.attempt_status)',
+      'public.finalise_expired_attempts(uuid)',
+      'public.start_test_attempt(uuid, uuid)',
+      'public.save_test_answer(uuid, uuid, uuid, text, boolean)',
+      'public.submit_test_attempt(uuid, uuid, jsonb)'
+    ] loop
+      if has_function_privilege('authenticated', fn, 'execute') or has_function_privilege('anon', fn, 'execute') then
+        raise exception 'FAIL: % is executable by signed-in or anonymous users', fn;
+      end if;
+      if not has_function_privilege('service_role', fn, 'execute') then
+        raise exception 'FAIL: service_role cannot execute %', fn;
+      end if;
+    end loop;
+    n := n + 5;
 
     perform set_config('request.jwt.claims', '{"role":"service_role"}', true);
     set local role service_role;
@@ -1365,7 +1385,10 @@ begin
       end loop;
       select count(*) into cnt from public.attempts where id = ta and status = 'in_progress';
       if cnt <> 1 then raise exception 'FAIL: a refused submit closed the attempt'; end if;
-      n := n + 7;
+      select count(*) into cnt from public.attempt_questions
+        where attempt_id = ta and question_id = p1 and selected_option = 'A' and not marked_for_review;
+      if cnt <> 1 then raise exception 'FAIL: a refused submit changed the stored answers'; end if;
+      n := n + 8;
 
       -- Submit with the page's current answers (the last ones never saved): p1 correct,
       -- p2 wrong, p3 left as saved (A, correct, so it is not touched by this payload).
@@ -1456,6 +1479,16 @@ begin
     if cnt <> 2 then raise exception 'FAIL: a second finalise changed an attempt'; end if;
     n := n + 3;
 
+    -- An answer that was cleared again is a skipped question.
+    tb := public.start_test_attempt(b, t_sub);
+    perform public.save_test_answer(b, tb, (select question_id from public.attempt_questions where attempt_id = tb and position = 1), 'A', false);
+    perform public.save_test_answer(b, tb, (select question_id from public.attempt_questions where attempt_id = tb and position = 1), null, false);
+    select * into tr from public.submit_test_attempt(b, tb, null);
+    if tr.o_status <> 'submitted' or tr.o_correct <> 0 or tr.o_incorrect <> 0 or tr.o_skipped <> 3 then
+      raise exception 'FAIL: an answer cleared again was not counted as skipped (%/%/%)', tr.o_correct, tr.o_incorrect, tr.o_skipped;
+    end if;
+    n := n + 1;
+
     -- The mechanisms that cannot be raced inside one transaction.
     if pg_get_functiondef('public.save_test_answer(uuid, uuid, uuid, text, boolean)'::regprocedure) not like '%for share%' then
       raise exception 'FAIL: save_test_answer no longer locks the attempt row against a concurrent submit';
@@ -1471,10 +1504,15 @@ begin
     n := n + 3;
     reset role;
 
+    select id into a_att from public.attempts where user_id = a and mode = 'test' order by id limit 1;
+
     -- What a student sees of a test attempt: their own rows, with the choices and the
     -- marks but not is_correct, and not another student's.
     perform set_config('request.jwt.claims', json_build_object('sub', a::text, 'role', 'authenticated')::text, true);
     set local role authenticated;
+    select count(*) into cnt from public.attempt_questions
+      where attempt_id = a_att and selected_option is not null and marked_for_review is not null;
+    if cnt < 1 then raise exception 'FAIL: A cannot read the answers and marks of their own test'; end if;
     select count(*) into cnt from public.attempt_questions where attempt_id = ta;
     -- ta now belongs to B: A must see nothing of it.
     if cnt <> 0 then raise exception 'FAIL: A can read B''s test attempt'; end if;
@@ -1487,7 +1525,7 @@ begin
     end;
     if not ok then raise exception 'FAIL: a student can read is_correct of a test attempt'; end if;
     reset role;
-    n := n + 3;
+    n := n + 4;
   end;
 
   raise exception 'PASS: % RLS checks passed (transaction rolled back, no data kept)', n;

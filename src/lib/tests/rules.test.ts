@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   answerSummary,
-  clockOffsetMs,
+  anchorFromRoundTrip,
+  estimateServerNowMs,
   formatClock,
   initiallyVisited,
   navigatorState,
@@ -12,31 +13,25 @@ import {
 } from "@/lib/tests/rules";
 
 describe("remaining time", () => {
-  it("counts down from the server's clock, not the client's", () => {
-    // The client clock is 10 minutes fast; the server says it is 12:00:00.
-    const serverNow = Date.parse("2026-11-10T12:00:00Z");
-    const clientNow = serverNow + 600_000;
-    const offset = clockOffsetMs(serverNow, clientNow);
-    const deadline = Date.parse("2026-11-10T12:30:00Z");
-    expect(remainingMs(deadline, clientNow, offset)).toBe(1_800_000);
-    // 90 seconds later on the client's clock.
-    expect(remainingMs(deadline, clientNow + 90_000, offset)).toBe(1_710_000);
+  const deadline = Date.parse("2026-11-10T12:30:00Z");
+  const serverNow = Date.parse("2026-11-10T12:00:00Z");
+
+  it("counts down from the server's clock using the monotonic timer", () => {
+    const anchor = { serverMs: serverNow, perfMs: 5_000 };
+    expect(remainingMs(deadline, anchor, 5_000)).toBe(1_800_000);
+    // 90 seconds later on the page's own timer.
+    expect(remainingMs(deadline, anchor, 95_000)).toBe(1_710_000);
   });
 
   it("is never negative", () => {
-    expect(remainingMs(1000, 5000, 0)).toBe(0);
+    expect(remainingMs(1000, { serverMs: 5000, perfMs: 0 }, 0)).toBe(0);
   });
 
-  it("a refresh resumes with the right time: the same deadline gives the same remainder", () => {
-    const deadline = 10_000_000;
-    const first = remainingMs(
-      deadline,
-      1_000_000,
-      clockOffsetMs(1_000_000, 1_000_000),
-    );
-    // Page reloaded 60 s later; the server's clock moved 60 s too.
-    const second = remainingMs(deadline, 5, clockOffsetMs(1_060_000, 5));
-    expect(first - second).toBe(60_000);
+  it("reads the server's time as halfway through the round trip", () => {
+    // Asked at 1,000 ms, answered at 1,800 ms: the server said 12:00:00 at 1,400 ms.
+    const anchor = anchorFromRoundTrip(serverNow, 1_000, 1_800);
+    expect(estimateServerNowMs(anchor, 1_400)).toBe(serverNow);
+    expect(estimateServerNowMs(anchor, 2_400)).toBe(serverNow + 1_000);
   });
 });
 

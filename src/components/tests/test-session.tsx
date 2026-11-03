@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   saveAnswer,
+  serverClock,
   submitTest,
   type SaveOutcome,
 } from "@/app/(student)/tests/actions";
@@ -12,13 +13,14 @@ import { Button } from "@/components/ui/button";
 import { CONNECTION_ERROR, isRedirectError } from "@/lib/client-errors";
 import {
   answerSummary,
-  clockOffsetMs,
+  anchorFromRoundTrip,
   formatClock,
   initiallyVisited,
   navigatorState,
   remainingMs,
   retryDelayMs,
   timeWarning,
+  type ClockAnchor,
   type NavigatorState,
 } from "@/lib/tests/rules";
 import { cn } from "@/lib/utils";
@@ -65,8 +67,10 @@ const stateLabels: Record<NavigatorState, string> = {
 // The timed test (section 11.3). The deadline is the database's: the clock counts
 // down from the server's time, and the server decides what is still accepted. Each
 // choice and each review mark is saved as it is made, in order, and retried when the
-// connection fails. The final submit sends every answer the page holds, so a save
-// that never got through does not cost an answer.
+// connection fails. The final submit sends only the answers this page has changed
+// and the server has not confirmed (a save that never got through must not cost an
+// answer), never the whole page: a second tab that was opened earlier would
+// otherwise overwrite newer answers with its old, empty ones.
 export function TestSession({
   attemptId,
   title,
@@ -95,16 +99,16 @@ export function TestSession({
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
 
+  const confirmRef = useRef<HTMLDivElement>(null);
+  // Answers changed on this page that the server has not confirmed yet.
   const dirty = useRef(new Set<string>());
   const flushing = useRef(false);
   const saveFailures = useRef(0);
   const submitFailures = useRef(0);
   const submitInFlight = useRef(false);
-  const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
-
-  const later = useCallback((fn: () => void, ms: number) => {
-    timers.current.push(setTimeout(fn, ms));
-  }, []);
+  // One pending retry at most: every failure replaces it, a new save cancels it.
+  const retryTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const anchor = useRef<ClockAnchor | null>(null);
 
   // The session ended on the server (a sign-out, a lost role): let the proxy decide.
   const leave = useCallback(() => window.location.reload(), []);
@@ -115,14 +119,22 @@ export function TestSession({
     setSubmitting(true);
     setSubmitError(null);
     try {
-      const result = await submitTest({
-        attemptId,
-        answers: questions.map((q) => ({
-          questionId: q.id,
-          selected: answersRef.current[q.id]?.selected ?? null,
-          marked: answersRef.current[q.id]?.marked ?? false,
-        })),
-      });
+      const unconfirmed = [...dirty.current].map((questionId) => ({
+        questionId,
+        selected: answersRef.current[questionId]?.selected ?? null,
+        marked: answersRef.current[questionId]?.marked ?? false,
+      }));
+      let result = await submitTest({ attemptId, answers: unconfirmed });
+      // One entry the server refuses (a question edited during the test) must not
+      // stop the test being handed in: send it again without answers, and what is
+      // saved is judged.
+      if (
+        !result.ok &&
+        result.code === "invalid_answers" &&
+        unconfirmed.length > 0
+      ) {
+        result = await submitTest({ attemptId, answers: [] });
+      }
       if (result.ok) {
         // The page now renders the finished attempt; stay "submitting" until it does.
         router.refresh();
@@ -136,50 +148,70 @@ export function TestSession({
     submitFailures.current += 1;
     submitInFlight.current = false;
     setSubmitting(false);
-  }, [attemptId, leave, questions, router]);
+  }, [attemptId, leave, router]);
 
   const flush = useCallback(async () => {
     if (flushing.current) return;
     flushing.current = true;
+    if (retryTimer.current) {
+      clearTimeout(retryTimer.current);
+      retryTimer.current = null;
+    }
     try {
-      while (dirty.current.size > 0) {
-        const id = dirty.current.values().next().value as string;
-        const snapshot = answersRef.current[id];
-        let outcome: SaveOutcome | null = null;
-        try {
-          const result = await saveAnswer({
-            attemptId,
-            questionId: id,
-            selected: snapshot.selected,
-            marked: snapshot.marked,
-          });
-          if (result.ok) outcome = result.data.outcome;
-        } catch (e) {
-          if (isRedirectError(e)) return leave();
+      let failed = false;
+      // Another pass while answers keep changing during the saves.
+      do {
+        for (const id of [...dirty.current]) {
+          const snapshot = answersRef.current[id];
+          let outcome: SaveOutcome | null = null;
+          let unreachable = false;
+          try {
+            const result = await saveAnswer({
+              attemptId,
+              questionId: id,
+              selected: snapshot.selected,
+              marked: snapshot.marked,
+            });
+            if (result.ok) outcome = result.data.outcome;
+          } catch (e) {
+            if (isRedirectError(e)) return leave();
+            unreachable = true;
+          }
+          if (outcome === null) {
+            failed = true;
+            // No connection: the rest would fail the same way. A refusal from the
+            // server concerns this question only: do not hold the others back.
+            if (unreachable) break;
+            continue;
+          }
+          // The test ended while the student was answering: hand it in, which
+          // closes it and shows the result.
+          if (outcome !== "saved") return void submit();
+          const latest = answersRef.current[id];
+          if (
+            latest.selected === snapshot.selected &&
+            latest.marked === snapshot.marked
+          ) {
+            dirty.current.delete(id);
+          }
         }
-        if (outcome === null) {
-          saveFailures.current += 1;
-          setSync("failed");
-          later(() => void flush(), retryDelayMs(saveFailures.current));
-          return;
-        }
-        saveFailures.current = 0;
-        // The test ended while the student was answering: hand it in, which closes
-        // it and shows the result.
-        if (outcome !== "saved") return void submit();
-        const latest = answersRef.current[id];
-        if (
-          latest.selected === snapshot.selected &&
-          latest.marked === snapshot.marked
-        ) {
-          dirty.current.delete(id);
-        }
+      } while (!failed && dirty.current.size > 0);
+
+      if (failed) {
+        saveFailures.current += 1;
+        setSync("failed");
+        retryTimer.current = setTimeout(
+          () => void flush(),
+          retryDelayMs(saveFailures.current),
+        );
+        return;
       }
+      saveFailures.current = 0;
       setSync("saved");
     } finally {
       flushing.current = false;
     }
-  }, [attemptId, later, leave, submit]);
+  }, [attemptId, leave, submit]);
 
   function change(questionId: string, patch: Partial<Answer>) {
     const next = {
@@ -199,16 +231,44 @@ export function TestSession({
     setVisited((v) => v.map((seen, i) => seen || i === to));
   }
 
-  // The countdown, from the server's clock.
+  // The countdown, from the database's clock and the browser's monotonic timer. The
+  // server's time is asked for again at once and every 30 seconds, measured over the
+  // round trip: that corrects the delay in loading the page, a page restored from
+  // the browser's history and slow drift. A failed call keeps the last answer.
   useEffect(() => {
-    const offset = clockOffsetMs(serverNowMs, Date.now());
-    const tick = () =>
-      setRemaining(remainingMs(deadlineMs, Date.now(), offset));
+    anchor.current = { serverMs: serverNowMs, perfMs: performance.now() };
+    let alive = true;
+    const resync = async () => {
+      const sent = performance.now();
+      try {
+        const result = await serverClock();
+        if (alive && result.ok) {
+          anchor.current = anchorFromRoundTrip(
+            result.data.nowMs,
+            sent,
+            performance.now(),
+          );
+        }
+      } catch {
+        // Offline or signed out: the saves and the submit deal with that.
+      }
+    };
+    const tick = () => {
+      if (anchor.current) {
+        setRemaining(
+          remainingMs(deadlineMs, anchor.current, performance.now()),
+        );
+      }
+    };
+    void resync();
     const first = setTimeout(tick, 0);
     const every = setInterval(tick, 250);
+    const syncEvery = setInterval(() => void resync(), 30_000);
     return () => {
+      alive = false;
       clearTimeout(first);
       clearInterval(every);
+      clearInterval(syncEvery);
     };
   }, [deadlineMs, serverNowMs]);
 
@@ -223,10 +283,18 @@ export function TestSession({
     return () => clearTimeout(id);
   }, [remaining, submitting, submitError, submit]);
 
+  useEffect(
+    () => () => {
+      if (retryTimer.current) clearTimeout(retryTimer.current);
+    },
+    [],
+  );
+
+  // The confirmation takes focus when it opens, so a keyboard or screen reader user
+  // lands in it (and Escape closes it, below).
   useEffect(() => {
-    const pending = timers.current;
-    return () => pending.forEach(clearTimeout);
-  }, []);
+    if (confirming) confirmRef.current?.focus();
+  }, [confirming]);
 
   // Closing the page with answers that are not saved yet would lose them.
   useEffect(() => {
@@ -310,7 +378,11 @@ export function TestSession({
       ) : null}
 
       <section aria-labelledby="question" className="space-y-4">
-        <p id="question" className="text-muted-foreground text-sm">
+        <p
+          id="question"
+          aria-live="polite"
+          className="text-muted-foreground text-sm"
+        >
           Question {index + 1} of {questions.length}
         </p>
         <p className="font-medium whitespace-pre-line">{question.stem}</p>
@@ -421,9 +493,14 @@ export function TestSession({
         </h2>
         {confirming ? (
           <div
-            className="space-y-3 rounded-lg border p-4"
+            ref={confirmRef}
+            tabIndex={-1}
+            className="space-y-3 rounded-lg border p-4 outline-none"
             role="alertdialog"
             aria-labelledby="confirm-title"
+            onKeyDown={(event) => {
+              if (event.key === "Escape" && !submitting) setConfirming(false);
+            }}
           >
             <p id="confirm-title" className="font-medium">
               Submit the test?
