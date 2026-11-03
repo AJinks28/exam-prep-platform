@@ -138,6 +138,17 @@ describe("testSchema", () => {
       }
     });
 
+    it("gives the range message for a number too long to be a number", () => {
+      const result = testSchema.safeParse({
+        ...valid,
+        durationMinutes: "9".repeat(400),
+      });
+      expect(result.success).toBe(false);
+      expect(result.error?.issues[0]?.message).toBe(
+        "The duration must be at most 300.",
+      );
+    });
+
     it("rejects a missing field", () => {
       expect(
         fieldsWithErrors({ ...valid, durationMinutes: undefined }),

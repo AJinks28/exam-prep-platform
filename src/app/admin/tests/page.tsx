@@ -30,15 +30,22 @@ export default async function TestsPage() {
   if (error) throw new Error(`tests lookup failed: ${error.code}`);
   const tests = data ?? [];
 
+  // One failed count must not take the whole list (and its Publish buttons) down:
+  // that row says the count is unavailable.
   const matching = await Promise.all(
-    tests.map((test) =>
-      countMatchingQuestions(supabase, {
-        testType: test.test_type,
-        subjectId: test.subject_id,
-        chapterId: test.chapter_id,
-        difficulty: test.difficulty,
-      }),
-    ),
+    tests.map(async (test) => {
+      try {
+        return await countMatchingQuestions(supabase, {
+          testType: test.test_type,
+          subjectId: test.subject_id,
+          chapterId: test.chapter_id,
+          difficulty: test.difficulty,
+        });
+      } catch (error) {
+        console.error("[page:tests-count]", (error as Error).message);
+        return null;
+      }
+    }),
   );
 
   return (
@@ -62,8 +69,8 @@ export default async function TestsPage() {
       ) : (
         <ul className="space-y-3">
           {tests.map((test, index) => {
-            const available = matching[index] ?? 0;
-            const short = available < test.question_count;
+            const available = matching[index] ?? null;
+            const short = available !== null && available < test.question_count;
             return (
               <li
                 key={test.id}
@@ -105,8 +112,10 @@ export default async function TestsPage() {
                         : "text-muted-foreground text-sm"
                     }
                   >
-                    {available} matching question{available === 1 ? "" : "s"}
-                    {short
+                    {available === null
+                      ? "Matching questions: count unavailable"
+                      : `${available} matching question${available === 1 ? "" : "s"}`}
+                    {available !== null && short
                       ? test.is_published
                         ? `, ${test.question_count - available} short: students cannot start this test`
                         : `, ${test.question_count - available} short of what it needs`

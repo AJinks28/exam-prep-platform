@@ -175,9 +175,10 @@ export function TestForm({
         ? { state: "error" }
         : { state: "ready", count: answer.count };
 
-  const needed = Number(questionCount);
+  // Only for what the server would accept as a number ("1e2" and "5.0" are not).
+  const needed = /^\d+$/.test(questionCount.trim()) ? Number(questionCount) : 0;
   const short =
-    preview.state === "ready" && Number.isInteger(needed) && needed > 0
+    preview.state === "ready" && needed > 0
       ? publishBlockedMessage(preview.count, needed)
       : null;
 

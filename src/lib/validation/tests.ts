@@ -14,17 +14,21 @@ function wholeNumber(
   label: string,
   limits: { readonly min: number; readonly max: number },
 ) {
-  return z
-    .string({ error: `Enter the ${label}.` })
-    .trim()
-    .regex(/^\d+$/, `Enter the ${label} as a whole number.`)
-    .transform(Number)
-    .pipe(
-      z
-        .number()
-        .min(limits.min, `The ${label} must be at least ${limits.min}.`)
-        .max(limits.max, `The ${label} must be at most ${limits.max}.`),
-    );
+  return (
+    z
+      .string({ error: `Enter the ${label}.` })
+      .trim()
+      .regex(/^\d+$/, `Enter the ${label} as a whole number.`)
+      // 400 digits is Infinity, which zod reports as "Invalid input": clamp it so the
+      // range message below is shown.
+      .transform((digits) => Math.min(Number(digits), Number.MAX_SAFE_INTEGER))
+      .pipe(
+        z
+          .number()
+          .min(limits.min, `The ${label} must be at least ${limits.min}.`)
+          .max(limits.max, `The ${label} must be at most ${limits.max}.`),
+      )
+  );
 }
 
 export const testFieldNames = [
