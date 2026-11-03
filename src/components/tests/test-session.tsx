@@ -255,7 +255,7 @@ export function TestSession({
 
   return (
     <div className="space-y-5">
-      <div className="bg-background/95 sticky top-14 z-30 flex flex-wrap items-center justify-between gap-3 border-b py-2 backdrop-blur max-md:top-[3.75rem]">
+      <div className="bg-background/95 sticky top-0 z-30 flex md:top-14 flex-wrap items-center justify-between gap-3 border-b py-2 backdrop-blur">
         <h1 className="min-w-0 truncate text-lg font-semibold">{title}</h1>
         <div className="flex items-center gap-3">
           <span
