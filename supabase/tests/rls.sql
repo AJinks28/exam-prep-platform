@@ -1005,6 +1005,47 @@ begin
   if cnt <> 0 then raise exception 'FAIL: a refused import stored a question'; end if;
   n := n + 8;
 
+  -- Duplicates (migration 8): the same text twice in one batch, or already stored in the
+  -- chapter, refuses the whole import; case, spacing and Unicode form are ignored.
+  sqlstate_seen := null;
+  begin
+    perform public.admin_import_questions(jsonb_build_array(
+      r_ok || jsonb_build_object('stem', 'RLS dup X'),
+      r_ok || jsonb_build_object('stem', '  rls   DUP x ')), adm);
+  exception when others then sqlstate_seen := sqlstate;
+  end;
+  if sqlstate_seen is distinct from '23505' then
+    raise exception 'FAIL: a batch holding the same question twice was accepted (sqlstate %)', sqlstate_seen;
+  end if;
+  select count(*) into cnt from public.questions where lower(stem) like 'rls dup%';
+  if cnt <> 0 then raise exception 'FAIL: a refused batch stored % rows', cnt; end if;
+  sqlstate_seen := null;
+  begin
+    perform public.admin_import_questions(jsonb_build_array(
+      r_ok || jsonb_build_object('stem', 'RLS fresh question'),
+      r_ok || jsonb_build_object('stem', '  rls IMPORT   a ')), adm);
+  exception when others then sqlstate_seen := sqlstate;
+  end;
+  if sqlstate_seen is distinct from '23505' then
+    raise exception 'FAIL: an import of an already stored question was accepted (sqlstate %)', sqlstate_seen;
+  end if;
+  select count(*) into cnt from public.questions where stem = 'RLS fresh question' or lower(stem) like 'rls import   a%';
+  if cnt <> 0 then raise exception 'FAIL: a refused import left % rows behind', cnt; end if;
+  select count(*) into cnt from public.questions where chapter_id = c and lower(stem) = 'rls import a';
+  if cnt <> 1 then raise exception 'FAIL: the stored question was duplicated (% copies)', cnt; end if;
+  -- The same text in ANOTHER chapter is not a duplicate.
+  imported := public.admin_import_questions(jsonb_build_array(
+    r_ok || jsonb_build_object('stem', 'RLS import A', 'chapter_id', c_off)), adm);
+  if imported <> 1 then raise exception 'FAIL: the same text in another chapter was refused'; end if;
+  -- Concurrency cannot be exercised inside one transaction, so check the mechanism is there.
+  if pg_get_functiondef('public.admin_import_questions(jsonb, uuid)'::regprocedure) not like '%pg_advisory_xact_lock%' then
+    raise exception 'FAIL: admin_import_questions no longer serialises imports with a lock';
+  end if;
+  if pg_get_functiondef('public.record_practice_answer(uuid, uuid, uuid, text)'::regprocedure) not like '%for share%' then
+    raise exception 'FAIL: record_practice_answer no longer locks the attempt row against a concurrent finish';
+  end if;
+  n := n + 8;
+
   -- The size limit, and a full-size import that is quick and consistent.
   select jsonb_agg(r_ok || jsonb_build_object('stem', 'RLS bulk ' || g)) into bulk from generate_series(1, 5001) g;
   sqlstate_seen := null;
