@@ -114,5 +114,3 @@ export const testSchema = z
     difficulty: data.difficulty ?? null,
     isPublished: data.status === "published",
   }));
-
-export type TestInput = z.output<typeof testSchema>;

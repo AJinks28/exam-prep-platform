@@ -43,7 +43,7 @@ export type TestScope = {
   difficulty: Difficulty | null;
 };
 
-export type MatchFilters = {
+type MatchFilters = {
   subjectId: string | null;
   chapterId: string | null;
   difficulty: Difficulty | null;

@@ -11,6 +11,7 @@ import {
   fail,
   GENERIC_ERROR,
   invalid,
+  INVALID_FIELDS,
   type Result,
 } from "@/lib/admin/results";
 import { requireAdmin } from "@/lib/auth/require-user";
@@ -26,8 +27,6 @@ import {
 // Every action here starts with requireAdmin() (a layout alone is not enough) and
 // then uses the user client, so the admin-only RLS policies are a second layer.
 // There is no delete: the database grants none on tests, a test is unpublished.
-
-const FIX_FIELDS = "Please fix the highlighted fields.";
 
 type Client = Awaited<ReturnType<typeof createClient>>;
 
@@ -69,7 +68,7 @@ async function save(formData: FormData, id: string | null): Promise<Result> {
     if (!chapter) {
       return {
         ok: false,
-        error: FIX_FIELDS,
+        error: INVALID_FIELDS,
         fieldErrors: {
           chapterId: ["This chapter does not belong to the chosen subject."],
         },
@@ -82,7 +81,7 @@ async function save(formData: FormData, id: string | null): Promise<Result> {
     if (message) {
       return {
         ok: false,
-        error: FIX_FIELDS,
+        error: INVALID_FIELDS,
         fieldErrors: { status: [message] },
       };
     }

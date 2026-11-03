@@ -5,11 +5,12 @@ import type { ActionResult } from "@/lib/action-result";
 export type Result = ActionResult;
 export const done: Result = { ok: true, data: undefined };
 export const GENERIC_ERROR = "Something went wrong. Please try again.";
+export const INVALID_FIELDS = "Please fix the highlighted fields.";
 
 export function invalid(error: z.ZodError): ActionResult<never> {
   return {
     ok: false,
-    error: "Please fix the highlighted fields.",
+    error: INVALID_FIELDS,
     fieldErrors: z.flattenError(error).fieldErrors,
   };
 }
