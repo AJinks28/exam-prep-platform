@@ -4,7 +4,7 @@ Manual QA per module (section 17 of `PROJECT_APPROACH.md`), taken from the accep
 
 How the checks were run: a real browser (Playwright) against the development Supabase project, with throwaway users created through the admin API and deleted afterwards. Email links were generated with the admin API because custom SMTP does not exist yet (OQ-15).
 
-Automated checks that must stay green: `npm run lint`, `npm run typecheck`, `npm test` (303 tests), `npm run build`, and the RLS proof `npm run test:rls` (219 checks, development project only). CI runs the first four on every push.
+Automated checks that must stay green: `npm run lint`, `npm run typecheck`, `npm test` (320 tests), `npm run build`, and the RLS proof `npm run test:rls` (289 checks, development project only). CI runs the first four on every push.
 
 ## Week 1, run 2026-10-30
 
@@ -199,6 +199,29 @@ Not exercised (cannot be observed in one transaction or one browser): the exact 
 | W3-01 | Independent review (security, correctness, delivery): no critical or high findings; fixed a list that failed entirely when one count failed, an Infinity message for a 400-digit number, and the shortfall hint for `1e2` | Pass |
 
 Not covered: a logged-in student visiting `/admin/tests` (the same `requireAdmin()` guard as every admin page, tested in Week 2); the start-time re-check of the count (W3-02).
+
+### W3-02 Timed test engine
+
+| Criterion | Check | Result |
+|---|---|---|
+| AC-TEST-03 | `/tests` lists published tests (a "Tests" link in the header); details show type, scope, difficulty, questions and time; Start opens `/attempts/[id]` with the clock at 9:59 for a 10 minute test | Pass |
+| AC-TEST-03 | A refresh resumes with the right time (9:22 before, 9:17 after a 3 s wait and a reload); the clock matches the database deadline, and moving the browser's clock forward 10 minutes does not move it | Pass |
+| AC-TEST-04 | The navigator shows all five states and they match the database exactly: answered, marked, answered and marked, a visited question whose answer was cleared (not answered), not visited; Skip, Mark for review, Clear answer and Previous work; a resumed attempt treats answered or marked questions as visited | Pass |
+| AC-TEST-04 | Answers autosave in order; nothing is judged until the end (`is_correct` stays null in the database) | Pass |
+| AC-TEST-07 | Leak audit: no marker text from the explanations, no `correct_option` and no `is_correct` in the page HTML or in any of 7 action responses during a test, and none after a reload | Pass |
+| AC-TEST-04 | With the connection cut the page stays, says "Not saved, trying again", keeps retrying and stores the answer after reconnecting; an answer whose saves keep failing (only the save requests blocked) is still counted when the test is submitted | Pass |
+| AC-TEST-05 | Submit asks for confirmation with the counts (answered, not answered, marked); Keep working and Escape close it; the dialog takes focus; submitting shows the counts only (no answers) | Pass |
+| AC-TEST-05 | The clock reaching zero hands the test in by itself (a 1 minute test); a test left open in a closed browser is finished when the student opens `/tests` or the attempt (marked "time ran out", judged on what was saved, stamped with its deadline) | Pass |
+| AC-TEST-05 | Counts match the answer key (3 wrong answers, 2 skipped: 0 / 3 / 2; 1 right and 1 wrong: 1 / 1 / 3, accuracy 50%) | Pass |
+| W3-02 | One test at a time: a second Start in a stale tab is refused with a message and a link to the running test; the details page shows Resume instead of Start | Pass |
+| W3-02 | Two tabs: a submit in one tab makes the other tab finish with the same counts; a stale tab (opened before any answer) submitting does not erase the answers saved from the other tab (the first version did) | Pass |
+| W3-02 | A plan that ends mid-test: the questions still load, answers save, the submit is judged; `/tests` and the details page still offer Resume | Pass |
+| W3-02 | Another student's attempt, a finished attempt of another student and a bad id are 404 | Pass |
+| W3-02 | 360 px: no horizontal scroll, every target 44 px; the timer bar sticks to the top of the screen on a phone and sits under the sticky header at 768 and 1280 px (the first version scrolled in behind a 157 px sticky header: fixed) | Pass |
+| AC-QA-02 | RLS proof (289 checks, 62 new in migration 9 plus 8 added after review): refusals, snapshot exactness per test type, autosave, the grace boundary to the millisecond, judging, idempotence, expiry, lazy finalise, a plan ending mid-test, grants stated directly. Fifteen deliberate weaknesses of the migration each make it fail | Pass |
+| W3-02 | Independent review (security, correctness, delivery): no critical or high findings; fixed a stale tab overwriting answers, the clock lagging by the page-load delay, a refused save blocking the others, stacked retry timers, a lapsed plan hiding the running test, unpublished tests listed for an admin, and weak proof checks | Pass |
+
+Not covered: `/results/[attemptId]` (W3-03); a test of more than 50 questions (the limit is 200); a screen reader walkthrough of the test page; a page restored from the browser's back button after a long sleep (the clock is re-measured on mount and every 30 s, but the Back case was not exercised); expiry racing a submit within the same second (the lock is checked in the function text, RISK-22).
 
 ## Not verified yet
 
