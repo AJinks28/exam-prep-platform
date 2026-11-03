@@ -4,7 +4,7 @@ Manual QA per module (section 17 of `PROJECT_APPROACH.md`), taken from the accep
 
 How the checks were run: a real browser (Playwright) against the development Supabase project, with throwaway users created through the admin API and deleted afterwards. Email links were generated with the admin API because custom SMTP does not exist yet (OQ-15).
 
-Automated checks that must stay green: `npm run lint`, `npm run typecheck`, `npm test` (249 tests), `npm run build`, and the RLS proof `npm run test:rls` (211 checks, development project only). CI runs the first four on every push.
+Automated checks that must stay green: `npm run lint`, `npm run typecheck`, `npm test` (277 tests), `npm run build`, and the RLS proof `npm run test:rls` (219 checks, development project only). CI runs the first four on every push.
 
 ## Week 1, run 2026-10-30
 
@@ -165,6 +165,21 @@ Not exercised: a student calling the three server actions directly with forged a
 
 Not covered: the report-a-question button next to Bookmark (W3-04, AC-TEST-08's other half).
 
+### Independent review of Week 2 (2026-11-03): fixes verified
+
+| Area | Check | Result |
+|---|---|---|
+| Upload security | A 783 KB zip whose index claims zero entries but holds a 480 MB sheet (it passed the old size check and the reader inflated it to 1.4 GB): refused in 0.7 s as unreadable | Pass |
+| Upload security | A 17 KB sheet with one cell in column XFD and 3,000 rows (682 MB in the reader before): refused in 0.6 s with "more than 100 columns"; the same sheet without that cell is read | Pass |
+| Upload security | The header-lies bomb, the 1.5 GB bomb and a zip of garbage: each refused in under 2.2 s with a plain message; the dev server's memory stays at its baseline | Pass |
+| Upload | A semicolon CSV whose questions contain commas (misread as one column before) previews all rows; blank separator rows in a workbook no longer count against the limit | Pass |
+| Imports | Two tabs previewed the same 200-row file and clicked Import at the same moment: one imported 200, the other was refused with "added while the file was importing", and the database holds 200, not 400 | Pass |
+| Failure handling | With the connection cut, Check and Bookmark show "Could not reach the server" inline; the session stays on screen with the chosen option kept; Check works again after reconnecting | Pass |
+| Practice | An answer key corrected after a student answered: the session and the summary say so and the stored score is unchanged; the practice list shows the date in IST | Pass |
+| RLS proof (219) | Duplicate in a batch, duplicate of a stored question (other case and spacing), same text allowed in another chapter, and guards that the lock and `FOR SHARE` are in the function definitions; seven deliberate weaknesses of migration 8 each fail the script | Pass |
+
+Not exercised (cannot be observed in one transaction or one browser): the exact interleaving of an answer and a finish; the import lock is checked by the two-tab race above and by its presence in the function definition.
+
 ## Not verified yet
 
 - Real verification and reset emails (needs custom SMTP and the templates, OQ-15).
@@ -173,4 +188,4 @@ Not covered: the report-a-question button next to Bookmark (W3-04, AC-TEST-08's 
 - Auth rate limits behind the app server's single IP (RISK-18): needs a load test against the hosted project.
 - The production Supabase project: JWT signing keys (the other-device message relies on asymmetric keys, which the development project uses), Auth settings, SMTP, region.
 - Node 22 on the chosen host (OQ-10).
-- Payments, content management, practice and test engine, admin dashboard: later weeks.
+- Payments, the timed test engine, results, report-a-question, the student dashboard and the admin dashboard: later weeks.

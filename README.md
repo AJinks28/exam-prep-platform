@@ -110,9 +110,10 @@ A task is done when lint, typecheck, build and tests all pass.
 docs/                project reference (source of truth)
 supabase/            migrations, seed data, RLS test script
 src/app/             routes: (marketing), (auth), (student), admin, auth (api routes come with payments)
-src/components/      ui (shadcn), auth, marketing
+src/components/      ui (shadcn), admin, auth, marketing, practice
 src/content/         homepage copy (placeholder, easy to replace)
-src/lib/             env, supabase clients, auth, validation, formatting
+src/lib/             env, supabase clients, auth, validation, formatting, admin helpers,
+                     import (bulk upload parsing), practice rules
 src/proxy.ts         session refresh and route guards (Next.js 16 proxy)
 ```
 
@@ -121,6 +122,8 @@ src/proxy.ts         session refresh and route guards (Next.js 16 proxy)
 The server needs Node 22 or newer (OQ-10 in the project reference). Install **dev dependencies** on the build host (`npm ci` without `--omit=dev`, and no `NODE_ENV=production` before it): the build needs `typescript`, `tailwindcss` and `shadcn`. The environment variables above must be set at build time as well as at run time.
 
 `supabase/config.toml` mirrors the Auth settings (confirmation on, minimum password 8, secure password change). Read it before ever running `supabase config push`. The hosted Auth "OTP expiry" must stay at 1 hour or less, or `EMAIL_LINK_EXPIRY_MINUTES` in `src/lib/auth/stale-signup.ts` must be raised with it.
+
+The bulk question upload sends a file of up to 5 MB to a Server Action, so `next.config.ts` raises the Server Action body limit to 6 MB. A reverse proxy in front of the app (nginx and similar default to 1 MB) must allow request bodies of at least 6 MB, or the upload fails.
 
 CI (`.github/workflows/ci.yml`) runs lint, typecheck, format check, unit tests and a build on every push to `main` and every pull request. The RLS proof and the browser tests need a real Supabase project and are run by hand.
 

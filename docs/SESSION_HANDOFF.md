@@ -18,7 +18,7 @@ Section 1 of the approach doc is the live status. Keep this file for things that
 git config --show-origin user.name       # must come from file:.git/config
 git config --show-origin user.email      # must come from file:.git/config (a personal address)
 git config --show-origin core.sshCommand # uses the repo's own SSH key
-git remote -v                            # git@github.com:AJinks28/exam-prep-platform.git
+git remote -v                            # must be this repo's own SSH remote (the exact value is in the owner's notes)
 git fetch origin && git status && git log --oneline -5
 node -v                                  # 22 or newer (engine-strict is on)
 ls .env.local                            # existence only; never open it
@@ -28,7 +28,7 @@ npm run typecheck && npm run lint && npm test
 
 - If any identity line does not match, stop and tell the owner. Never repair it by editing global git config, the remote or the identity.
 - If `node_modules` is missing: `npm ci`. If `.env.local` is missing, the owner creates it from `.env.example` (README step 3).
-- Baseline when this was written: `main` includes PR 1 (Week 1) and PR 2; 107 unit tests; the RLS proof has 113 checks; CI is green.
+- Baseline at the end of Week 1: `main` included PR 1 and PR 2; 107 unit tests; the RLS proof had 113 checks. After the Week 2 pull request is merged expect 277 unit tests, 219 RLS checks and 8 migrations.
 - Then branch from an up-to-date `main` for the first task: `git switch main && git pull --ff-only` is fine for syncing, merging into `main` is not.
 
 ## 3. Hard rules (the owner has stated these; do not relitigate)
@@ -82,29 +82,34 @@ Definition of done is section 17. AC ids in section 18 are the acceptance criter
 ```
 src/app/(marketing)/   homepage (page.tsx), layout with header and footer
 src/app/(auth)/        login, register, forgot-password, reset-password pages
-src/app/(student)/     dashboard (placeholder until W3-05)
-src/app/(student)/      layout.tsx (student header), dashboard (placeholder), practice/ (start page, [attemptId] session and summary, actions.ts), bookmarks/ (list, actions.ts)
+src/app/(student)/     layout.tsx (student header), dashboard/ (placeholder until W3-05),
+                       practice/ (start page, [attemptId] session and summary, actions.ts), bookmarks/ (list, actions.ts)
 src/app/admin/         admin console: layout.tsx (guard, header, sidebar), page.tsx (overview placeholder),
-                       subjects/ (list, [id] page, actions.ts), questions/ (list, new, [id], actions.ts, import/ with template/)
+                       subjects/ (list, [id], actions.ts), questions/ (list, new, [id], actions.ts, import/ with template/)
 src/app/auth/          confirm/route.ts (email links), signout/route.ts (cleans up broken sessions)
 src/proxy.ts           Next 16 proxy: refreshes the session, cookie-only route guards (no DB calls)
 src/lib/auth/          actions.ts, require-user.ts, device.ts, device-token.ts, session-health.ts,
                        route-guards.ts, redirect.ts, stale-signup.ts (+ tests)
-src/lib/supabase/      server.ts (user client, RLS), admin.ts (service role), proxy.ts, cookie-options.ts
-src/lib/validation/    zod schemas (auth.ts, catalog.ts, questions.ts)
-src/lib/import/        bulk upload: file.ts, rows.ts, template.ts, limits.ts (+ tests)
-src/lib/practice/      rules.ts (counts, accuracy, answer states, summary)
-src/components/practice/  start-practice-form, practice-session (client), practice-summary, bookmark-button
+src/lib/supabase/      server.ts (user client, RLS), admin.ts (service role), proxy.ts, cookie-options.ts,
+                       fetch-all.ts (pages past PostgREST's 1,000-row cap)
+src/lib/validation/    zod schemas: auth.ts, catalog.ts, questions.ts, practice.ts
+src/lib/admin/         nav.ts (menu items: add one per new page), catalog.ts (slug, ordering rules), question-list.ts
+                       (filters, search, paging), results.ts (shared action results), catalog-options.ts, existing-stems.ts
+src/lib/import/        bulk upload: file.ts (format from the bytes, sanitizeXlsx, sheet measuring, CSV), rows.ts
+                       (headers, name matching, the question schema, duplicates), template.ts, limits.ts (+ tests)
+src/lib/practice/      rules.ts (count, accuracy, answer states, key-corrected rule)
+src/lib/client-errors.ts  what the client shows when a server action never answers (+ test)
 src/lib/env.ts         validated env, server-only
-src/lib/format.ts      rupees (en-IN) and plan lengths;  src/lib/marketing/data.ts homepage queries
-src/components/ui/     shadcn (radix, neutral): alert, button, card, input, label
+src/lib/format.ts      rupees (en-IN), plan lengths, dates in IST;  src/lib/marketing/data.ts homepage queries
+src/components/ui/     shadcn (radix, neutral): alert, button, card, input, label; hand-written select and textarea
 src/components/admin/  admin-nav (sidebar, mobile menu), catalog-form, row-action, question-form, import-panel
-src/lib/admin/         nav.ts (menu items: add one per new page), catalog.ts (slug, ordering rules),
-                       question-list.ts (filters, search, paging), results.ts, catalog-options.ts
+src/components/practice/  start-practice-form, practice-session (client), practice-summary, bookmark-button
 src/components/auth/   forms (useActionState) + form-field + use-saved-fields
+src/components/marketing/  header, mobile nav, footer, section
 src/content/home.ts    all homepage copy (placeholder)
 src/types/database.ts  generated; do not edit
-supabase/migrations/   7 applied migrations (the fifth to seventh, admin_save_question, admin_import_questions and the practice functions, ship with the Week 2 PR);  seed.sql;  tests/rls.sql
+supabase/migrations/   8 migrations (5 to 8 ship with the Week 2 PR: admin_save_question, admin_import_questions,
+                       the practice functions, review_fixes);  seed.sql;  tests/rls.sql
 scripts/rls-check.mjs  runs the RLS proof and turns PASS or FAIL into an exit code
 docs/                  PROJECT_APPROACH.md, QA_CHECKLIST.md, this file
 ```
@@ -126,7 +131,7 @@ The Playwright MCP tools (`browser_run_code_unsafe` and friends) drive a real Ch
 6. For screenshots, hide the Next dev badge with `nextjs-portal { display: none !important }`.
 7. Never put these scripts in the repo as they are: they hold generated credentials. W3-07 plans a committed Playwright suite with a proper helper.
 
-## 7. Independent review (done twice for Week 1; it found real bugs both times)
+## 7. Independent review (done for Week 1 twice and for Week 2 once; it found real bugs every time)
 
 Before the owner sees a non-trivial change, launch three read-only agents with fresh context, each with one lens, and give them only the spec and the diff range (not your conclusions):
 
@@ -159,27 +164,31 @@ Tell them: read-only, no `gh`, no database calls, never read `.env*`, verify cla
 - **An uncontrolled GET filter form keeps stale field values** after a client navigation (Clear) and the browser restores old values on Back. Give the form a `key` built from the active filters and `autoComplete="off"`.
 - **Playwright MCP and `window.confirm`:** a confirm dialog interrupts the tool's output (the result is lost, but the script goes on). Register `page.on("dialog", d => d.accept())`, then read the state in a separate call. Never run two scripts at once: they share the page.
 - **The Write tool can turn `\uFEFF`-style escapes into the raw invisible character** (it happened to a regex for accents and to a byte order mark). A raw BOM in a regex or string is unreadable and a mutation check cannot find it. After writing such code, run `grep -rn $'\xef\xbb\xbf' src -l` and replace any hit with the escape.
-- **A hostile `.xlsx` is a decompression bomb until proven otherwise**: a 2 MB file inflates to 1.5 GB inside `read-excel-file`. Only call it through `readTable` (zip index checked first). Papaparse's `skipEmptyLines` shifts every later row number: keep blank lines and skip them in your own code.
+- **A hostile `.xlsx` is a decompression bomb until proven otherwise**: a 2 MB file inflates to 1.5 GB inside `read-excel-file`. Only call it through `readTable` (which rebuilds the zip with `sanitizeXlsx`, see the trap below). Papaparse's `skipEmptyLines` shifts every later row number: keep blank lines and skip them in your own code.
 - **PostgREST returns at most 1,000 rows per request**, silently. Any "delete or read all" script or helper must loop (`.range()` or `.limit()` until empty); a cleanup that does not loops leaves rows behind.
 - **Throwaway students that have `payments` or `subscriptions` rows cannot be deleted** (those tables do not cascade from the user, on purpose: financial records). Delete the test student's subscription and payment rows first, then the user. For practice tests, give a student an active plan with `payments` + `subscriptions` rows, as the browser recipe says.
 - **Inside one transaction `now()` is frozen**, so rows created in the RLS proof all share one `started_at` and one `submitted_at`: never pick a row "first by date" there, keep its id in a variable. (A flaky check of this kind was caught by running the proof repeatedly: run `npm run test:rls` more than once when you add checks.)
+- **Never give an uploaded `.xlsx` to `read-excel-file` directly.** Its unzipper follows each entry's own header, while a size check built on another parser follows the zip's index, and a forged zip makes the two disagree (a 783 KB file reached 1.4 GB). `readTable` hands the reader a zip rebuilt by `sanitizeXlsx`, and measures the sheet first (the reader pads every row to the widest one). The checks in `file.test.ts` (forged index, far-right cell, 31 entries) are the ones to keep green.
+- **A rejected promise inside `startTransition` is thrown at render and replaces the page with the error page.** Every client call to a server action goes in try/catch (see `client-errors.ts`; rethrow a redirect error). Test it by cutting the connection (Playwright `context.setOffline(true)`).
+- **Papaparse guesses the separator from the whole file** and is fooled by commas in question text: the separator is decided from the header line (`detectDelimiter`).
+- **`create or replace function` keeps the privileges**, so a migration that fixes an applied function can replace it and the RLS proof still checks the grants. Use the function bodies from the earlier migration so only the intended lines change.
 - **A zsh glob with no match aborts the whole command** (`grep --include=*.ts` hit this); quote the pattern.
 
 ## 9. Week 2 plan (2 to 8 Nov): admin content and practice mode
 
-Status: all of W2-01 to W2-06 are done (2 Nov). What is left of Week 2 is the independent review (section 7) and the pull request. The descriptions of the finished tasks say what was built.
+Status: all of W2-01 to W2-06 are done (2 Nov) and the independent review is done (3 Nov, DEC-48). What is left of Week 2 is the pull request, which the owner opens. The descriptions of the finished tasks say what was built.
 
-Order: W2-01 to W2-06 in section 19. Dependencies on others: the client's first batch of MCQs and the subject and chapter list are due Fri 6 Nov (until then use the 18 sample questions in `seed.sql`); the owner should confirm the Excel reader before W2-04; custom SMTP (OQ-15) is due 9 Nov and is not needed for Week 2.
+Order: W2-01 to W2-06 in section 19. Dependencies on others: the client's first batch of MCQs and the subject and chapter list are due Fri 6 Nov (until then use the 18 sample questions in `seed.sql`); the Excel reader was approved by the owner on 2026-11-02 (DEC-44); custom SMTP (OQ-15) is due 9 Nov and is not needed for Week 2.
 
 **What exists to build on.** Admin policies (`is_admin()`) and grants already allow admin insert, update and delete on `subjects`, `chapters` and `questions`, and insert and update (no delete) on `tests` and `question_reports`; the user client (RLS) is enough for those. `question_solutions` is closed to every user: use the admin client. Student writes to `attempts` and `attempt_questions` do not exist: use the admin client after `requireUser()`, an ownership check and a subscription check. `has_active_subscription(uid)` is service-role only; `current_user_has_active_subscription()` is the one a user client can call. There is no payment flow yet: for tests, insert a `payments` row and a `subscriptions` row (matching `payment_id`, dates covering now) with the admin client.
 
-**W2-01 Admin shell, guard, navigation.** `src/app/admin/layout.tsx` calls `requireAdmin()`; every admin page and action calls it too. Sidebar on desktop, a menu button on small screens (copy the pattern in `mobile-nav.tsx`: closes on Escape, outside tap and link tap; 44 px target), a header with the admin's name and the existing `logout` action. List only pages that exist (no 404 links); add items as tasks land. The overview page is a placeholder with links (real figures are W4-06). Browser checks: AC-AUTH-07 (a student cannot enter), an admin on two browsers, 360 px layout.
+**W2-01 Admin shell, guard, navigation: done 2026-11-02.** `src/app/admin/layout.tsx` calls `requireAdmin()` (every admin page and action calls it too, because layouts do not re-run on navigation), with a header (the admin's name, the `logout` action), a sidebar from 768 px up and a menu button below that (`admin-nav.tsx`: closes on Escape, an outside tap and a link tap; 44 px targets). `src/lib/admin/nav.ts` lists the menu: add an entry for each new page, and only for pages that exist. The overview page is a placeholder with links; real figures are W4-06.
 
-**W2-02 Subjects and chapters.** Create, edit, reorder (`display_order`), deactivate (`is_active`). Deleting is blocked when questions exist (the foreign key restricts it: map `23503` to a clear message, or pre-check). Names are unique case-insensitively (subjects; chapters within a subject): map `23505`. Slugs are unique. Remember that deactivating hides the content's questions from students (policy). Server actions with zod, `requireAdmin()` first. AC-ADM-01.
+**W2-02 Subjects and chapters: done 2026-11-02 (DEC-41).** `/admin/subjects` (list, add, reorder, activate, deactivate) and `/admin/subjects/[id]` (details, chapters, delete). Server actions in `src/app/admin/subjects/actions.ts` use the user client (the admin policies are the second gate), with zod. Delete is refused while anything references the row (`23503`, "deactivate instead"); names are unique ignoring case (`23505`, which Postgres reports as the slug rule first for an exact duplicate, so one message covers both); the slug is set at creation and never changes; reordering renumbers 1..n in `catalog.ts`. A subject name needs a Latin letter or digit (RISK-20).
 
 **W2-03 Questions (text only, DEC-42): done 2026-11-02 (DEC-43).** Built as: `/admin/questions` (filters, search, 25 per page), `/admin/questions/new`, `/admin/questions/[id]`; one form (`question-form.tsx`) with options A to E (A and B required, filled in order), one marked correct. Writes go through `admin_save_question` (migration 5, `SECURITY INVOKER`, `service_role` only; question and answer key in one transaction, shape re-checked in SQL); the page reads the answer key with the admin client after `requireAdmin()`. Delete is refused once students have practised the question. There are no images (the client confirmed). The RLS proof has 20 checks for the function (133 in total) and was mutation-checked. AC-ADM-02 is covered; AC-ADM-03 is withdrawn.
 
-**W2-04 Bulk upload: done 2026-11-02 (DEC-44, DEC-45).** `/admin/questions/import` with a CSV template download, "Check file" (stores nothing) and "Import" (the server re-validates the same file). Parsing is in `src/lib/import/`: `file.ts` (format from the bytes, `checkZipSize`, CSV and `.xlsx` into a table of text), `rows.ts` (headers, name matching, the question form's schema, duplicates), `template.ts`, `limits.ts`. The import is one SQL function, `admin_import_questions` (migration 6). Libraries: `papaparse`, `read-excel-file`, `fflate`, pinned. **`read-excel-file` does not limit how much it inflates: always go through `readTable`, which checks the zip index first.** Re-run the hostile-file checks in the QA checklist after upgrading any of the three. Open: OQ-19 (imported questions default to published).
+**W2-04 Bulk upload: done 2026-11-02 (DEC-44, DEC-45).** `/admin/questions/import` with a CSV template download, "Check file" (stores nothing) and "Import" (the server re-validates the same file). Parsing is in `src/lib/import/`: `file.ts` (format from the bytes, `checkZipSize`, CSV and `.xlsx` into a table of text), `rows.ts` (headers, name matching, the question form's schema, duplicates), `template.ts`, `limits.ts`. The import is one SQL function, `admin_import_questions` (migration 6). Libraries: `papaparse`, `read-excel-file`, `fflate`, pinned. **`read-excel-file` does not limit how much it inflates, and the first size check could be bypassed: always go through `readTable`, which hands the reader a zip rebuilt by `sanitizeXlsx` (DEC-48).** Re-run the hostile-file checks in the QA checklist after upgrading any of the three. Open: OQ-19 (imported questions default to published).
 
 **W2-05 Practice mode: done 2026-11-02 (DEC-46).** `/practice` (prompt without a plan, start form, five recent sessions) and `/practice/[attemptId]` (the session, or the summary once finished). The session is one client component (`practice-session.tsx`) that holds question text and options only; `checkAnswer` returns the key for one question. Writes are three SQL functions (migration 7); actions in `src/app/(student)/practice/actions.ts` start with `requireUser()` and pass the session's user id. Pure rules (count, accuracy, states, summary) in `src/lib/practice/rules.ts`. **When you add anything that shows a question to a student, select explicit columns and never include `question_solutions` or `is_correct` before the answer is checked; audit the HTML and every response in the browser (marker text in the explanations makes this easy).** The student layout now provides the header. Open: OQ-20.
 
@@ -189,4 +198,4 @@ For each task: tests for the pure logic, browser verification with throwaway use
 
 ## 10. Open items on the owner's side
 
-OQ-15 custom SMTP and the email templates (needed by 9 Nov; blocks real emails); OQ-17 what to do with internal material in the repo and history before handover; OQ-18 how a mobile number is released (planned in W4-05); brand assets and name (OQ-11) and real homepage copy (OQ-12); the client's first MCQs (6 Nov); approve the Excel reader (W2-04). The hosted project's OTP expiry must stay at 1 hour or less, or `EMAIL_LINK_EXPIRY_MINUTES` in `stale-signup.ts` must rise with it. Check the hosted project signs tokens with asymmetric keys.
+OQ-15 custom SMTP and the email templates (needed by 9 Nov; blocks real emails); OQ-17 what to do with internal material in the repo and history before handover; OQ-18 how a mobile number is released (planned in W4-05); brand assets and name (OQ-11) and real homepage copy (OQ-12); the client's first MCQs (6 Nov). The hosted project's OTP expiry must stay at 1 hour or less, or `EMAIL_LINK_EXPIRY_MINUTES` in `stale-signup.ts` must rise with it. Check the hosted project signs tokens with asymmetric keys.
