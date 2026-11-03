@@ -95,7 +95,8 @@ export const questionSchema = z
     const seen = new Map<string, number>();
     texts.forEach((text, index) => {
       if (text === "") return;
-      const key = text.toLowerCase();
+      // "Four  km" and "four km" are the same option to a student.
+      const key = text.replace(/\s+/g, " ").toLowerCase();
       if (seen.has(key)) {
         issue(index, `Same as option ${optionKeys[seen.get(key) ?? 0]}.`);
       } else {
@@ -132,5 +133,3 @@ export const questionSchema = z
     difficulty: data.difficulty,
     status: data.status,
   }));
-
-export type ParsedQuestion = z.output<typeof questionSchema>;

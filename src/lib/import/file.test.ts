@@ -1,12 +1,17 @@
-import { strToU8, zipSync } from "fflate";
+import { strToU8, unzipSync, zipSync } from "fflate";
 import { describe, expect, it } from "vitest";
 import {
   cellToString,
   checkZipSize,
+  detectDelimiter,
   detectKind,
+  measureSheet,
   readTable,
+  sanitizeXlsx,
 } from "@/lib/import/file";
 import {
+  MAX_BLANK_ROWS,
+  MAX_COLUMNS,
   MAX_FILE_BYTES,
   MAX_ROWS,
   MAX_UNCOMPRESSED_BYTES,
@@ -16,6 +21,7 @@ import { validateTable, type Catalog } from "@/lib/import/rows";
 import { templateCsv } from "@/lib/import/template";
 
 const text = (value: string) => strToU8(value);
+const unzipSyncNames = (zip: Uint8Array) => unzipSync(zip);
 
 // A minimal real workbook (inline strings and numbers), so the .xlsx path is
 // exercised end to end without fixture files.
@@ -38,7 +44,18 @@ function xlsx(rows: (string | number)[][]): Uint8Array {
         "</row>",
     )
     .join("");
+  return workbook(
+    `<?xml version="1.0"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>${body}</sheetData></worksheet>`,
+  );
+}
+
+// The same workbook around any sheet XML, plus optional extra parts.
+function workbook(
+  sheetXml: string,
+  extra: Record<string, Uint8Array> = {},
+): Uint8Array {
   return zipSync({
+    ...extra,
     "[Content_Types].xml": text(
       '<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>',
     ),
@@ -51,10 +68,19 @@ function xlsx(rows: (string | number)[][]): Uint8Array {
     "xl/_rels/workbook.xml.rels": text(
       '<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>',
     ),
-    "xl/worksheets/sheet1.xml": text(
-      `<?xml version="1.0"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>${body}</sheetData></worksheet>`,
-    ),
+    "xl/worksheets/sheet1.xml": text(sheetXml),
   });
+}
+
+// A sheet of single-cell rows, plus one cell named by `farCell` in the first row.
+function sheetWithCells(rows: number, farCell?: string): string {
+  let body = `<row r="1"><c r="A1" t="inlineStr"><is><t>h</t></is></c>${
+    farCell ? `<c r="${farCell}1" t="inlineStr"><is><t>x</t></is></c>` : ""
+  }</row>`;
+  for (let r = 2; r <= rows; r++) {
+    body += `<row r="${r}"><c r="A${r}" t="inlineStr"><is><t>x</t></is></c></row>`;
+  }
+  return `<?xml version="1.0"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>${body}</sheetData></worksheet>`;
 }
 
 describe("detectKind", () => {
@@ -283,6 +309,214 @@ describe("readTable: the file as a whole", () => {
     // The same bytes work as .csv-named or .xlsx-named: readTable only sees bytes.
     const result = await readTable(xlsx([["a"], ["b"]]));
     expect(result).toMatchObject({ ok: true, kind: "xlsx" });
+  });
+});
+
+describe("checkZipSize: many entries add up", () => {
+  it("counts every entry, so 31 entries of 1 MB are refused although each is small", () => {
+    const files: Record<string, Uint8Array> = {};
+    for (let i = 0; i < 31; i++) {
+      files[`part${i}.xml`] = new Uint8Array(1024 * 1024);
+    }
+    expect(31 * 1024 * 1024).toBeGreaterThan(MAX_UNCOMPRESSED_BYTES);
+    expect(checkZipSize(zipSync(files, { level: 9 })).ok).toBe(false);
+  });
+
+  it("accepts the same entries when they stay under the limit", () => {
+    const files: Record<string, Uint8Array> = {};
+    for (let i = 0; i < 20; i++) {
+      files[`part${i}.xml`] = new Uint8Array(1024 * 1024);
+    }
+    expect(checkZipSize(zipSync(files, { level: 9 })).ok).toBe(true);
+  });
+});
+
+describe("a forged zip index (parser differential)", () => {
+  // Keep the entries but replace the central directory with an end record that
+  // claims there are none: a parser that reads the entries one by one would still
+  // find them, the one that reads the index finds nothing.
+  function withEmptyIndex(zip: Uint8Array): Uint8Array {
+    let at = -1;
+    for (let i = 0; i + 3 < zip.length; i++) {
+      if (
+        zip[i] === 0x50 &&
+        zip[i + 1] === 0x4b &&
+        zip[i + 2] === 1 &&
+        zip[i + 3] === 2
+      ) {
+        at = i;
+        break;
+      }
+    }
+    const end = new Uint8Array(22);
+    new DataView(end.buffer).setUint32(0, 0x06054b50, true);
+    const out = new Uint8Array(at + end.length);
+    out.set(zip.subarray(0, at));
+    out.set(end, at);
+    return out;
+  }
+
+  it("is refused instead of being handed to the reader", async () => {
+    const forged = withEmptyIndex(xlsx([["a"], ["b"]]));
+    expect(sanitizeXlsx(forged).ok).toBe(false);
+    expect(await readTable(forged)).toMatchObject({ ok: false });
+  });
+
+  it("gives the reader a zip built here: only data parts, nothing else", () => {
+    const upload = workbook(sheetWithCells(3), {
+      "xl/media/image1.png": new Uint8Array(2000).fill(7),
+      "xl/vbaProject.bin": new Uint8Array(500).fill(9),
+    });
+    const result = sanitizeXlsx(upload);
+    if (!result.ok) throw new Error("expected a clean zip");
+    const names = Object.keys(unzipSyncNames(result.zip)).sort();
+    expect(names).toEqual([
+      "[Content_Types].xml",
+      "_rels/.rels",
+      "xl/_rels/workbook.xml.rels",
+      "xl/workbook.xml",
+      "xl/worksheets/sheet1.xml",
+    ]);
+  });
+
+  it("still reads a workbook that carries images and other binary parts", async () => {
+    const upload = workbook(sheetWithCells(3), {
+      "xl/media/image1.png": new Uint8Array(2000).fill(7),
+    });
+    expect(await readTable(upload)).toMatchObject({
+      ok: true,
+      kind: "xlsx",
+      table: [["h"], ["x"], ["x"]],
+    });
+  });
+});
+
+describe("measureSheet", () => {
+  it("measures an ordinary sheet", () => {
+    expect(measureSheet(sheetWithCells(10))).toEqual({
+      rows: 10,
+      maxRowNumber: 10,
+      maxColumns: 1,
+    });
+  });
+
+  it("sees a cell far to the right through its reference", () => {
+    expect(measureSheet(sheetWithCells(5, "XFD")).maxColumns).toBe(16384);
+    expect(measureSheet(sheetWithCells(5, "AA")).maxColumns).toBe(27);
+    expect(measureSheet(sheetWithCells(5, "ZZZZ")).maxColumns).toBeGreaterThan(
+      MAX_COLUMNS,
+    );
+    // A reference far longer than any column: never read as small.
+    expect(
+      measureSheet(sheetWithCells(5, "ZZZZZZZZZZZZZZZZ")).maxColumns,
+    ).toBeGreaterThan(MAX_COLUMNS);
+  });
+
+  it("counts cells in a row that have no reference at all", () => {
+    const cells = "<c/>".repeat(250);
+    expect(
+      measureSheet(`<sheetData><row>${cells}</row></sheetData>`).maxColumns,
+    ).toBe(250);
+  });
+
+  it("is not fooled by element prefixes or by <cols> and <col>", () => {
+    const prefixed =
+      '<x:sheetData><x:row r="1"><x:c r="A1"/><x:c r="CV1"/></x:row></x:sheetData>';
+    expect(measureSheet(prefixed).maxColumns).toBe(100);
+    const columns =
+      '<cols><col min="1" max="16384"/></cols><sheetData><row r="1"><c r="A1"/></row></sheetData>';
+    expect(measureSheet(columns).maxColumns).toBe(1);
+  });
+
+  it("finds the highest row a sheet claims, even with few rows", () => {
+    expect(
+      measureSheet(
+        '<sheetData><row r="1"><c r="A1"/></row><row r="900000"><c r="A900000"/></row></sheetData>',
+      ).maxRowNumber,
+    ).toBe(900000);
+  });
+});
+
+describe("readTable: the shape of a sheet", () => {
+  it("refuses one far-right cell that would pad every row to 16,384 columns", async () => {
+    const result = await readTable(workbook(sheetWithCells(3000, "XFD")));
+    expect(result.ok).toBe(false);
+    expect(result.ok ? "" : result.error).toContain("columns");
+  });
+
+  it("accepts a sheet of exactly 100 columns", async () => {
+    const wide = `<row r="1">${Array.from({ length: MAX_COLUMNS }, (_, i) => {
+      let n = i + 1;
+      let letters = "";
+      while (n > 0) {
+        letters = String.fromCharCode(65 + ((n - 1) % 26)) + letters;
+        n = Math.floor((n - 1) / 26);
+      }
+      return `<c r="${letters}1" t="inlineStr"><is><t>x</t></is></c>`;
+    }).join("")}</row>`;
+    const sheet = `<?xml version="1.0"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>${wide}</sheetData></worksheet>`;
+    expect(await readTable(workbook(sheet))).toMatchObject({ ok: true });
+  });
+
+  it("refuses a row far below the limit, before building 900,000 empty rows", async () => {
+    const sheet =
+      '<?xml version="1.0"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>h</t></is></c></row><row r="900000"><c r="A900000" t="inlineStr"><is><t>x</t></is></c></row></sheetData></worksheet>';
+    const result = await readTable(workbook(sheet));
+    expect(result.ok).toBe(false);
+    expect(MAX_ROWS + 1 + MAX_BLANK_ROWS).toBeLessThan(900000);
+  });
+});
+
+describe("the row limit is the same for .xlsx and .csv", () => {
+  it("allows blank separator rows in a workbook of 3,000 questions", async () => {
+    const rows: (string | number)[][] = [["subject"]];
+    for (let i = 0; i < 3000; i++) rows.push(["q"], []);
+    const result = await readTable(xlsx(rows));
+    expect(result.ok).toBe(true);
+  });
+
+  it("refuses 5,001 questions in a CSV and accepts 5,000", async () => {
+    const make = (n: number) => text("a\n" + "x\n".repeat(n));
+    expect((await readTable(make(MAX_ROWS))).ok).toBe(true);
+    expect((await readTable(make(MAX_ROWS + 1))).ok).toBe(false);
+  });
+});
+
+describe("detectDelimiter", () => {
+  it("decides from the header, not from commas in the questions", () => {
+    expect(detectDelimiter("a,b,c\n1,2,3")).toBe(",");
+    expect(detectDelimiter("a;b;c\n1;2;3")).toBe(";");
+    expect(detectDelimiter("a\tb\tc\n1\t2\t3")).toBe("\t");
+    expect(detectDelimiter("a;b;c\nIf x, y, z, w, v, u, t")).toBe(";");
+  });
+
+  it("falls back to a comma for a header with no separator or no text", () => {
+    expect(detectDelimiter("subject")).toBe(",");
+    expect(detectDelimiter("")).toBe(",");
+    expect(detectDelimiter("\n\na;b\n")).toBe(";");
+  });
+
+  it("reads a semicolon file whose questions contain commas", async () => {
+    const header =
+      "subject;chapter;question;option_a;option_b;option_c;option_d;option_e;correct_option;explanation;difficulty";
+    const row =
+      "Mathematics;Algebra;If x + y = 10, and x - y = 2, what is x?;4;6;8;10;;B;Add the equations, then halve.;easy";
+    const result = await readTable(text(`${header}\n${row}\n`));
+    expect(result).toMatchObject({ ok: true });
+    if (!result.ok) return;
+    expect(result.table[0]).toHaveLength(11);
+    expect(result.table[1][2]).toBe("If x + y = 10, and x - y = 2, what is x?");
+  });
+
+  it("reads a tab-separated file", async () => {
+    const result = await readTable(text("a\tb\tc\n1,5\t2\t3\n"));
+    expect(result).toMatchObject({
+      ok: true,
+      table: [
+        ["a", "b", "c"],
+        ["1,5", "2", "3"],
+      ],
+    });
   });
 });
 

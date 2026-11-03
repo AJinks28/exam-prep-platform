@@ -3,7 +3,9 @@ import Link from "next/link";
 import { StartPracticeForm } from "@/components/practice/start-practice-form";
 import { Button } from "@/components/ui/button";
 import { requireUser } from "@/lib/auth/require-user";
+import { formatDateIst } from "@/lib/format";
 import { accuracyPercent } from "@/lib/practice/rules";
+import { fetchAll } from "@/lib/supabase/fetch-all";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "Practice" };
@@ -41,16 +43,24 @@ export default async function PracticePage() {
 
   // Active subjects and chapters only: the policies hide the rest from students.
   const [subjects, chapters, sessions] = await Promise.all([
-    supabase
-      .from("subjects")
-      .select("id, name")
-      .order("display_order")
-      .order("name"),
-    supabase
-      .from("chapters")
-      .select("id, subject_id, name")
-      .order("display_order")
-      .order("name"),
+    fetchAll((from, to) =>
+      supabase
+        .from("subjects")
+        .select("id, name")
+        .order("display_order")
+        .order("name")
+        .order("id")
+        .range(from, to),
+    ),
+    fetchAll((from, to) =>
+      supabase
+        .from("chapters")
+        .select("id, subject_id, name")
+        .order("display_order")
+        .order("name")
+        .order("id")
+        .range(from, to),
+    ),
     supabase
       .from("attempts")
       .select(
@@ -60,10 +70,8 @@ export default async function PracticePage() {
       .order("started_at", { ascending: false })
       .limit(5),
   ]);
-  for (const result of [subjects, chapters, sessions]) {
-    if (result.error) {
-      throw new Error(`practice lookup failed: ${result.error.code}`);
-    }
+  if (sessions.error) {
+    throw new Error(`practice lookup failed: ${sessions.error.code}`);
   }
 
   return (
@@ -77,8 +85,8 @@ export default async function PracticePage() {
       </div>
 
       <StartPracticeForm
-        subjects={subjects.data ?? []}
-        chapters={(chapters.data ?? []).map((chapter) => ({
+        subjects={subjects}
+        chapters={chapters.map((chapter) => ({
           id: chapter.id,
           subjectId: chapter.subject_id,
           name: chapter.name,
@@ -97,11 +105,7 @@ export default async function PracticePage() {
                 className="flex flex-wrap items-center justify-between gap-2 p-3"
               >
                 <span>
-                  {new Date(session.started_at).toLocaleDateString("en-IN", {
-                    day: "numeric",
-                    month: "short",
-                    year: "numeric",
-                  })}
+                  {formatDateIst(session.started_at)}
                   {": "}
                   {session.total_questions} question
                   {session.total_questions === 1 ? "" : "s"}

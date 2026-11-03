@@ -130,7 +130,7 @@ export async function confirmImport(
     return {
       ok: false,
       error:
-        "The result changed since the preview (the file or the stored questions are different). Check the file again.",
+        "The result changed since the preview (the file or the stored questions are different). Choose the file again and check it.",
     };
   }
   if (result.valid.length === 0) {
@@ -163,7 +163,16 @@ export async function confirmImport(
       return {
         ok: false,
         error:
-          "A subject or chapter changed while the file was importing. Nothing was imported. Check the file again.",
+          "A subject or chapter changed while the file was importing. Nothing was imported. Choose the file again and check it.",
+      };
+    }
+    // Another import stored one of these questions between the check and the insert:
+    // the function refuses the whole batch (migration 8).
+    if (error.code === "23505") {
+      return {
+        ok: false,
+        error:
+          "Some of these questions were added while the file was importing, so nothing was imported. Choose the file again and check it.",
       };
     }
     return fail("question-import", error);

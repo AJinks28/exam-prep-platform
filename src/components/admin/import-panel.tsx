@@ -12,7 +12,13 @@ import {
   type ImportOutcome,
   type ImportPreview,
 } from "@/app/admin/questions/import/actions";
+import { CONNECTION_ERROR, isRedirectError } from "@/lib/client-errors";
 import { MAX_FILE_BYTES } from "@/lib/import/limits";
+
+// The browser cannot send a file that was edited, moved or saved again after it was
+// chosen (Chrome refuses it). The panel keeps the File it was given, so the person has
+// to choose it again.
+const SEND_ERROR = `The file could not be sent. ${CONNECTION_ERROR} If you changed the file after choosing it, choose it again.`;
 
 const plural = (count: number, word: string) =>
   `${count.toLocaleString("en-IN")} ${word}${count === 1 ? "" : "s"}`;
@@ -45,13 +51,19 @@ export function ImportPanel() {
     const data = new FormData();
     data.set("file", file);
     startTransition(async () => {
-      const result = await previewImport(data);
-      if (result.ok) {
-        setPreview(result.data);
-        setError(null);
-      } else {
+      try {
+        const result = await previewImport(data);
+        if (result.ok) {
+          setPreview(result.data);
+          setError(null);
+        } else {
+          setPreview(null);
+          setError(result.error);
+        }
+      } catch (e) {
+        if (isRedirectError(e)) throw e;
         setPreview(null);
-        setError(result.error);
+        setError(SEND_ERROR);
       }
     });
   }
@@ -62,17 +74,27 @@ export function ImportPanel() {
     data.set("file", file);
     data.set("expectedValid", String(preview.valid));
     startTransition(async () => {
-      const result = await confirmImport(data);
-      if (result.ok) {
-        setOutcome(result.data);
+      try {
+        const result = await confirmImport(data);
+        if (result.ok) {
+          setOutcome(result.data);
+          setPreview(null);
+          setError(null);
+          setFile(null);
+          setInputKey((key) => key + 1);
+        } else {
+          // Whatever went wrong, the preview is out of date: ask for a new check.
+          setPreview(null);
+          setError(result.error);
+        }
+      } catch (e) {
+        if (isRedirectError(e)) throw e;
+        // The import may or may not have reached the database: say so, and let the
+        // duplicate check on the next "Check file" show what was stored.
         setPreview(null);
-        setError(null);
-        setFile(null);
-        setInputKey((key) => key + 1);
-      } else {
-        // Whatever went wrong, the preview is out of date: ask for a new check.
-        setPreview(null);
-        setError(result.error);
+        setError(
+          `${SEND_ERROR} If the import may have gone through, check the file again: questions already stored are listed as duplicates and are not imported twice.`,
+        );
       }
     });
   }
@@ -84,7 +106,7 @@ export function ImportPanel() {
           <AlertDescription role="status">
             Imported {plural(outcome.imported, "question")}.
             {outcome.skipped > 0
-              ? ` ${plural(outcome.skipped, "row")} with problems ${outcome.skipped === 1 ? "was" : "were"} skipped. Fix ${outcome.skipped === 1 ? "it" : "them"} in the file and upload the file again: the questions already imported are recognised and left out.`
+              ? ` ${plural(outcome.skipped, "row")} with problems ${outcome.skipped === 1 ? "was" : "were"} skipped. Fix ${outcome.skipped === 1 ? "it" : "them"} in the file, choose it again and check it: the questions already imported are recognised and left out.`
               : ""}
           </AlertDescription>
         </Alert>
@@ -178,8 +200,8 @@ export function ImportPanel() {
               {preview.issueCount > preview.issues.length ? (
                 <p className="text-muted-foreground text-sm">
                   Showing the first{" "}
-                  {preview.issues.length.toLocaleString("en-IN")}. Fix these and
-                  check the file again to see the rest.
+                  {preview.issues.length.toLocaleString("en-IN")}. Fix these,
+                  choose the file again and check it to see the rest.
                 </p>
               ) : null}
             </div>
@@ -224,8 +246,8 @@ export function ImportPanel() {
             </div>
           ) : (
             <p className="text-sm">
-              Nothing can be imported yet. Fix the problems in the file and
-              check it again.
+              Nothing can be imported yet. Fix the problems in the file, choose
+              it again and check it.
             </p>
           )}
         </section>

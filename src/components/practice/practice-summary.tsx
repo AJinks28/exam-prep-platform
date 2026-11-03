@@ -2,7 +2,7 @@ import Link from "next/link";
 import { BookmarkButton } from "@/components/practice/bookmark-button";
 import { Button } from "@/components/ui/button";
 import type { Reveal } from "@/app/(student)/practice/actions";
-import { accuracyPercent } from "@/lib/practice/rules";
+import { accuracyPercent, keyChangedSince } from "@/lib/practice/rules";
 
 export type SummaryItem = {
   id: string;
@@ -109,6 +109,12 @@ export function PracticeSummary({
                   <p className="text-muted-foreground whitespace-pre-line">
                     {item.reveal.explanation}
                   </p>
+                  {keyChangedSince(item.reveal) ? (
+                    <p className="text-muted-foreground">
+                      The answer key for this question was corrected after you
+                      answered. Your score for this session was not changed.
+                    </p>
+                  ) : null}
                 </>
               ) : (
                 <p className="text-muted-foreground">Skipped.</p>

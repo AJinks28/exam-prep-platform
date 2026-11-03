@@ -4,7 +4,7 @@ import { difficulties, statuses } from "@/lib/validation/questions";
 export const PAGE_SIZE = 25;
 const MAX_SEARCH_LENGTH = 100;
 
-export type QuestionListParams = {
+type QuestionListParams = {
   subject?: string;
   chapter?: string;
   difficulty?: (typeof difficulties)[number];

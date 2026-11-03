@@ -10,10 +10,15 @@ import {
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { BookmarkButton } from "@/components/practice/bookmark-button";
 import { Button } from "@/components/ui/button";
-import { answerState, firstUnansweredIndex } from "@/lib/practice/rules";
+import { CONNECTION_ERROR, isRedirectError } from "@/lib/client-errors";
+import {
+  answerState,
+  firstUnansweredIndex,
+  keyChangedSince,
+} from "@/lib/practice/rules";
 import { cn } from "@/lib/utils";
 
-export type SessionQuestion = {
+type SessionQuestion = {
   id: string;
   stem: string;
   difficulty: string;
@@ -93,16 +98,24 @@ export function PracticeSession({
   function check() {
     if (!choice) return;
     setError(null);
+    // The question the answer belongs to, fixed now: the student may move on while the
+    // request is in flight, and a failure must not appear under another question.
+    const questionId = question.id;
     startTransition(async () => {
-      const result = await checkAnswer({
-        attemptId,
-        questionId: question.id,
-        selected: choice,
-      });
-      if (result.ok) {
-        setReveals((current) => ({ ...current, [question.id]: result.data }));
-      } else {
-        setError(result.error);
+      try {
+        const result = await checkAnswer({
+          attemptId,
+          questionId,
+          selected: choice,
+        });
+        if (result.ok) {
+          setReveals((current) => ({ ...current, [questionId]: result.data }));
+        } else {
+          setError(result.error);
+        }
+      } catch (e) {
+        if (isRedirectError(e)) throw e;
+        setError(CONNECTION_ERROR);
       }
     });
   }
@@ -130,6 +143,7 @@ export function PracticeSession({
               key={q.id}
               type="button"
               onClick={() => goTo(i)}
+              disabled={pending}
               aria-label={`Question ${i + 1}, ${stateLabel[state]}`}
               aria-current={i === index ? "step" : undefined}
               className={cn(
@@ -230,6 +244,12 @@ export function PracticeSession({
                 : `Not quite. The correct answer is ${reveal.correctOption}.`}
             </p>
             <p className="whitespace-pre-line">{reveal.explanation}</p>
+            {keyChangedSince(reveal) ? (
+              <p className="text-muted-foreground">
+                The answer key for this question was corrected after you
+                answered. Your score for this session was not changed.
+              </p>
+            ) : null}
           </div>
         ) : (
           <Button
@@ -321,8 +341,13 @@ function FinishButton({
         disabled={pending}
         onClick={() =>
           startTransition(async () => {
-            const result = await finishPractice(attemptId);
-            if (!result.ok) setError(result.error);
+            try {
+              const result = await finishPractice(attemptId);
+              if (!result.ok) setError(result.error);
+            } catch (e) {
+              if (isRedirectError(e)) throw e;
+              setError(CONNECTION_ERROR);
+            }
           })
         }
         className="max-md:h-11"

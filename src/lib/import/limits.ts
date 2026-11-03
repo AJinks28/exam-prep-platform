@@ -10,3 +10,10 @@ export const MAX_ZIP_ENTRIES = 100;
 
 // How many problems the preview lists (the rest are only counted).
 export const MAX_LISTED_ISSUES = 200;
+
+// A sheet is read into rows padded to its widest row, so one cell far to the right
+// (column XFD is 16,384) would make every row that wide. Questions use 12 columns.
+export const MAX_COLUMNS = 100;
+
+// Blank lines or rows between questions are allowed, up to this many.
+export const MAX_BLANK_ROWS = 5000;

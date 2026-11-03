@@ -24,7 +24,7 @@ export function accuracyPercent(correct: number, incorrect: number): number {
   return Math.round((correct / answered) * 1000) / 10;
 }
 
-export type AnswerState = "unanswered" | "correct" | "incorrect";
+type AnswerState = "unanswered" | "correct" | "incorrect";
 
 // A question's state from what is known of its answer.
 export function answerState(answer: {
@@ -35,36 +35,16 @@ export function answerState(answer: {
   return answer.isCorrect ? "correct" : "incorrect";
 }
 
-export type PracticeSummary = {
-  total: number;
-  answered: number;
-  correct: number;
-  incorrect: number;
-  skipped: number;
-  accuracy: number;
-};
-
-// Totals for a list of questions. Skipped means never answered, which is also how
-// the database counts it when the session is finished.
-export function summarize(
-  answers: readonly { selected: string | null; isCorrect: boolean | null }[],
-): PracticeSummary {
-  let correct = 0;
-  let incorrect = 0;
-  for (const answer of answers) {
-    const state = answerState(answer);
-    if (state === "correct") correct += 1;
-    if (state === "incorrect") incorrect += 1;
-  }
-  const answered = correct + incorrect;
-  return {
-    total: answers.length,
-    answered,
-    correct,
-    incorrect,
-    skipped: answers.length - answered,
-    accuracy: accuracyPercent(correct, incorrect),
-  };
+// An admin can correct an answer key after a student has answered. The answer was
+// judged against the key as it was then (and the session's counts were fixed from
+// that), while the key shown now is the current one. They disagree when judging the
+// stored answer against today's key gives the opposite result.
+export function keyChangedSince(reveal: {
+  selected: string;
+  isCorrect: boolean;
+  correctOption: string;
+}): boolean {
+  return reveal.isCorrect !== (reveal.selected === reveal.correctOption);
 }
 
 // Where to open a resumed session: the first question not yet answered, or the

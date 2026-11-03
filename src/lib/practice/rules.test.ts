@@ -6,7 +6,7 @@ import {
   firstUnansweredIndex,
   MAX_QUESTION_COUNT,
   normalizeCount,
-  summarize,
+  keyChangedSince,
 } from "@/lib/practice/rules";
 import {
   attemptIdSchema,
@@ -73,52 +73,25 @@ describe("answerState", () => {
   });
 });
 
-describe("summarize", () => {
-  it("counts correct, incorrect and skipped, and applies the accuracy formula", () => {
-    const result = summarize([
-      { selected: "A", isCorrect: true },
-      { selected: "B", isCorrect: true },
-      { selected: "C", isCorrect: false },
-      { selected: null, isCorrect: null },
-      { selected: null, isCorrect: null },
-    ]);
-    expect(result).toEqual({
-      total: 5,
-      answered: 3,
-      correct: 2,
-      incorrect: 1,
-      skipped: 2,
-      accuracy: 66.7,
-    });
+describe("keyChangedSince", () => {
+  it("is false while the stored judgement and today's key agree", () => {
+    expect(
+      keyChangedSince({ selected: "A", isCorrect: true, correctOption: "A" }),
+    ).toBe(false);
+    expect(
+      keyChangedSince({ selected: "B", isCorrect: false, correctOption: "A" }),
+    ).toBe(false);
   });
 
-  it("does not count skipped questions in the accuracy", () => {
-    const result = summarize([
-      { selected: "A", isCorrect: true },
-      { selected: null, isCorrect: null },
-    ]);
-    expect(result.accuracy).toBe(100);
-    expect(result.skipped).toBe(1);
-  });
-
-  it("handles an empty session and an untouched one", () => {
-    expect(summarize([])).toMatchObject({ total: 0, skipped: 0, accuracy: 0 });
-    expect(summarize([{ selected: null, isCorrect: null }])).toMatchObject({
-      answered: 0,
-      skipped: 1,
-      accuracy: 0,
-    });
-  });
-
-  it("always adds up: correct + incorrect + skipped = total", () => {
-    const answers = [
-      { selected: "A", isCorrect: true },
-      { selected: "B", isCorrect: false },
-      { selected: null, isCorrect: null },
-      { selected: "C", isCorrect: false },
-    ];
-    const r = summarize(answers);
-    expect(r.correct + r.incorrect + r.skipped).toBe(r.total);
+  it("is true when the key was corrected after the answer was judged", () => {
+    // Judged wrong against key A; the key is now B and the student had answered B.
+    expect(
+      keyChangedSince({ selected: "B", isCorrect: false, correctOption: "B" }),
+    ).toBe(true);
+    // Judged right against key A; the key is now B.
+    expect(
+      keyChangedSince({ selected: "A", isCorrect: true, correctOption: "B" }),
+    ).toBe(true);
   });
 });
 

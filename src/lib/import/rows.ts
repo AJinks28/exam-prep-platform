@@ -2,7 +2,7 @@ import { questionSchema } from "@/lib/validation/questions";
 
 // Columns of the upload file (section 13). `status` is optional: a question is
 // imported as published unless the file says draft.
-export const REQUIRED_COLUMNS = [
+const REQUIRED_COLUMNS = [
   "subject",
   "chapter",
   "question",
@@ -11,12 +11,6 @@ export const REQUIRED_COLUMNS = [
   "correct_option",
   "explanation",
   "difficulty",
-] as const;
-export const OPTIONAL_COLUMNS = [
-  "option_c",
-  "option_d",
-  "option_e",
-  "status",
 ] as const;
 // The order of the downloadable template.
 export const TEMPLATE_COLUMNS = [

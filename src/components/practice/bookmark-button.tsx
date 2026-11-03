@@ -5,6 +5,7 @@ import { useState, useTransition } from "react";
 import { Bookmark } from "lucide-react";
 import { setBookmark } from "@/app/(student)/bookmarks/actions";
 import { Button } from "@/components/ui/button";
+import { CONNECTION_ERROR, isRedirectError } from "@/lib/client-errors";
 
 type ToggleProps = {
   questionId: string;
@@ -27,12 +28,17 @@ export function BookmarkButton({
   function toggle() {
     setError(null);
     startTransition(async () => {
-      const result = await setBookmark({ questionId, saved: !saved });
-      if (result.ok) {
-        setSaved(result.data.saved);
-        onChange?.(result.data.saved);
-      } else {
-        setError(result.error);
+      try {
+        const result = await setBookmark({ questionId, saved: !saved });
+        if (result.ok) {
+          setSaved(result.data.saved);
+          onChange?.(result.data.saved);
+        } else {
+          setError(result.error);
+        }
+      } catch (e) {
+        if (isRedirectError(e)) throw e;
+        setError(CONNECTION_ERROR);
       }
     });
   }
@@ -76,9 +82,14 @@ export function RemoveBookmarkButton({ questionId }: { questionId: string }) {
         onClick={() => {
           setError(null);
           startTransition(async () => {
-            const result = await setBookmark({ questionId, saved: false });
-            if (result.ok) router.refresh();
-            else setError(result.error);
+            try {
+              const result = await setBookmark({ questionId, saved: false });
+              if (result.ok) router.refresh();
+              else setError(result.error);
+            } catch (e) {
+              if (isRedirectError(e)) throw e;
+              setError(CONNECTION_ERROR);
+            }
           });
         }}
         className="max-md:h-11"

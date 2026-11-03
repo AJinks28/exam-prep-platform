@@ -116,6 +116,14 @@ describe("questionSchema: options", () => {
     ).toMatchObject({ optionB: ["Same as option A."] });
   });
 
+  it("treats different spacing inside an option as the same text", () => {
+    expect(
+      errorsOf({ ...valid, optionA: "Four  km", optionB: "four km" }),
+    ).toMatchObject({
+      optionB: ["Same as option A."],
+    });
+  });
+
   it("rejects an option over 500 characters", () => {
     expect(errorsOf({ ...valid, optionA: "x".repeat(501) })).toHaveProperty(
       "optionA",

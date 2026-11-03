@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
+import { CONNECTION_ERROR, isRedirectError } from "@/lib/client-errors";
 import {
   DEFAULT_QUESTION_COUNT,
   MAX_QUESTION_COUNT,
@@ -31,9 +32,14 @@ export function StartPracticeForm({ subjects, chapters }: Props) {
     const data = new FormData(event.currentTarget);
     setError(null);
     startTransition(async () => {
-      // On success the action redirects to the session and never returns.
-      const result = await startPractice(data);
-      if (result && !result.ok) setError(result.error);
+      try {
+        // On success the action redirects to the session and never returns.
+        const result = await startPractice(data);
+        if (result && !result.ok) setError(result.error);
+      } catch (e) {
+        if (isRedirectError(e)) throw e;
+        setError(CONNECTION_ERROR);
+      }
     });
   }
 
