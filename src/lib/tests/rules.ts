@@ -71,3 +71,15 @@ export function retryDelayMs(failures: number): number {
   const index = Math.min(Math.max(failures, 1), RETRY_DELAYS_MS.length) - 1;
   return RETRY_DELAYS_MS[index];
 }
+
+// "Mathematics / Algebra", "Physics", or "All subjects" for a mock test with no
+// subject. Chapter and subject names are null when the row is hidden or absent.
+export function testScopeLabel(scope: {
+  subjectName: string | null;
+  chapterName: string | null;
+}): string {
+  if (scope.subjectName && scope.chapterName) {
+    return `${scope.subjectName} / ${scope.chapterName}`;
+  }
+  return scope.subjectName ?? scope.chapterName ?? "All subjects";
+}

@@ -6,6 +6,7 @@ import {
   navigatorState,
   remainingMs,
   retryDelayMs,
+  testScopeLabel,
   timeWarning,
 } from "@/lib/tests/rules";
 
@@ -106,5 +107,19 @@ describe("retryDelayMs", () => {
   it("treats zero or a negative count as the first failure", () => {
     expect(retryDelayMs(0)).toBe(1000);
     expect(retryDelayMs(-3)).toBe(1000);
+  });
+});
+
+describe("testScopeLabel", () => {
+  it("names the chapter under its subject, a subject alone, or every subject", () => {
+    expect(
+      testScopeLabel({ subjectName: "Maths", chapterName: "Algebra" }),
+    ).toBe("Maths / Algebra");
+    expect(testScopeLabel({ subjectName: "Physics", chapterName: null })).toBe(
+      "Physics",
+    );
+    expect(testScopeLabel({ subjectName: null, chapterName: null })).toBe(
+      "All subjects",
+    );
   });
 });
