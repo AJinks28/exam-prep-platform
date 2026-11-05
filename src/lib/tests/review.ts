@@ -37,6 +37,8 @@ export type ReviewItem = {
   // The key was corrected after the test was judged: the stored score is unchanged.
   keyChanged: boolean;
   bookmarked: boolean;
+  // The student has an open report on this question.
+  reported: boolean;
 };
 
 export function buildReview(input: {
@@ -44,6 +46,7 @@ export function buildReview(input: {
   questions: readonly Question[];
   keys: readonly Key[];
   bookmarked: ReadonlySet<string>;
+  reported: ReadonlySet<string>;
 }): { items: ReviewItem[]; unavailable: number } {
   const questionById = new Map(input.questions.map((q) => [q.id, q]));
   const keyById = new Map(input.keys.map((k) => [k.question_id, k]));
@@ -75,6 +78,7 @@ export function buildReview(input: {
           correctOption: key.correct_option,
         }),
       bookmarked: input.bookmarked.has(question.id),
+      reported: input.reported.has(question.id),
     });
   }
   return { items, unavailable: input.rows.length - items.length };

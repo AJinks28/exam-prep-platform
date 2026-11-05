@@ -77,6 +77,21 @@ export default async function PracticeSessionPage(
   }
   const bookmarked = new Set(bookmarkRows.map((b) => b.question_id));
 
+  // Questions the student already has an open report on (their own rows).
+  const { data: reportRows, error: reportsError } = await supabase
+    .from("question_reports")
+    .select("question_id")
+    .eq("user_id", user.id)
+    .eq("status", "open")
+    .in(
+      "question_id",
+      questionRows.map((q) => q.id),
+    );
+  if (reportsError) {
+    throw new Error(`reports lookup failed: ${reportsError.code}`);
+  }
+  const reported = new Set(reportRows.map((r) => r.question_id));
+
   // The key of the questions this student has ANSWERED, and only those (AC-TEST-07).
   // Read with the admin client, after the ownership check above.
   const answeredIds = rows
@@ -128,6 +143,7 @@ export default async function PracticeSessionPage(
       options: options.data,
       reveal: reveals[question.id] ?? null,
       bookmarked: bookmarked.has(question.id),
+      reported: reported.has(question.id),
     });
   }
   const unavailable = rows.length - items.length;
@@ -145,6 +161,7 @@ export default async function PracticeSessionPage(
         initialReveals={reveals}
         unavailable={unavailable}
         initialBookmarks={[...bookmarked]}
+        initialReported={[...reported]}
       />
     );
   }

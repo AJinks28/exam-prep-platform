@@ -28,7 +28,7 @@ npm run typecheck && npm run lint && npm test
 
 - If any identity line does not match, stop and tell the owner. Never repair it by editing global git config, the remote or the identity.
 - If `node_modules` is missing: `npm ci`. If `.env.local` is missing, the owner creates it from `.env.example` (README step 3).
-- Baseline after the Week 2 merge (`main` at `770ef2c`, 277 unit tests; 333 with W3-01 to W3-03): 8 migrations (9 with W3-02), the RLS proof has 219 checks (289 with W3-02) (`npm run test:rls`, development project only), lint, typecheck, format check and build pass, `npm audit --omit=dev` finds nothing.
+- Baseline after the Week 2 merge (`main` at `770ef2c`, 277 unit tests; 348 with W3-01 to W3-04): 8 migrations (9 with W3-02), the RLS proof has 219 checks (289 with W3-02) (`npm run test:rls`, development project only), lint, typecheck, format check and build pass, `npm audit --omit=dev` finds nothing.
 - Then branch from an up-to-date `main` for the first task: `git switch main && git pull --ff-only` is fine for syncing, merging into `main` is not.
 
 ## 3. Hard rules (the owner has stated these; do not relitigate)
@@ -83,22 +83,22 @@ Definition of done is section 17. AC ids in section 18 are the acceptance criter
 src/app/(marketing)/   homepage (page.tsx), layout with header and footer
 src/app/(auth)/        login, register, forgot-password, reset-password pages
 src/app/(student)/     layout.tsx (student header, sticky from 768 px), dashboard/ (placeholder until W3-05),
-                       tests/ (list, [testId] details and Start, actions.ts), attempts/[attemptId]/ (the timed test; a finished one goes to its result),
+                       tests/ (list, [testId] details and Start, actions.ts), reports/ (actions.ts: reportQuestion), attempts/[attemptId]/ (the timed test; a finished one goes to its result),
                        results/[attemptId]/ (the result and review of an ended test),
                        practice/ (start page, [attemptId] session and summary, actions.ts), bookmarks/ (list, actions.ts)
 src/app/admin/         admin console: layout.tsx (guard, header, sidebar), page.tsx (overview placeholder),
                        subjects/ (list, [id], actions.ts), questions/ (list, new, [id], actions.ts, import/ with template/),
-                       tests/ (list, new, [id], actions.ts)
+                       tests/ (list, new, [id], actions.ts), reports/ (list, actions.ts)
 src/app/auth/          confirm/route.ts (email links), signout/route.ts (cleans up broken sessions)
 src/proxy.ts           Next 16 proxy: refreshes the session, cookie-only route guards (no DB calls)
 src/lib/auth/          actions.ts, require-user.ts, device.ts, device-token.ts, session-health.ts,
                        route-guards.ts, redirect.ts, stale-signup.ts (+ tests)
 src/lib/supabase/      server.ts (user client, RLS), admin.ts (service role), proxy.ts, cookie-options.ts,
                        fetch-all.ts (pages past PostgREST's 1,000-row cap)
-src/lib/validation/    zod schemas: auth.ts, catalog.ts, questions.ts, practice.ts, tests.ts
+src/lib/validation/    zod schemas: auth.ts, catalog.ts, questions.ts, practice.ts, tests.ts, attempts.ts, reports.ts
 src/lib/admin/         nav.ts (menu items: add one per new page), catalog.ts (slug, ordering rules), question-list.ts
                        (filters, search, paging), results.ts (shared action results), catalog-options.ts, existing-stems.ts,
-                       test-rules.ts (limits, canPublish, matchFilters), test-matching.ts (the matching count)
+                       test-rules.ts (limits, canPublish, matchFilters), test-matching.ts (the matching count), report-list.ts (reports list address)
 src/lib/import/        bulk upload: file.ts (format from the bytes, sanitizeXlsx, sheet measuring, CSV), rows.ts
                        (headers, name matching, the question schema, duplicates), template.ts, limits.ts (+ tests)
 src/lib/practice/      rules.ts (count, accuracy, answer states, key-corrected rule)
@@ -109,7 +109,7 @@ src/lib/env.ts         validated env, server-only
 src/lib/format.ts      rupees (en-IN), plan lengths, dates in IST;  src/lib/marketing/data.ts homepage queries
 src/components/ui/     shadcn (radix, neutral): alert, button, card, input, label; hand-written select and textarea
 src/components/admin/  admin-nav (sidebar, mobile menu), catalog-form, row-action, question-form, test-form, import-panel
-src/components/practice/  start-practice-form, practice-session (client), practice-summary, bookmark-button
+src/components/practice/  start-practice-form, practice-session (client), practice-summary, bookmark-button, report-button
 src/components/tests/     start-test-button, test-session (the timed test, client), test-results
 src/components/auth/   forms (useActionState) + form-field + use-saved-fields
 src/components/marketing/  header, mobile nav, footer, section
@@ -195,6 +195,9 @@ Tell them: read-only, no `gh`, no database calls, never read `.env*`, verify cla
 - **`Date.now()` is not a clock for a countdown**: the person can change it. Use the server's time plus `performance.now()` (`src/lib/tests/rules.ts`).
 - **RLS lets an admin read other users' own-rows tables** (`bookmarks`, `attempts`, `question_reports`: the `*_select_admin` policies). A page that says "the student's own rows (RLS)" is wrong for an admin: add `.eq("user_id", user.id)`. Found in the W3-03 review; the Week 2 bookmark reads had the same flaw.
 - **`.in("id", ids)` puts every id in the URL**: 200 uuids are about 8,000 characters, near common gateway limits. Use `inChunks` (`src/lib/supabase/in-chunks.ts`).
+- **A message inside a row that is refreshed away is never seen**: `RowAction` shows an error under its button, but an action that calls `refresh()` before returning an error removes the row (and the message) first. Refresh only on success when the failure is a "someone else got there first" message.
+- **Long unbroken text overflows on a phone**: a reason of 1,000 characters with no spaces made a list scroll sideways. User-typed text in a list needs `break-words`.
+- **Return focus when a form closes**: a form that unmounts on Cancel, Escape or success leaves focus on the page; send it back to the trigger, or to the confirmation message after a success (`report-button.tsx`).
 - **A zsh glob with no match aborts the whole command** (`grep --include=*.ts` hit this); quote the pattern.
 
 ## 9. What Weeks 1 and 2 built (reference; the descriptions say what exists and how it works)
@@ -221,6 +224,8 @@ Status: Week 2 (W2-01 to W2-06) was independently reviewed (3 Nov, DEC-48) and m
 **W3-02 Timed test engine: done 2026-11-03, independently reviewed (DEC-50, RISK-22).** Migration 9 (`start_test_attempt`, `save_test_answer`, `submit_test_attempt`, `finalise_expired_attempts` and the `close_test_attempt` helper, all `service_role` only). Actions in `src/app/(student)/tests/actions.ts` (`startTest`, `saveAnswer`, `submitTest`, `serverClock`) start with `requireUser()` and use the admin client; pages `/tests`, `/tests/[testId]`, `/attempts/[attemptId]`; the client is `src/components/tests/test-session.tsx`. How it works: the deadline and the 5 second grace are the database's; every page that shows a test or an attempt finalises the student's expired tests first (`src/lib/tests/finalise.ts`, which also returns the database clock); the page counts down from that clock re-measured over a round trip every 30 seconds, on `performance.now()`; saves go through one queue with one retry timer; the final submit carries only the answers changed on this page and not yet confirmed (never the whole page: a stale tab would overwrite newer answers); a finished attempt goes to `/results/[id]`.
 
 **W3-03 Results and per-question review: done 2026-11-05, independently reviewed (DEC-51).** No migration. `/results/[attemptId]` (`src/app/(student)/results/[attemptId]/page.tsx`, `src/components/tests/test-results.tsx`, the pure join in `src/lib/tests/review.ts`): finalises first, checks ownership and that the test has ended (a running one is redirected before the answer key is read), then reads the judged answers and the key with the admin client in groups of ids (`inChunks`). It shows the key of skipped questions too (the test is over; a practice summary does not). **For W3-04:** put the Report button next to `BookmarkButton` in `test-results.tsx`, the practice summary and the practice session (`BookmarkButton` takes `questionNumber` for its accessible name; do the same for Report). **Every read of `bookmarks` (and any other own-rows table an admin can also read) must name `user_id`**: RLS lets an admin read everyone's rows.
+
+**W3-04 Report-a-question and `/admin/reports`: done 2026-11-05, independently reviewed (DEC-52, RISK-23).** No migration. The student side: `reportQuestion` in `src/app/(student)/reports/actions.ts` (the student's own client; the schema is `src/lib/validation/reports.ts`) and `ReportButton` (`src/components/practice/report-button.tsx`), next to `BookmarkButton` in the practice session, the practice summary and `test-results.tsx`; the pages pass the student's own open reports (`reported`). The admin side: `/admin/reports` (`src/app/admin/reports/`, address helpers in `src/lib/admin/report-list.ts`); the two embeds of `profiles` name their foreign key (`reporter:profiles!question_reports_user_id_fkey`, `resolver:profiles!question_reports_resolved_by_fkey`). **For W3-05:** read the student's own tables with `user_id` named.
 
 ## 10. Week 3 plan (the owner's demo to the client is Fri 13 Nov)
 
@@ -250,7 +255,7 @@ Order: W3-01 to W3-07 in section 19 of the approach doc. The project is ahead of
 
 **W3-03 Results and per-question review (AC-TEST-06): DONE, see section 9.** Original plan: `/results/[attemptId]`: only for a submitted or expired attempt (otherwise send the student to the attempt page). Score = `correct_count`, correct, incorrect, skipped, accuracy by the section 8 formula, and a per-question review with the student's answer, the correct answer, the explanation and the difficulty badge, with the bookmark button (and the report button once W3-04 exists). Read the key with the admin client after the ownership and status check, as the practice page does. Reuse `keyChangedSince`.
 
-**W3-04 Report-a-question (AC-TEST-08, second half) and `/admin/reports`.** A Report button next to Bookmark on practice questions, the practice summary and the results page; a short reason (1 to 1000 characters) inserted through the student's own client (RLS). A second open report for the same question gives the unique-index `23505`: say it is already reported. `/admin/reports` (menu entry): open reports first, with the question text, the reason, who reported it and when, a link to edit the question, and Resolve and Dismiss buttons (update `status`, `resolved_by`, `resolved_at` through the admin policy). Remember RISK-20(d): correcting an answer key does not re-judge finished sessions.
+**W3-04 Report-a-question (AC-TEST-08, second half) and `/admin/reports`: DONE, see section 9.** Original plan: A Report button next to Bookmark on practice questions, the practice summary and the results page; a short reason (1 to 1000 characters) inserted through the student's own client (RLS). A second open report for the same question gives the unique-index `23505`: say it is already reported. `/admin/reports` (menu entry): open reports first, with the question text, the reason, who reported it and when, a link to edit the question, and Resolve and Dismiss buttons (update `status`, `resolved_by`, `resolved_at` through the admin policy). Remember RISK-20(d): correcting an answer key does not re-judge finished sessions.
 
 **W3-05 Student dashboard (AC-TEST-09).** Replace the placeholder `/dashboard`. Subscription status (active until a date, expired, none), subjects with progress, MCQs attempted, correct and incorrect totals, accuracy %, overall progress %, recent tests, bookmarks (count and link) and performance history (a per-attempt list or a small chart), using the section 8 formulas. Aggregates come from SQL, not the browser; students cannot read `is_correct`, so use a `service_role`-only function that takes the session's user id (the established pattern), or a `security_invoker` view only if it never needs `is_correct`. Write the definitions down as a decision before coding: "attempted" counts answered questions in finished practice sessions and submitted or expired tests; progress is distinct published questions answered at least once divided by all published questions (also per subject).
 

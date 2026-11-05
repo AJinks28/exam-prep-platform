@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { BookmarkButton } from "@/components/practice/bookmark-button";
+import { ReportButton } from "@/components/practice/report-button";
 import { Button } from "@/components/ui/button";
 import { accuracyPercent } from "@/lib/practice/rules";
 import type { ReviewItem } from "@/lib/tests/review";
@@ -171,11 +172,18 @@ export function TestResults({
                   was marked. Your score was not changed.
                 </p>
               ) : null}
-              <BookmarkButton
-                questionId={item.id}
-                initialSaved={item.bookmarked}
-                questionNumber={item.position}
-              />
+              <div className="flex flex-wrap items-start gap-2">
+                <BookmarkButton
+                  questionId={item.id}
+                  initialSaved={item.bookmarked}
+                  questionNumber={item.position}
+                />
+                <ReportButton
+                  questionId={item.id}
+                  initialReported={item.reported}
+                  questionNumber={item.position}
+                />
+              </div>
             </li>
           ))}
         </ol>

@@ -59,7 +59,7 @@ export default async function ResultsPage(
 
   // In groups of ids: 200 ids in one filter would make a URL of about 8,000
   // characters (see in-chunks.ts).
-  const [questionRows, keys, bookmarkRows] = await Promise.all([
+  const [questionRows, keys, bookmarkRows, reportRows] = await Promise.all([
     inChunks(questionIds, (group) =>
       admin
         .from("questions")
@@ -81,6 +81,16 @@ export default async function ResultsPage(
         .eq("user_id", user.id)
         .in("question_id", group),
     ),
+    // Questions the student has an open report on (their own rows; named for the
+    // same reason as the bookmarks).
+    inChunks(questionIds, (group) =>
+      supabase
+        .from("question_reports")
+        .select("question_id")
+        .eq("user_id", user.id)
+        .eq("status", "open")
+        .in("question_id", group),
+    ),
   ]);
 
   const questions = questionRows.map((question) => {
@@ -93,6 +103,7 @@ export default async function ResultsPage(
     questions,
     keys,
     bookmarked: new Set(bookmarkRows.map((b) => b.question_id)),
+    reported: new Set(reportRows.map((r) => r.question_id)),
   });
 
   return (
