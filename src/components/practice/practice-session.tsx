@@ -9,6 +9,7 @@ import {
 } from "@/app/(student)/practice/actions";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { BookmarkButton } from "@/components/practice/bookmark-button";
+import { ReportButton } from "@/components/practice/report-button";
 import { Button } from "@/components/ui/button";
 import { CONNECTION_ERROR, isRedirectError } from "@/lib/client-errors";
 import {
@@ -36,6 +37,8 @@ type Props = {
   unavailable: number;
   // Ids of the session's questions the student has bookmarked.
   initialBookmarks: string[];
+  // Ids of the session's questions the student has an open report on.
+  initialReported: string[];
 };
 
 const stateLabel = {
@@ -53,10 +56,12 @@ export function PracticeSession({
   initialReveals,
   unavailable,
   initialBookmarks,
+  initialReported,
 }: Props) {
   const [reveals, setReveals] = useState(initialReveals);
   // Kept here so the button shows the right state when you come back to a question.
   const [bookmarks, setBookmarks] = useState(() => new Set(initialBookmarks));
+  const [reported, setReported] = useState(() => new Set(initialReported));
   const [index, setIndex] = useState(() =>
     firstUnansweredIndex(
       questions.map((q) => ({
@@ -169,19 +174,29 @@ export function PracticeSession({
           <p className="text-muted-foreground text-xs capitalize">
             {question.difficulty}
           </p>
-          <BookmarkButton
-            key={question.id}
-            questionId={question.id}
-            initialSaved={bookmarks.has(question.id)}
-            onChange={(saved) =>
-              setBookmarks((current) => {
-                const next = new Set(current);
-                if (saved) next.add(question.id);
-                else next.delete(question.id);
-                return next;
-              })
-            }
-          />
+          <div className="flex flex-wrap items-start gap-2">
+            <BookmarkButton
+              key={question.id}
+              questionId={question.id}
+              initialSaved={bookmarks.has(question.id)}
+              onChange={(saved) =>
+                setBookmarks((current) => {
+                  const next = new Set(current);
+                  if (saved) next.add(question.id);
+                  else next.delete(question.id);
+                  return next;
+                })
+              }
+            />
+            <ReportButton
+              key={`report-${question.id}`}
+              questionId={question.id}
+              initialReported={reported.has(question.id)}
+              onReported={() =>
+                setReported((current) => new Set(current).add(question.id))
+              }
+            />
+          </div>
         </div>
         <p id="question-text" className="whitespace-pre-line">
           {question.stem}

@@ -41,6 +41,7 @@ describe("buildReview", () => {
       questions: [question("q1"), question("q2"), question("q3")],
       keys: [key("q1"), key("q2"), key("q3")],
       bookmarked: new Set(),
+      reported: new Set(),
     });
     expect(unavailable).toBe(0);
     expect(
@@ -58,6 +59,7 @@ describe("buildReview", () => {
       questions: [question("q1")],
       keys: [key("q1", "B")],
       bookmarked: new Set(),
+      reported: new Set(),
     });
     expect(items[0]).toMatchObject({
       state: "unanswered",
@@ -80,6 +82,7 @@ describe("buildReview", () => {
       questions: [question("q1"), question("q2"), question("q3")],
       keys: [key("q1", "B"), key("q2", "B"), key("q3", "A")],
       bookmarked: new Set(),
+      reported: new Set(),
     });
     expect(items.map((i) => i.keyChanged)).toEqual([true, true, false]);
   });
@@ -90,6 +93,7 @@ describe("buildReview", () => {
       questions: [{ ...question("q1"), difficulty: "hard", stem: "What?" }],
       keys: [{ question_id: "q1", correct_option: "A", explanation: "Since." }],
       bookmarked: new Set(),
+      reported: new Set(),
     });
     expect(items[0]).toMatchObject({
       stem: "What?",
@@ -105,20 +109,22 @@ describe("buildReview", () => {
       questions: [question("q1")],
       keys: [key("q1")],
       bookmarked: new Set(),
+      reported: new Set(),
     });
     expect(items[0].state).toBe("incorrect");
   });
 
-  it("carries the review mark and the bookmark", () => {
+  it("carries the review mark, the bookmark and the report", () => {
     const { items } = buildReview({
       rows: [row("q1", 1, "A", true, true), row("q2", 2, "A", true)],
       questions: [question("q1"), question("q2")],
       keys: [key("q1"), key("q2")],
       bookmarked: new Set(["q2"]),
+      reported: new Set(["q1"]),
     });
-    expect(items.map((i) => [i.marked, i.bookmarked])).toEqual([
-      [true, false],
-      [false, true],
+    expect(items.map((i) => [i.marked, i.bookmarked, i.reported])).toEqual([
+      [true, false, true],
+      [false, true, false],
     ]);
   });
 
@@ -132,6 +138,7 @@ describe("buildReview", () => {
       questions: [question("q1"), question("q3")],
       keys: [key("q1"), key("q2")],
       bookmarked: new Set(),
+      reported: new Set(),
     });
     expect(items.map((i) => i.id)).toEqual(["q1"]);
     expect(unavailable).toBe(2);
