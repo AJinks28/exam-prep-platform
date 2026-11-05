@@ -10,7 +10,7 @@ export const metadata: Metadata = { title: "Bookmarks" };
 const SHOWN = 100;
 
 export default async function BookmarksPage() {
-  await requireUser();
+  const user = await requireUser();
   const supabase = await createClient();
 
   const { data: subscribed, error: subscribedError } = await supabase.rpc(
@@ -20,11 +20,12 @@ export default async function BookmarksPage() {
     throw new Error(`subscription lookup failed: ${subscribedError.code}`);
   }
 
-  // The student's own rows only (RLS), counted whether or not they can read the
-  // questions behind them.
+  // The student's own rows only, counted whether or not they can read the questions
+  // behind them. RLS lets an admin read everyone's, so the user is named here too.
   const { count, error: countError } = await supabase
     .from("bookmarks")
-    .select("question_id", { count: "exact", head: true });
+    .select("question_id", { count: "exact", head: true })
+    .eq("user_id", user.id);
   if (countError) throw new Error(`bookmarks count failed: ${countError.code}`);
   const total = count ?? 0;
 
@@ -58,6 +59,7 @@ export default async function BookmarksPage() {
     .select(
       "question_id, created_at, questions(id, stem, difficulty, subjects(name), chapters(name))",
     )
+    .eq("user_id", user.id)
     .order("created_at", { ascending: false })
     .limit(SHOWN);
   if (error) throw new Error(`bookmarks lookup failed: ${error.code}`);

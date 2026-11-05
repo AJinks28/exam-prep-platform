@@ -62,10 +62,12 @@ export default async function PracticeSessionPage(
   }
   const questionById = new Map(questionRows.map((q) => [q.id, q]));
 
-  // Which of these questions the student has bookmarked (their own rows, by RLS).
+  // Which of these questions the student has bookmarked. RLS lets an admin read
+  // everyone's bookmarks, so the user is named here too.
   const { data: bookmarkRows, error: bookmarksError } = await supabase
     .from("bookmarks")
     .select("question_id")
+    .eq("user_id", user.id)
     .in(
       "question_id",
       questionRows.map((q) => q.id),

@@ -12,6 +12,8 @@ type ToggleProps = {
   initialSaved: boolean;
   // Lets a parent that owns a list of bookmarked ids keep it in step.
   onChange?: (saved: boolean) => void;
+  // In a long list, tells a screen reader which question the button is for.
+  questionNumber?: number;
 };
 
 // A toggle on a question (practice and the summary). Saves straight away; the
@@ -20,6 +22,7 @@ export function BookmarkButton({
   questionId,
   initialSaved,
   onChange,
+  questionNumber,
 }: ToggleProps) {
   const [saved, setSaved] = useState(initialSaved);
   const [error, setError] = useState<string | null>(null);
@@ -52,6 +55,11 @@ export function BookmarkButton({
         onClick={toggle}
         disabled={pending}
         aria-pressed={saved}
+        aria-label={
+          questionNumber === undefined
+            ? undefined
+            : `${saved ? "Bookmarked" : "Bookmark"} question ${questionNumber}`
+        }
         className="max-md:h-11"
       >
         <Bookmark aria-hidden="true" className={saved ? "fill-current" : ""} />

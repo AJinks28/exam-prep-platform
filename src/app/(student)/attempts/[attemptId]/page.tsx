@@ -1,10 +1,10 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { z } from "zod";
-import { TestFinished } from "@/components/tests/test-finished";
 import { TestSession } from "@/components/tests/test-session";
 import { requireUser } from "@/lib/auth/require-user";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { inChunks } from "@/lib/supabase/in-chunks";
 import { createClient } from "@/lib/supabase/server";
 import { finaliseExpiredAttempts } from "@/lib/tests/finalise";
 import { attemptIdSchema } from "@/lib/validation/practice";
@@ -30,9 +30,7 @@ export default async function AttemptPage(
   const supabase = await createClient();
   const { data: attempt, error } = await supabase
     .from("attempts")
-    .select(
-      "id, status, deadline_at, total_questions, correct_count, incorrect_count, skipped_count, tests(title)",
-    )
+    .select("id, status, deadline_at, tests(title)")
     .eq("id", parsedId.data)
     .eq("user_id", user.id)
     .eq("mode", "test")
@@ -42,18 +40,8 @@ export default async function AttemptPage(
 
   const title = attempt.tests?.title ?? "Test";
 
-  if (attempt.status !== "in_progress") {
-    return (
-      <TestFinished
-        title={title}
-        expired={attempt.status === "expired"}
-        total={attempt.total_questions}
-        correct={attempt.correct_count}
-        incorrect={attempt.incorrect_count}
-        skipped={attempt.skipped_count}
-      />
-    );
-  }
+  // Over (submitted, or the time ran out): the result page shows it.
+  if (attempt.status !== "in_progress") redirect(`/results/${attempt.id}`);
   if (!attempt.deadline_at) throw new Error("a test attempt has no deadline");
 
   // The student's own answers so far: the choices and the review marks, never
@@ -68,17 +56,14 @@ export default async function AttemptPage(
   // Question text and options only, never the answer key (AC-TEST-07). The admin
   // client, after the ownership check above, because a plan that ends mid-test must
   // not take the questions away: the test can be finished.
-  const { data: questionRows, error: questionsError } =
-    await createAdminClient()
-      .from("questions")
-      .select("id, stem, options")
-      .in(
-        "id",
-        rows.map((row) => row.question_id),
-      );
-  if (questionsError) {
-    throw new Error(`questions lookup failed: ${questionsError.code}`);
-  }
+  // In groups of ids: 200 ids in one filter would make a URL of about 8,000
+  // characters (see in-chunks.ts).
+  const admin = createAdminClient();
+  const questionRows = await inChunks(
+    rows.map((row) => row.question_id),
+    (group) =>
+      admin.from("questions").select("id, stem, options").in("id", group),
+  );
   const questionById = new Map(questionRows.map((q) => [q.id, q]));
 
   const questions = rows.flatMap((row) => {
