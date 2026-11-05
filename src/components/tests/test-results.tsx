@@ -152,6 +152,13 @@ export function TestResults({
                   );
                 })}
               </ul>
+              {item.selected !== null &&
+              !item.options.some((option) => option.key === item.selected) ? (
+                <p className="text-muted-foreground">
+                  You chose option {item.selected}, which has since been removed
+                  from this question.
+                </p>
+              ) : null}
               {item.state === "unanswered" ? (
                 <p className="text-muted-foreground">You skipped this one.</p>
               ) : null}
@@ -167,6 +174,7 @@ export function TestResults({
               <BookmarkButton
                 questionId={item.id}
                 initialSaved={item.bookmarked}
+                questionNumber={item.position}
               />
             </li>
           ))}

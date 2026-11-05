@@ -84,6 +84,31 @@ describe("buildReview", () => {
     expect(items.map((i) => i.keyChanged)).toEqual([true, true, false]);
   });
 
+  it("copies the question text, difficulty, options and explanation through", () => {
+    const { items } = buildReview({
+      rows: [row("q1", 1, "A", true)],
+      questions: [{ ...question("q1"), difficulty: "hard", stem: "What?" }],
+      keys: [{ question_id: "q1", correct_option: "A", explanation: "Since." }],
+      bookmarked: new Set(),
+    });
+    expect(items[0]).toMatchObject({
+      stem: "What?",
+      difficulty: "hard",
+      options,
+      explanation: "Since.",
+    });
+  });
+
+  it("treats an answer that was never judged as incorrect, not as correct", () => {
+    const { items } = buildReview({
+      rows: [row("q1", 1, "A", null)],
+      questions: [question("q1")],
+      keys: [key("q1")],
+      bookmarked: new Set(),
+    });
+    expect(items[0].state).toBe("incorrect");
+  });
+
   it("carries the review mark and the bookmark", () => {
     const { items } = buildReview({
       rows: [row("q1", 1, "A", true, true), row("q2", 2, "A", true)],

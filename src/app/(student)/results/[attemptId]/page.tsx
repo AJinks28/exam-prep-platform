@@ -4,6 +4,7 @@ import { z } from "zod";
 import { TestResults } from "@/components/tests/test-results";
 import { requireUser } from "@/lib/auth/require-user";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { inChunks } from "@/lib/supabase/in-chunks";
 import { createClient } from "@/lib/supabase/server";
 import { finaliseExpiredAttempts } from "@/lib/tests/finalise";
 import { buildReview } from "@/lib/tests/review";
@@ -56,28 +57,33 @@ export default async function ResultsPage(
   if (rowsError) throw new Error(`result lookup failed: ${rowsError.code}`);
   const questionIds = rows.map((row) => row.question_id);
 
+  // In groups of ids: 200 ids in one filter would make a URL of about 8,000
+  // characters (see in-chunks.ts).
   const [questionRows, keys, bookmarkRows] = await Promise.all([
-    admin
-      .from("questions")
-      .select("id, stem, options, difficulty")
-      .in("id", questionIds),
-    admin
-      .from("question_solutions")
-      .select("question_id, correct_option, explanation")
-      .in("question_id", questionIds),
-    // The student's own bookmarks (RLS).
-    supabase
-      .from("bookmarks")
-      .select("question_id")
-      .in("question_id", questionIds),
+    inChunks(questionIds, (group) =>
+      admin
+        .from("questions")
+        .select("id, stem, options, difficulty")
+        .in("id", group),
+    ),
+    inChunks(questionIds, (group) =>
+      admin
+        .from("question_solutions")
+        .select("question_id, correct_option, explanation")
+        .in("question_id", group),
+    ),
+    // The student's own bookmarks. RLS lets an admin read everyone's, so the user is
+    // named here too.
+    inChunks(questionIds, (group) =>
+      supabase
+        .from("bookmarks")
+        .select("question_id")
+        .eq("user_id", user.id)
+        .in("question_id", group),
+    ),
   ]);
-  if (questionRows.error || keys.error || bookmarkRows.error) {
-    throw new Error(
-      `result lookup failed: ${questionRows.error?.code ?? keys.error?.code ?? bookmarkRows.error?.code}`,
-    );
-  }
 
-  const questions = questionRows.data.map((question) => {
+  const questions = questionRows.map((question) => {
     const options = storedOptions.safeParse(question.options);
     if (!options.success) throw new Error("question options are malformed");
     return { ...question, options: options.data };
@@ -85,8 +91,8 @@ export default async function ResultsPage(
   const { items, unavailable } = buildReview({
     rows,
     questions,
-    keys: keys.data,
-    bookmarked: new Set(bookmarkRows.data.map((b) => b.question_id)),
+    keys,
+    bookmarked: new Set(bookmarkRows.map((b) => b.question_id)),
   });
 
   return (
