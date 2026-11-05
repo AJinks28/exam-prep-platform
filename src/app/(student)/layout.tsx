@@ -17,7 +17,7 @@ export default async function StudentLayout({ children }: LayoutProps<"/">) {
       >
         Skip to content
       </a>
-      <header className="bg-background/95 sticky top-0 z-40 border-b backdrop-blur">
+      <header className="bg-background/95 z-40 border-b backdrop-blur md:sticky md:top-0">
         <div className="mx-auto flex max-w-3xl flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2">
           <Link
             href="/dashboard"
@@ -37,6 +37,12 @@ export default async function StudentLayout({ children }: LayoutProps<"/">) {
               className="text-muted-foreground hover:text-foreground rounded px-2 py-2.5 max-md:inline-flex max-md:min-h-11 max-md:items-center"
             >
               Practice
+            </Link>
+            <Link
+              href="/tests"
+              className="text-muted-foreground hover:text-foreground rounded px-2 py-2.5 max-md:inline-flex max-md:min-h-11 max-md:items-center"
+            >
+              Tests
             </Link>
             <Link
               href="/bookmarks"

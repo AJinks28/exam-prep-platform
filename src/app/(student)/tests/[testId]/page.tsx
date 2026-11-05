@@ -1,0 +1,125 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { StartTestButton } from "@/components/tests/start-test-button";
+import { Button } from "@/components/ui/button";
+import { testTypeLabels } from "@/lib/admin/test-rules";
+import { requireUser } from "@/lib/auth/require-user";
+import { createClient } from "@/lib/supabase/server";
+import { finaliseExpiredAttempts } from "@/lib/tests/finalise";
+import { testScopeLabel } from "@/lib/tests/rules";
+import { idSchema } from "@/lib/validation/catalog";
+
+export const metadata: Metadata = { title: "Test" };
+
+export default async function TestDetailsPage(
+  props: PageProps<"/tests/[testId]">,
+) {
+  const user = await requireUser();
+  const parsedId = idSchema.safeParse((await props.params).testId);
+  if (!parsedId.success) notFound();
+
+  const supabase = await createClient();
+  // Students read published tests only (RLS), so an unpublished test is not found.
+  const { data: test, error } = await supabase
+    .from("tests")
+    .select(
+      "id, title, description, test_type, duration_minutes, question_count, difficulty, subjects(name), chapters(name)",
+    )
+    .eq("id", parsedId.data)
+    // RLS hides unpublished tests from students, not from an admin.
+    .eq("is_published", true)
+    .maybeSingle();
+  if (error) throw new Error(`test lookup failed: ${error.code}`);
+  if (!test) notFound();
+
+  const { data: subscribed, error: subscribedError } = await supabase.rpc(
+    "current_user_has_active_subscription",
+  );
+  if (subscribedError) {
+    throw new Error(`subscription lookup failed: ${subscribedError.code}`);
+  }
+
+  await finaliseExpiredAttempts(user.id);
+  const { data: running, error: runningError } = await supabase
+    .from("attempts")
+    .select("id, tests(title)")
+    .eq("user_id", user.id)
+    .eq("mode", "test")
+    .eq("status", "in_progress")
+    .maybeSingle();
+  if (runningError) {
+    throw new Error(`attempt lookup failed: ${runningError.code}`);
+  }
+
+  return (
+    <div className="max-w-xl space-y-6">
+      <div className="space-y-1">
+        <Link
+          href="/tests"
+          className="text-muted-foreground text-sm underline-offset-4 hover:underline"
+        >
+          All tests
+        </Link>
+        <h1 className="text-2xl font-semibold">{test.title}</h1>
+        {test.description ? (
+          <p className="text-muted-foreground text-sm whitespace-pre-line">
+            {test.description}
+          </p>
+        ) : null}
+      </div>
+
+      <dl className="grid grid-cols-2 gap-x-4 gap-y-3 rounded-lg border p-4 text-sm">
+        <dt className="text-muted-foreground">Type</dt>
+        <dd>{testTypeLabels[test.test_type]}</dd>
+        <dt className="text-muted-foreground">Covers</dt>
+        <dd>
+          {testScopeLabel({
+            subjectName: test.subjects?.name ?? null,
+            chapterName: test.chapters?.name ?? null,
+          })}
+        </dd>
+        <dt className="text-muted-foreground">Difficulty</dt>
+        <dd className="capitalize">{test.difficulty ?? "Mixed"}</dd>
+        <dt className="text-muted-foreground">Questions</dt>
+        <dd>{test.question_count}</dd>
+        <dt className="text-muted-foreground">Time</dt>
+        <dd>{test.duration_minutes} minutes</dd>
+      </dl>
+
+      <ul className="text-muted-foreground list-disc space-y-1 pl-5 text-sm">
+        <li>The clock starts when you press Start and cannot be paused.</li>
+        <li>
+          Closing the page does not stop the clock. You can come back to the
+          test until the time is up.
+        </li>
+        <li>
+          Answers are saved as you go. You can change them until you submit.
+        </li>
+        <li>Correct answers and explanations are shown after the test ends.</li>
+      </ul>
+
+      {running ? (
+        <div className="space-y-3 rounded-lg border p-4" role="status">
+          <p className="text-sm">
+            <span className="font-medium">You have a test in progress</span>
+            {running.tests?.title ? `: ${running.tests.title}` : ""}. Finish it
+            before you start another.
+          </p>
+          <Button asChild className="max-md:h-11">
+            <Link href={`/attempts/${running.id}`}>Resume</Link>
+          </Button>
+        </div>
+      ) : !subscribed ? (
+        <div className="space-y-3 rounded-lg border p-4">
+          <p className="font-medium">Tests need an active subscription.</p>
+          <Button asChild className="max-md:h-11">
+            <Link href="/#pricing">See the plans</Link>
+          </Button>
+        </div>
+      ) : (
+        <StartTestButton testId={test.id} />
+      )}
+    </div>
+  );
+}

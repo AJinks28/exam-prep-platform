@@ -1121,6 +1121,413 @@ begin
   reset role;
   n := n + 4;
 
+  -- ===== The timed test engine (migration 9) =====
+  -- Fixtures in their own subject s2 so the exact snapshots can be asserted whatever
+  -- else is in the database: four published questions in the active chapter (two hard,
+  -- two easy), one draft, one published question in a retired chapter. All answers are A.
+  declare
+    s2 uuid := gen_random_uuid();
+    c2 uuid := gen_random_uuid();
+    c2_off uuid := gen_random_uuid();
+    qh1 uuid := gen_random_uuid();
+    qh2 uuid := gen_random_uuid();
+    qe1 uuid := gen_random_uuid();
+    qe2 uuid := gen_random_uuid();
+    qdr uuid := gen_random_uuid();
+    qof uuid := gen_random_uuid();
+    t_sub uuid := gen_random_uuid();       -- subject test, 3 of 4
+    t_big uuid := gen_random_uuid();       -- needs 5, only 4 exist
+    t_hard uuid := gen_random_uuid();      -- hard only, 2
+    t_hard3 uuid := gen_random_uuid();     -- hard only, needs 3, only 2 exist
+    t_chap uuid := gen_random_uuid();      -- chapter test, all 4
+    t_mock uuid := gen_random_uuid();      -- mock limited to s2, all 4
+    t_unpub uuid := gen_random_uuid();     -- not published
+    ta uuid;                               -- A's test attempt
+    tb uuid;                               -- B's test attempts
+    tr record;                             -- a submit or finalise result
+    snap uuid[];
+    before_ts timestamptz;
+    got text;
+    fn text;
+    who uuid;
+    a_att uuid;                            -- A's finished test attempt
+  begin
+    insert into public.subjects (id, name, slug) values (s2, 'RLS Engine ' || s2, 'rls-engine-' || s2);
+    insert into public.chapters (id, subject_id, name) values (c2, s2, 'Engine chapter');
+    insert into public.chapters (id, subject_id, name, is_active) values (c2_off, s2, 'Retired engine chapter', false);
+    insert into public.questions (id, subject_id, chapter_id, stem, options, difficulty, status) values
+      (qh1, s2, c2, 'Hard 1', '[{"key":"A","text":"x"},{"key":"B","text":"y"}]', 'hard', 'published'),
+      (qh2, s2, c2, 'Hard 2', '[{"key":"A","text":"x"},{"key":"B","text":"y"}]', 'hard', 'published'),
+      (qe1, s2, c2, 'Easy 1', '[{"key":"A","text":"x"},{"key":"B","text":"y"}]', 'easy', 'published'),
+      (qe2, s2, c2, 'Easy 2', '[{"key":"A","text":"x"},{"key":"B","text":"y"}]', 'easy', 'published'),
+      (qdr, s2, c2, 'Draft', '[{"key":"A","text":"x"},{"key":"B","text":"y"}]', 'hard', 'draft'),
+      (qof, s2, c2_off, 'In a retired chapter', '[{"key":"A","text":"x"},{"key":"B","text":"y"}]', 'hard', 'published');
+    insert into public.question_solutions (question_id, correct_option, explanation)
+      select id, 'A', 'because' from public.questions where subject_id = s2;
+    insert into public.tests (id, title, test_type, subject_id, chapter_id, duration_minutes, question_count, difficulty, is_published) values
+      (t_sub, 'Engine subject test', 'subject', s2, null, 10, 3, null, true),
+      (t_big, 'Engine too big', 'subject', s2, null, 10, 5, null, true),
+      (t_hard, 'Engine hard only', 'subject', s2, null, 10, 2, 'hard', true),
+      (t_hard3, 'Engine hard needs 3', 'subject', s2, null, 10, 3, 'hard', true),
+      (t_chap, 'Engine chapter test', 'chapter', s2, c2, 10, 4, null, true),
+      (t_mock, 'Engine mock', 'mock', s2, null, 10, 4, null, true),
+      (t_unpub, 'Engine unpublished', 'subject', s2, null, 10, 2, null, false);
+
+    -- Closed to users: neither a student's nor an admin's JWT can run any of them.
+    foreach who in array array[a, adm] loop
+      perform set_config('request.jwt.claims', json_build_object('sub', who::text, 'role', 'authenticated')::text, true);
+      set local role authenticated;
+      foreach bad in array array[
+        format('select public.start_test_attempt(%L, %L)', who, t_sub),
+        format('select public.save_test_answer(%L, %L, %L, ''A'', false)', who, gen_random_uuid(), q1),
+        format('select * from public.submit_test_attempt(%L, %L, null)', who, gen_random_uuid()),
+        format('select public.finalise_expired_attempts(%L)', who),
+        format('select public.close_test_attempt(%L, ''submitted'')', gen_random_uuid())
+      ] loop
+        ok := false;
+        begin
+          execute bad;
+        exception when insufficient_privilege then ok := true;
+        end;
+        if not ok then raise exception 'FAIL: a signed-in user can run %', bad; end if;
+      end loop;
+      reset role;
+    end loop;
+    n := n + 10;
+
+    -- The grants themselves, not only what happens when a call is tried: a call to
+    -- start_test_attempt as a user fails on has_active_subscription (also closed), so it
+    -- would pass even if this function's own grant were widened.
+    foreach fn in array array[
+      'public.close_test_attempt(uuid, public.attempt_status)',
+      'public.finalise_expired_attempts(uuid)',
+      'public.start_test_attempt(uuid, uuid)',
+      'public.save_test_answer(uuid, uuid, uuid, text, boolean)',
+      'public.submit_test_attempt(uuid, uuid, jsonb)'
+    ] loop
+      if has_function_privilege('authenticated', fn, 'execute') or has_function_privilege('anon', fn, 'execute') then
+        raise exception 'FAIL: % is executable by signed-in or anonymous users', fn;
+      end if;
+      if not has_function_privilege('service_role', fn, 'execute') then
+        raise exception 'FAIL: service_role cannot execute %', fn;
+      end if;
+    end loop;
+    n := n + 5;
+
+    perform set_config('request.jwt.claims', '{"role":"service_role"}', true);
+    set local role service_role;
+
+    -- Every way a start must be refused, with no attempt row left behind.
+    foreach bad in array array[
+      '42501|' || format('select public.start_test_attempt(%L, %L)', d, t_sub),
+      '42501|' || format('select public.start_test_attempt(%L, %L)', gen_random_uuid(), t_sub),
+      'P0002|' || format('select public.start_test_attempt(%L, %L)', a, t_unpub),
+      'P0002|' || format('select public.start_test_attempt(%L, %L)', a, gen_random_uuid()),
+      'P0001|' || format('select public.start_test_attempt(%L, %L)', a, t_big),
+      'P0001|' || format('select public.start_test_attempt(%L, %L)', a, t_hard3)
+    ] loop
+      sqlstate_seen := null;
+      begin
+        execute split_part(bad, '|', 2);
+      exception when others then sqlstate_seen := sqlstate;
+      end;
+      if sqlstate_seen is distinct from split_part(bad, '|', 1) then
+        raise exception 'FAIL: % gave sqlstate %, expected %', split_part(bad, '|', 2), sqlstate_seen, split_part(bad, '|', 1);
+      end if;
+    end loop;
+    select count(*) into cnt from public.attempts where user_id in (a, d) and mode = 'test';
+    if cnt <> 0 then raise exception 'FAIL: a refused test start left % attempt rows behind', cnt; end if;
+    n := n + 7;
+
+    -- A start: the deadline, the snapshot, and nothing judged.
+    ta := public.start_test_attempt(a, t_sub);
+    select count(*) into cnt from public.attempts
+      where id = ta and user_id = a and mode = 'test' and test_id = t_sub and status = 'in_progress'
+        and subject_id = s2 and chapter_id is null and total_questions = 3
+        and deadline_at = now() + interval '10 minutes' and submitted_at is null
+        and correct_count = 0 and incorrect_count = 0 and skipped_count = 0;
+    if cnt <> 1 then raise exception 'FAIL: start_test_attempt did not create the expected attempt'; end if;
+    select count(*) into cnt from public.attempt_questions aq
+      join public.questions q on q.id = aq.question_id
+      where aq.attempt_id = ta and q.subject_id = s2 and q.status = 'published' and q.chapter_id = c2
+        and aq.selected_option is null and aq.is_correct is null and aq.marked_for_review = false;
+    if cnt <> 3 then raise exception 'FAIL: the snapshot is not 3 published questions of the active chapter (%)', cnt; end if;
+    select count(distinct position) into cnt from public.attempt_questions where attempt_id = ta and position between 1 and 3;
+    if cnt <> 3 then raise exception 'FAIL: the snapshot positions are not 1 to 3'; end if;
+    n := n + 3;
+
+    -- One test at a time.
+    sqlstate_seen := null;
+    begin
+      perform public.start_test_attempt(a, t_mock);
+    exception when others then sqlstate_seen := sqlstate;
+    end;
+    if sqlstate_seen is distinct from '23505' then
+      raise exception 'FAIL: a second test started while one is in progress (sqlstate %)', sqlstate_seen;
+    end if;
+    n := n + 1;
+
+    -- Scope: a hard-only test holds exactly the two hard published questions (not the
+    -- draft, not the one in the retired chapter); a chapter test and a mock test limited
+    -- to the subject hold all four. B plays them one after another.
+    tb := public.start_test_attempt(b, t_hard);
+    select array_agg(question_id order by question_id) into snap from public.attempt_questions where attempt_id = tb;
+    if snap is distinct from (select array_agg(x order by x) from unnest(array[qh1, qh2]) x) then
+      raise exception 'FAIL: the hard-only test did not snapshot exactly the two hard published questions';
+    end if;
+    perform * from public.submit_test_attempt(b, tb, null);
+    tb := public.start_test_attempt(b, t_chap);
+    select array_agg(question_id order by question_id) into snap from public.attempt_questions where attempt_id = tb;
+    if snap is distinct from (select array_agg(x order by x) from unnest(array[qh1, qh2, qe1, qe2]) x) then
+      raise exception 'FAIL: the chapter test did not snapshot exactly the four published questions of the chapter';
+    end if;
+    perform * from public.submit_test_attempt(b, tb, null);
+    tb := public.start_test_attempt(b, t_mock);
+    select count(*) into cnt from public.attempt_questions where attempt_id = tb;
+    if cnt <> 4 then raise exception 'FAIL: the mock test limited to a subject holds % questions', cnt; end if;
+    perform * from public.submit_test_attempt(b, tb, null);
+    n := n + 3;
+
+    -- Autosave: refusals first. A question outside the attempt, another student's
+    -- attempt, an option the question does not have, a missing mark.
+    foreach bad in array array[
+      'P0002|' || format('select public.save_test_answer(%L, %L, %L, ''A'', false)', a, ta, q1),
+      'P0002|' || format('select public.save_test_answer(%L, %L, %L, ''A'', false)', b, ta, qh1),
+      'P0002|' || format('select public.save_test_answer(%L, %L, %L, ''A'', false)', a, gen_random_uuid(), qh1),
+      '22023|' || format('select public.save_test_answer(%L, %L, %L, ''Z'', false)', a, ta, (select question_id from public.attempt_questions where attempt_id = ta and position = 1)),
+      '22023|' || format('select public.save_test_answer(%L, %L, %L, ''A'', null)', a, ta, (select question_id from public.attempt_questions where attempt_id = ta and position = 1))
+    ] loop
+      sqlstate_seen := null;
+      begin
+        execute split_part(bad, '|', 2);
+      exception when others then sqlstate_seen := sqlstate;
+      end;
+      if sqlstate_seen is distinct from split_part(bad, '|', 1) then
+        raise exception 'FAIL: % gave sqlstate %, expected %', split_part(bad, '|', 2), sqlstate_seen, split_part(bad, '|', 1);
+      end if;
+    end loop;
+    n := n + 5;
+
+    -- Autosave: the answer and the mark are stored, nothing is judged, re-saving the same
+    -- choice keeps the time it was first answered, and a null clears it.
+    declare
+      p1 uuid := (select question_id from public.attempt_questions where attempt_id = ta and position = 1);
+      p2 uuid := (select question_id from public.attempt_questions where attempt_id = ta and position = 2);
+      p3 uuid := (select question_id from public.attempt_questions where attempt_id = ta and position = 3);
+      first_time timestamptz;
+    begin
+      got := public.save_test_answer(a, ta, p1, 'A', true);
+      if got <> 'saved' then raise exception 'FAIL: save_test_answer returned % for a valid save', got; end if;
+      select count(*) into cnt from public.attempt_questions
+        where attempt_id = ta and question_id = p1 and selected_option = 'A' and marked_for_review and answered_at is not null;
+      if cnt <> 1 then raise exception 'FAIL: the autosaved answer and mark were not stored'; end if;
+      select count(*) into cnt from public.attempt_questions where attempt_id = ta and is_correct is not null;
+      if cnt <> 0 then raise exception 'FAIL: an answer was judged before the test was submitted'; end if;
+      update public.attempt_questions set answered_at = now() - interval '1 hour' where attempt_id = ta and question_id = p1;
+      select answered_at into first_time from public.attempt_questions where attempt_id = ta and question_id = p1;
+      perform public.save_test_answer(a, ta, p1, 'A', false);
+      select count(*) into cnt from public.attempt_questions
+        where attempt_id = ta and question_id = p1 and answered_at = first_time and not marked_for_review;
+      if cnt <> 1 then raise exception 'FAIL: saving the same choice again reset its answer time or ignored the mark'; end if;
+      perform public.save_test_answer(a, ta, p2, 'B', false);
+      perform public.save_test_answer(a, ta, p2, null, true);
+      select count(*) into cnt from public.attempt_questions
+        where attempt_id = ta and question_id = p2 and selected_option is null and answered_at is null and marked_for_review;
+      if cnt <> 1 then raise exception 'FAIL: a null selection did not clear the answer'; end if;
+      n := n + 4;
+
+      -- The grace boundary. The deadline moves with the clock frozen at now(): five
+      -- seconds past it is still accepted, a millisecond more is not.
+      reset role;
+      update public.attempts set deadline_at = now() - interval '5 seconds' where id = ta;
+      perform set_config('request.jwt.claims', '{"role":"service_role"}', true);
+      set local role service_role;
+      got := public.save_test_answer(a, ta, p3, 'A', false);
+      if got <> 'saved' then raise exception 'FAIL: a save exactly at the end of the grace period returned %', got; end if;
+      reset role;
+      update public.attempts set deadline_at = now() - interval '5 seconds 1 millisecond' where id = ta;
+      perform set_config('request.jwt.claims', '{"role":"service_role"}', true);
+      set local role service_role;
+      got := public.save_test_answer(a, ta, p3, 'B', false);
+      if got <> 'late' then raise exception 'FAIL: a save after the grace period returned %', got; end if;
+      select count(*) into cnt from public.attempt_questions where attempt_id = ta and question_id = p3 and selected_option = 'A';
+      if cnt <> 1 then raise exception 'FAIL: a late save changed the stored answer'; end if;
+      n := n + 3;
+
+      -- Not yet expired inside the grace period: finalise leaves it open.
+      reset role;
+      update public.attempts set deadline_at = now() - interval '4 seconds' where id = ta;
+      perform set_config('request.jwt.claims', '{"role":"service_role"}', true);
+      set local role service_role;
+      if public.finalise_expired_attempts(a) is null then raise exception 'FAIL: finalise_expired_attempts returned no time'; end if;
+      select count(*) into cnt from public.attempts where id = ta and status = 'in_progress';
+      if cnt <> 1 then raise exception 'FAIL: finalise closed an attempt still inside its grace period'; end if;
+      n := n + 1;
+
+      -- Submit: bad payloads are refused and leave the attempt open.
+      foreach bad in array array[
+        '22023|' || format('select * from public.submit_test_attempt(%L, %L, %L::jsonb)', a, ta, '{"question_id":"x"}'),
+        '22023|' || format('select * from public.submit_test_attempt(%L, %L, %L::jsonb)', a, ta, jsonb_build_array(jsonb_build_object('question_id', q1, 'selected', 'A', 'marked', false))),
+        '22023|' || format('select * from public.submit_test_attempt(%L, %L, %L::jsonb)', a, ta, jsonb_build_array(jsonb_build_object('question_id', p1, 'selected', 'Z', 'marked', false))),
+        '22023|' || format('select * from public.submit_test_attempt(%L, %L, %L::jsonb)', a, ta, jsonb_build_array(jsonb_build_object('question_id', p1, 'selected', 'A', 'marked', 'yes'))),
+        '22023|' || format('select * from public.submit_test_attempt(%L, %L, %L::jsonb)', a, ta, jsonb_build_array(jsonb_build_object('question_id', p1, 'selected', 'A', 'marked', false), jsonb_build_object('question_id', p1, 'selected', 'B', 'marked', false))),
+        'P0002|' || format('select * from public.submit_test_attempt(%L, %L, null)', b, ta),
+        'P0002|' || format('select * from public.submit_test_attempt(%L, %L, null)', a, gen_random_uuid())
+      ] loop
+        sqlstate_seen := null;
+        begin
+          execute split_part(bad, '|', 2);
+        exception when others then sqlstate_seen := sqlstate;
+        end;
+        if sqlstate_seen is distinct from split_part(bad, '|', 1) then
+          raise exception 'FAIL: % gave sqlstate %, expected %', split_part(bad, '|', 2), sqlstate_seen, split_part(bad, '|', 1);
+        end if;
+      end loop;
+      select count(*) into cnt from public.attempts where id = ta and status = 'in_progress';
+      if cnt <> 1 then raise exception 'FAIL: a refused submit closed the attempt'; end if;
+      select count(*) into cnt from public.attempt_questions
+        where attempt_id = ta and question_id = p1 and selected_option = 'A' and not marked_for_review;
+      if cnt <> 1 then raise exception 'FAIL: a refused submit changed the stored answers'; end if;
+      n := n + 8;
+
+      -- Submit with the page's current answers (the last ones never saved): p1 correct,
+      -- p2 wrong, p3 left as saved (A, correct, so it is not touched by this payload).
+      -- The plan ends mid-test: the submit must still work.
+      reset role;
+      update public.subscriptions set ends_at = now() - interval '1 minute' where user_id = a;
+      perform set_config('request.jwt.claims', '{"role":"service_role"}', true);
+      set local role service_role;
+      select * into tr from public.submit_test_attempt(a, ta, jsonb_build_array(
+        jsonb_build_object('question_id', p1, 'selected', 'A', 'marked', true),
+        jsonb_build_object('question_id', p2, 'selected', 'B', 'marked', false)));
+      if tr.o_status <> 'submitted' or tr.o_total <> 3 or tr.o_correct <> 2 or tr.o_incorrect <> 1 or tr.o_skipped <> 0 then
+        raise exception 'FAIL: submit gave %/%/%/% (status/correct/incorrect/skipped), expected submitted 2/1/0', tr.o_status, tr.o_correct, tr.o_incorrect, tr.o_skipped;
+      end if;
+      select count(*) into cnt from public.attempts
+        where id = ta and status = 'submitted' and submitted_at = now() and correct_count = 2 and incorrect_count = 1 and skipped_count = 0;
+      if cnt <> 1 then raise exception 'FAIL: the submitted attempt row does not hold the counts'; end if;
+      select count(*) into cnt from public.attempt_questions
+        where attempt_id = ta and (
+          (question_id = p1 and selected_option = 'A' and is_correct is true and marked_for_review)
+          or (question_id = p2 and selected_option = 'B' and is_correct is false and not marked_for_review)
+          or (question_id = p3 and selected_option = 'A' and is_correct is true));
+      if cnt <> 3 then raise exception 'FAIL: the submitted answers were not judged as expected (%)', cnt; end if;
+      n := n + 3;
+
+      -- Submitting again, or saving after it, changes nothing.
+      select * into tr from public.submit_test_attempt(a, ta, jsonb_build_array(
+        jsonb_build_object('question_id', p2, 'selected', 'A', 'marked', false)));
+      if tr.o_status <> 'submitted' or tr.o_correct <> 2 or tr.o_incorrect <> 1 then
+        raise exception 'FAIL: submitting twice changed the result';
+      end if;
+      select count(*) into cnt from public.attempt_questions where attempt_id = ta and question_id = p2 and selected_option = 'B' and is_correct is false;
+      if cnt <> 1 then raise exception 'FAIL: the answers of a second submit were applied'; end if;
+      got := public.save_test_answer(a, ta, p2, 'A', false);
+      if got <> 'closed' then raise exception 'FAIL: a save after the submit returned %', got; end if;
+      n := n + 3;
+    end;
+
+    -- Expiry. A's plan has ended, so A cannot start another test (that is the start rule);
+    -- B has a plan: B's attempt is the one left to run out. One answer saved before.
+    tb := public.start_test_attempt(b, t_sub);
+    perform public.save_test_answer(b, tb, (select question_id from public.attempt_questions where attempt_id = tb and position = 1), 'A', false);
+    reset role;
+    update public.attempts set deadline_at = now() - interval '6 seconds' where id = tb;
+    perform set_config('request.jwt.claims', '{"role":"service_role"}', true);
+    set local role service_role;
+    -- A late submit does not apply its answers: the attempt is closed as expired, on what was saved.
+    select * into tr from public.submit_test_attempt(b, tb, jsonb_build_array(
+      jsonb_build_object('question_id', (select question_id from public.attempt_questions where attempt_id = tb and position = 2), 'selected', 'A', 'marked', false)));
+    if tr.o_status <> 'expired' or tr.o_correct <> 1 or tr.o_incorrect <> 0 or tr.o_skipped <> 2 then
+      raise exception 'FAIL: a submit past the grace period gave %/%/%/%, expected expired 1/0/2', tr.o_status, tr.o_correct, tr.o_incorrect, tr.o_skipped;
+    end if;
+    select count(*) into cnt from public.attempts where id = tb and status = 'expired' and submitted_at = deadline_at;
+    if cnt <> 1 then raise exception 'FAIL: an expired attempt is not stamped with its deadline'; end if;
+    select count(*) into cnt from public.attempt_questions where attempt_id = tb and selected_option is not null;
+    if cnt <> 1 then raise exception 'FAIL: a late submit stored answers'; end if;
+    n := n + 3;
+
+    -- Lazy finalise: an attempt left open past its grace period is closed and judged on
+    -- what was saved, and it does not block the next start.
+    tb := public.start_test_attempt(b, t_sub);
+    perform public.save_test_answer(b, tb, (select question_id from public.attempt_questions where attempt_id = tb and position = 1), 'B', false);
+    reset role;
+    update public.attempts set deadline_at = now() - interval '6 seconds' where id = tb;
+    perform set_config('request.jwt.claims', '{"role":"service_role"}', true);
+    set local role service_role;
+    -- B starts another test: the open one is finalised first.
+    begin
+      ta := public.start_test_attempt(b, t_mock);
+    exception when unique_violation then
+      raise exception 'FAIL: an expired test blocked the next start (it was not finalised first)';
+    end;
+    select count(*) into cnt from public.attempts
+      where id = tb and status = 'expired' and correct_count = 0 and incorrect_count = 1 and skipped_count = 2;
+    if cnt <> 1 then raise exception 'FAIL: starting a test did not finalise the expired one first'; end if;
+    -- And finalise_expired_attempts on its own.
+    reset role;
+    update public.attempts set deadline_at = now() - interval '6 seconds' where id = ta;
+    perform set_config('request.jwt.claims', '{"role":"service_role"}', true);
+    set local role service_role;
+    perform public.finalise_expired_attempts(b);
+    select count(*) into cnt from public.attempts where id = ta and status = 'expired' and skipped_count = 4;
+    if cnt <> 1 then raise exception 'FAIL: finalise_expired_attempts did not close the expired attempt'; end if;
+    -- Finalising again, or another student's finalise, changes nothing.
+    perform public.finalise_expired_attempts(b);
+    perform public.finalise_expired_attempts(a);
+    select count(*) into cnt from public.attempts where id in (ta, tb) and status = 'expired';
+    if cnt <> 2 then raise exception 'FAIL: a second finalise changed an attempt'; end if;
+    n := n + 3;
+
+    -- An answer that was cleared again is a skipped question.
+    tb := public.start_test_attempt(b, t_sub);
+    perform public.save_test_answer(b, tb, (select question_id from public.attempt_questions where attempt_id = tb and position = 1), 'A', false);
+    perform public.save_test_answer(b, tb, (select question_id from public.attempt_questions where attempt_id = tb and position = 1), null, false);
+    select * into tr from public.submit_test_attempt(b, tb, null);
+    if tr.o_status <> 'submitted' or tr.o_correct <> 0 or tr.o_incorrect <> 0 or tr.o_skipped <> 3 then
+      raise exception 'FAIL: an answer cleared again was not counted as skipped (%/%/%)', tr.o_correct, tr.o_incorrect, tr.o_skipped;
+    end if;
+    n := n + 1;
+
+    -- The mechanisms that cannot be raced inside one transaction.
+    if pg_get_functiondef('public.save_test_answer(uuid, uuid, uuid, text, boolean)'::regprocedure) not like '%for share%' then
+      raise exception 'FAIL: save_test_answer no longer locks the attempt row against a concurrent submit';
+    end if;
+    foreach fn in array array[
+      'public.submit_test_attempt(uuid, uuid, jsonb)',
+      'public.finalise_expired_attempts(uuid)'
+    ] loop
+      if pg_get_functiondef(fn::regprocedure) not like '%for update%' then
+        raise exception 'FAIL: % no longer locks the attempt row', fn;
+      end if;
+    end loop;
+    n := n + 3;
+    reset role;
+
+    select id into a_att from public.attempts where user_id = a and mode = 'test' order by id limit 1;
+
+    -- What a student sees of a test attempt: their own rows, with the choices and the
+    -- marks but not is_correct, and not another student's.
+    perform set_config('request.jwt.claims', json_build_object('sub', a::text, 'role', 'authenticated')::text, true);
+    set local role authenticated;
+    select count(*) into cnt from public.attempt_questions
+      where attempt_id = a_att and selected_option is not null and marked_for_review is not null;
+    if cnt < 1 then raise exception 'FAIL: A cannot read the answers and marks of their own test'; end if;
+    select count(*) into cnt from public.attempt_questions where attempt_id = ta;
+    -- ta now belongs to B: A must see nothing of it.
+    if cnt <> 0 then raise exception 'FAIL: A can read B''s test attempt'; end if;
+    select count(*) into cnt from public.attempts where mode = 'test' and user_id = b;
+    if cnt <> 0 then raise exception 'FAIL: A can read B''s test attempt rows'; end if;
+    ok := false;
+    begin
+      perform is_correct from public.attempt_questions where attempt_id = tb;
+    exception when insufficient_privilege then ok := true;
+    end;
+    if not ok then raise exception 'FAIL: a student can read is_correct of a test attempt'; end if;
+    reset role;
+    n := n + 4;
+  end;
+
   raise exception 'PASS: % RLS checks passed (transaction rolled back, no data kept)', n;
 end;
 $$;

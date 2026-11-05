@@ -741,7 +741,18 @@ export type Database = {
         };
         Returns: string;
       };
+      close_test_attempt: {
+        Args: {
+          p_attempt_id: string;
+          p_status: Database["public"]["Enums"]["attempt_status"];
+        };
+        Returns: undefined;
+      };
       current_user_has_active_subscription: { Args: never; Returns: boolean };
+      finalise_expired_attempts: {
+        Args: { p_user_id: string };
+        Returns: string;
+      };
       finish_practice_attempt: {
         Args: { p_attempt_id: string; p_user_id: string };
         Returns: {
@@ -775,6 +786,16 @@ export type Database = {
         Args: { p_token_hash: string; p_user_agent: string; p_user_id: string };
         Returns: string;
       };
+      save_test_answer: {
+        Args: {
+          p_attempt_id: string;
+          p_marked: boolean;
+          p_question_id: string;
+          p_selected: string;
+          p_user_id: string;
+        };
+        Returns: string;
+      };
       start_practice_attempt: {
         Args: {
           p_chapter_id?: string;
@@ -784,6 +805,20 @@ export type Database = {
           p_user_id: string;
         };
         Returns: string;
+      };
+      start_test_attempt: {
+        Args: { p_test_id: string; p_user_id: string };
+        Returns: string;
+      };
+      submit_test_attempt: {
+        Args: { p_answers?: Json; p_attempt_id: string; p_user_id: string };
+        Returns: {
+          o_correct: number;
+          o_incorrect: number;
+          o_skipped: number;
+          o_status: Database["public"]["Enums"]["attempt_status"];
+          o_total: number;
+        }[];
       };
     };
     Enums: {

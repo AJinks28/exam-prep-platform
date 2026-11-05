@@ -28,7 +28,7 @@ npm run typecheck && npm run lint && npm test
 
 - If any identity line does not match, stop and tell the owner. Never repair it by editing global git config, the remote or the identity.
 - If `node_modules` is missing: `npm ci`. If `.env.local` is missing, the owner creates it from `.env.example` (README step 3).
-- Baseline after the Week 2 merge (`main` at `770ef2c`, 277 unit tests; 303 with W3-01): 8 migrations, the RLS proof has 219 checks (`npm run test:rls`, development project only), lint, typecheck, format check and build pass, `npm audit --omit=dev` finds nothing.
+- Baseline after the Week 2 merge (`main` at `770ef2c`, 277 unit tests; 333 with W3-01 to W3-03): 8 migrations (9 with W3-02), the RLS proof has 219 checks (289 with W3-02) (`npm run test:rls`, development project only), lint, typecheck, format check and build pass, `npm audit --omit=dev` finds nothing.
 - Then branch from an up-to-date `main` for the first task: `git switch main && git pull --ff-only` is fine for syncing, merging into `main` is not.
 
 ## 3. Hard rules (the owner has stated these; do not relitigate)
@@ -82,7 +82,9 @@ Definition of done is section 17. AC ids in section 18 are the acceptance criter
 ```
 src/app/(marketing)/   homepage (page.tsx), layout with header and footer
 src/app/(auth)/        login, register, forgot-password, reset-password pages
-src/app/(student)/     layout.tsx (student header), dashboard/ (placeholder until W3-05),
+src/app/(student)/     layout.tsx (student header, sticky from 768 px), dashboard/ (placeholder until W3-05),
+                       tests/ (list, [testId] details and Start, actions.ts), attempts/[attemptId]/ (the timed test; a finished one goes to its result),
+                       results/[attemptId]/ (the result and review of an ended test),
                        practice/ (start page, [attemptId] session and summary, actions.ts), bookmarks/ (list, actions.ts)
 src/app/admin/         admin console: layout.tsx (guard, header, sidebar), page.tsx (overview placeholder),
                        subjects/ (list, [id], actions.ts), questions/ (list, new, [id], actions.ts, import/ with template/),
@@ -100,18 +102,21 @@ src/lib/admin/         nav.ts (menu items: add one per new page), catalog.ts (sl
 src/lib/import/        bulk upload: file.ts (format from the bytes, sanitizeXlsx, sheet measuring, CSV), rows.ts
                        (headers, name matching, the question schema, duplicates), template.ts, limits.ts (+ tests)
 src/lib/practice/      rules.ts (count, accuracy, answer states, key-corrected rule)
+src/lib/tests/         rules.ts (server-clock countdown, navigator states, retry backoff), review.ts (the per-question
+                       review), finalise.ts (+ tests);  src/lib/supabase/in-chunks.ts (ids in groups, for .in() filters)
 src/lib/client-errors.ts  what the client shows when a server action never answers (+ test)
 src/lib/env.ts         validated env, server-only
 src/lib/format.ts      rupees (en-IN), plan lengths, dates in IST;  src/lib/marketing/data.ts homepage queries
 src/components/ui/     shadcn (radix, neutral): alert, button, card, input, label; hand-written select and textarea
 src/components/admin/  admin-nav (sidebar, mobile menu), catalog-form, row-action, question-form, test-form, import-panel
 src/components/practice/  start-practice-form, practice-session (client), practice-summary, bookmark-button
+src/components/tests/     start-test-button, test-session (the timed test, client), test-results
 src/components/auth/   forms (useActionState) + form-field + use-saved-fields
 src/components/marketing/  header, mobile nav, footer, section
 src/content/home.ts    all homepage copy (placeholder)
 src/types/database.ts  generated; do not edit
-supabase/migrations/   8 migrations (5 to 8 ship with the Week 2 PR: admin_save_question, admin_import_questions,
-                       the practice functions, review_fixes);  seed.sql;  tests/rls.sql
+supabase/migrations/   9 migrations (5 to 8: admin_save_question, admin_import_questions, the practice functions,
+                       review_fixes; 9: test_engine);  seed.sql;  tests/rls.sql
 scripts/rls-check.mjs  runs the RLS proof and turns PASS or FAIL into an exit code
 docs/                  PROJECT_APPROACH.md, QA_CHECKLIST.md, this file
 ```
@@ -184,6 +189,12 @@ Tell them: read-only, no `gh`, no database calls, never read `.env*`, verify cla
 - **Papaparse guesses the separator from the whole file** and is fooled by commas in question text: the separator is decided from the header line (`detectDelimiter`).
 - **`create or replace function` keeps the privileges**, so a migration that fixes an applied function can replace it and the RLS proof still checks the grants. Use the function bodies from the earlier migration so only the intended lines change.
 - **`useActionState`'s dispatch does not catch a rejected action**: with the connection cut, a form that submits through it replaces the page with the error page (found on the new test form and fixed there and in `question-form.tsx`). Call the action directly inside `useTransition` with try/catch and keep the result in state (`test-form.tsx`, `practice-session.tsx`). Also: a zod `preprocess` that maps `""` to undefined must map `null` too when a client component sends JSON (the live count did, and failed silently).
+- **A "closed to users" check that calls the function can pass for the wrong reason**: `start_test_attempt` called as a signed-in user was refused because the function it calls first (`has_active_subscription`) is also closed, so the check would have passed with its own grant widened. State grants with `has_function_privilege` as well, and for every new check ask what else could make it pass.
+- **`position: sticky` only works inside its parent's content box** (padding does not count) and needs the parent to be tall; test it with a spacer inside the parent. A sticky bar under a sticky header needs the header's real height (`md:top-14` in `test-session.tsx` assumes 56 px).
+- **Never send the whole page state as "final answers"**: a second tab opened earlier holds old state and would overwrite newer data with nulls. Send what changed and is unconfirmed.
+- **`Date.now()` is not a clock for a countdown**: the person can change it. Use the server's time plus `performance.now()` (`src/lib/tests/rules.ts`).
+- **RLS lets an admin read other users' own-rows tables** (`bookmarks`, `attempts`, `question_reports`: the `*_select_admin` policies). A page that says "the student's own rows (RLS)" is wrong for an admin: add `.eq("user_id", user.id)`. Found in the W3-03 review; the Week 2 bookmark reads had the same flaw.
+- **`.in("id", ids)` puts every id in the URL**: 200 uuids are about 8,000 characters, near common gateway limits. Use `inChunks` (`src/lib/supabase/in-chunks.ts`).
 - **A zsh glob with no match aborts the whole command** (`grep --include=*.ts` hit this); quote the pattern.
 
 ## 9. What Weeks 1 and 2 built (reference; the descriptions say what exists and how it works)
@@ -207,6 +218,10 @@ Status: Week 2 (W2-01 to W2-06) was independently reviewed (3 Nov, DEC-48) and m
 
 **W3-01 Admin test creation: done 2026-11-03, independently reviewed (DEC-49, RISK-21).** No migration. `/admin/tests` (list with the matching count and Publish or Unpublish per test), `/admin/tests/new`, `/admin/tests/[id]`; actions in `src/app/admin/tests/actions.ts` start with `requireAdmin()` and use the user client (`tests_admin_all`). Rules in `src/lib/admin/test-rules.ts`, the count in `test-matching.ts` (a head-only count with embedded `!inner` filters on `is_active`), the form in `src/components/admin/test-form.tsx`. The form calls the action directly inside `useTransition` with try/catch (not through `useActionState`, whose dispatch turns a dropped connection into the error page). W3-02 must re-check the count at start (RISK-21).
 
+**W3-02 Timed test engine: done 2026-11-03, independently reviewed (DEC-50, RISK-22).** Migration 9 (`start_test_attempt`, `save_test_answer`, `submit_test_attempt`, `finalise_expired_attempts` and the `close_test_attempt` helper, all `service_role` only). Actions in `src/app/(student)/tests/actions.ts` (`startTest`, `saveAnswer`, `submitTest`, `serverClock`) start with `requireUser()` and use the admin client; pages `/tests`, `/tests/[testId]`, `/attempts/[attemptId]`; the client is `src/components/tests/test-session.tsx`. How it works: the deadline and the 5 second grace are the database's; every page that shows a test or an attempt finalises the student's expired tests first (`src/lib/tests/finalise.ts`, which also returns the database clock); the page counts down from that clock re-measured over a round trip every 30 seconds, on `performance.now()`; saves go through one queue with one retry timer; the final submit carries only the answers changed on this page and not yet confirmed (never the whole page: a stale tab would overwrite newer answers); a finished attempt goes to `/results/[id]`.
+
+**W3-03 Results and per-question review: done 2026-11-05, independently reviewed (DEC-51).** No migration. `/results/[attemptId]` (`src/app/(student)/results/[attemptId]/page.tsx`, `src/components/tests/test-results.tsx`, the pure join in `src/lib/tests/review.ts`): finalises first, checks ownership and that the test has ended (a running one is redirected before the answer key is read), then reads the judged answers and the key with the admin client in groups of ids (`inChunks`). It shows the key of skipped questions too (the test is over; a practice summary does not). **For W3-04:** put the Report button next to `BookmarkButton` in `test-results.tsx`, the practice summary and the practice session (`BookmarkButton` takes `questionNumber` for its accessible name; do the same for Report). **Every read of `bookmarks` (and any other own-rows table an admin can also read) must name `user_id`**: RLS lets an admin read everyone's rows.
+
 ## 10. Week 3 plan (the owner's demo to the client is Fri 13 Nov)
 
 Order: W3-01 to W3-07 in section 19 of the approach doc. The project is ahead of the calendar (Week 2 was finished on 2 to 3 Nov), so start Week 3 now, in this order: W3-01, W3-02, W3-03, W3-04, W3-05, then W3-06 and W3-07 before the demo. Work one step at a time with the owner (RULE-10), and one pull request per task (the owner's choice, 3 Nov; each branch gets its own independent review).
@@ -223,7 +238,7 @@ Order: W3-01 to W3-07 in section 19 of the approach doc. The project is ahead of
 
 **W3-01 Admin test creation with matching-question count (AC-ADM-05): DONE, see section 9.** Original plan: `/admin/tests` (list), `/admin/tests/new`, `/admin/tests/[id]`; add the menu entry in `nav.ts`. Use the user client with the admin policies, as for subjects (no admin client needed), with zod and `requireAdmin()` first. Fields: title, description, type, scope (subject and chapter chosen from the catalog; a mock test has no chapter and may have no subject, meaning the whole bank), duration, question count, difficulty, published. Show the number of published questions that match: published, in an active subject and chapter, of the chosen difficulty (the same rule `start_practice_attempt` uses; a pure function for the filter and for `canPublish(matching, needed)` with unit tests), and block publishing when there are fewer than `question_count`. The check is repeated when a student starts the test, because questions can be unpublished later. Editing a published test only affects attempts started after the edit (the snapshot protects running ones). Proposed limits (put to the owner): duration 1 to 300 minutes, 1 to 200 questions.
 
-**W3-02 Timed test engine (AC-TEST-03, 04, 05, 07).** The biggest task; three or four SQL functions in a new migration (9), all `service_role` only: `start_test_attempt(user, test)`, `save_test_answer(user, attempt, question, selected, marked)`, `submit_test_attempt(user, attempt)` and `finalise_expired_attempts(user)`.
+**W3-02 Timed test engine (AC-TEST-03, 04, 05, 07): DONE, see section 9.** Original plan: The biggest task; three or four SQL functions in a new migration (9), all `service_role` only: `start_test_attempt(user, test)`, `save_test_answer(user, attempt, question, selected, marked)`, `submit_test_attempt(user, attempt)` and `finalise_expired_attempts(user)`.
 - Start: published test, active plan, no other in-progress test (finalise the user's expired ones first so a forgotten test does not block them; map the unique-index `23505` to "you already have a test in progress: resume it"), random `question_count` published questions in scope, refuse when fewer are available, `deadline_at = now() + duration`, snapshot in the same transaction. Retaking a test later is allowed (one at a time) unless the owner says otherwise.
 - The deadline lives in the database. The page receives the server's current time and the deadline and counts down from the offset, so a refresh resumes with the right time. Autosave each answer and mark-for-review change through the action; the function rejects writes after `deadline_at` plus a 5 second grace period. Do not judge on save: `is_correct` is set only at submit.
 - Autosave can fail on a bad connection. Show "not saved" and retry, and let the final submit carry the student's current answers as well (accepted only before deadline plus grace), so a dropped save does not cost an answer.
@@ -233,7 +248,7 @@ Order: W3-01 to W3-07 in section 19 of the approach doc. The project is ahead of
 - Pitfalls: `now()` is frozen inside a transaction (use it for the deadline, but do not build tests that compare two timestamps from one transaction); an action that is slow must not make a valid save fail (that is what the grace period is for); two tabs on the same attempt; the admin exemption from the device lock does not matter here; a subscription that ends during a test (let the attempt finish, as practice does).
 - Tests: pure functions for remaining time, the deadline and grace check, navigator state and scoring, with unit tests; extend `rls.sql` (functions closed to students and admin JWTs, the unique active test, grace boundary, expiry and lazy finalisation, judging, idempotence, another student's attempt) and mutation-check it; to test expiry in the browser move `deadline_at` into the past with the admin client instead of waiting.
 
-**W3-03 Results and per-question review (AC-TEST-06).** `/results/[attemptId]`: only for a submitted or expired attempt (otherwise send the student to the attempt page). Score = `correct_count`, correct, incorrect, skipped, accuracy by the section 8 formula, and a per-question review with the student's answer, the correct answer, the explanation and the difficulty badge, with the bookmark button (and the report button once W3-04 exists). Read the key with the admin client after the ownership and status check, as the practice page does. Reuse `keyChangedSince`.
+**W3-03 Results and per-question review (AC-TEST-06): DONE, see section 9.** Original plan: `/results/[attemptId]`: only for a submitted or expired attempt (otherwise send the student to the attempt page). Score = `correct_count`, correct, incorrect, skipped, accuracy by the section 8 formula, and a per-question review with the student's answer, the correct answer, the explanation and the difficulty badge, with the bookmark button (and the report button once W3-04 exists). Read the key with the admin client after the ownership and status check, as the practice page does. Reuse `keyChangedSince`.
 
 **W3-04 Report-a-question (AC-TEST-08, second half) and `/admin/reports`.** A Report button next to Bookmark on practice questions, the practice summary and the results page; a short reason (1 to 1000 characters) inserted through the student's own client (RLS). A second open report for the same question gives the unique-index `23505`: say it is already reported. `/admin/reports` (menu entry): open reports first, with the question text, the reason, who reported it and when, a link to edit the question, and Resolve and Dismiss buttons (update `status`, `resolved_by`, `resolved_at` through the admin policy). Remember RISK-20(d): correcting an answer key does not re-judge finished sessions.
 
