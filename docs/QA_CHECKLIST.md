@@ -4,7 +4,7 @@ Manual QA per module (section 17 of `PROJECT_APPROACH.md`), taken from the accep
 
 How the checks were run: a real browser (Playwright) against the development Supabase project, with throwaway users created through the admin API and deleted afterwards. Email links were generated with the admin API because custom SMTP does not exist yet (OQ-15).
 
-Automated checks that must stay green: `npm run lint`, `npm run typecheck`, `npm test` (277 tests), `npm run build`, and the RLS proof `npm run test:rls` (219 checks, development project only). CI runs the first four on every push.
+Automated checks that must stay green: `npm run lint`, `npm run typecheck`, `npm test` (303 tests), `npm run build`, and the RLS proof `npm run test:rls` (219 checks, development project only). CI runs the first four on every push.
 
 ## Week 1, run 2026-10-30
 
@@ -179,6 +179,26 @@ Not covered: the report-a-question button next to Bookmark (W3-04, AC-TEST-08's 
 | RLS proof (219) | Duplicate in a batch, duplicate of a stored question (other case and spacing), same text allowed in another chapter, and guards that the lock and `FOR SHARE` are in the function definitions; seven deliberate weaknesses of migration 8 each fail the script | Pass |
 
 Not exercised (cannot be observed in one transaction or one browser): the exact interleaving of an answer and a finish; the import lock is checked by the two-tab race above and by its presence in the function definition.
+
+## Week 3, run 2026-11-03
+
+### W3-01 Admin test creation
+
+| Criterion | Check | Result |
+|---|---|---|
+| AC-ADM-05 | The "Tests" menu entry and the list: empty state, then each test with type, scope, duration, question count, status and its matching count | Pass |
+| AC-ADM-05 | The form's live count follows the scope: 18 for a mock test across every subject, 6 for one subject, 1 with difficulty hard, 0 for hard in one chapter; "Choose the scope" while a chapter or subject test is incomplete | Pass |
+| AC-ADM-05 | The count excludes inactive subjects and chapters (the same query shape run against the development project: 18, 15 with a chapter inactive, 12 with a subject inactive; flags restored) | Pass |
+| AC-ADM-05 | Empty submit, `1e2`, `0` and a number over the limit give field errors; the typed values stay | Pass |
+| AC-ADM-05 | Publishing a test that needs more questions than match (50 of 18) is refused with the numbers; exactly enough (18 of 18, 300 minutes) is accepted | Pass |
+| AC-ADM-05 | A chapter from another subject (injected into the select) is refused with a field error and no row is created | Pass |
+| AC-ADM-05 | After four questions of a subject were set to draft, the list marks the published test "1 short: students cannot start this test", Unpublish works, and Publish is refused with the shortfall | Pass |
+| AC-ADM-05 | The edit page is prefilled, the live count and a warning follow the question count, saving a published test with too high a count is refused, a valid edit is saved and survives a reload | Pass |
+| W3-01 | With the connection cut the live count says it could not count and the form's Create and Save show "Could not reach the server" inline, keep every field and work after reconnecting (the first version replaced the page with the error page: fixed) | Pass |
+| W3-01 | Without a session each `/admin/tests` page redirects to `/login`; 360 px: no horizontal scroll on the list or the form | Pass |
+| W3-01 | Independent review (security, correctness, delivery): no critical or high findings; fixed a list that failed entirely when one count failed, an Infinity message for a 400-digit number, and the shortfall hint for `1e2` | Pass |
+
+Not covered: a logged-in student visiting `/admin/tests` (the same `requireAdmin()` guard as every admin page, tested in Week 2); the start-time re-check of the count (W3-02).
 
 ## Not verified yet
 
