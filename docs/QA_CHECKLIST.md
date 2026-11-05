@@ -4,7 +4,7 @@ Manual QA per module (section 17 of `PROJECT_APPROACH.md`), taken from the accep
 
 How the checks were run: a real browser (Playwright) against the development Supabase project, with throwaway users created through the admin API and deleted afterwards. Email links were generated with the admin API because custom SMTP does not exist yet (OQ-15).
 
-Automated checks that must stay green: `npm run lint`, `npm run typecheck`, `npm test` (320 tests), `npm run build`, and the RLS proof `npm run test:rls` (289 checks, development project only). CI runs the first four on every push.
+Automated checks that must stay green: `npm run lint`, `npm run typecheck`, `npm test` (333 tests), `npm run build`, and the RLS proof `npm run test:rls` (289 checks, development project only). CI runs the first four on every push.
 
 ## Week 1, run 2026-10-30
 
@@ -222,6 +222,24 @@ Not covered: a logged-in student visiting `/admin/tests` (the same `requireAdmin
 | W3-02 | Independent review (security, correctness, delivery): no critical or high findings; fixed a stale tab overwriting answers, the clock lagging by the page-load delay, a refused save blocking the others, stacked retry timers, a lapsed plan hiding the running test, unpublished tests listed for an admin, and weak proof checks | Pass |
 
 Not covered: `/results/[attemptId]` (W3-03); a test of more than 50 questions (the limit is 200); a screen reader walkthrough of the test page; a page restored from the browser's back button after a long sleep (the clock is re-measured on mount and every 30 s, but the Back case was not exercised); expiry racing a submit within the same second (the lock is checked in the function text, RISK-22).
+
+### W3-03 Results and per-question review
+
+| Criterion | Check | Result |
+|---|---|---|
+| AC-TEST-06 | Submitting a test lands on `/results/[id]` by itself (the page refreshes into the redirect); the score (1 of 5), correct, incorrect, skipped and accuracy (50%) match the stored counts and the answer key | Pass |
+| AC-TEST-06 | The review lists every question in order with the status (Correct, Incorrect, Skipped), difficulty, the review mark, all options with "(correct answer)" and "(your answer)", the explanation and a bookmark toggle; the key and explanation of skipped questions are shown (the test is over) | Pass |
+| AC-TEST-07 | `/results/[id]` for a test still running answers 307 to `/attempts/[id]` with no marker text and no key in the response; the test page after that shows none either | Pass |
+| AC-TEST-06 | An expired test (deadline moved into the past, browser closed) shows its result when the result link is opened: "time ran out", judged on what was saved, 1 of 3 | Pass |
+| AC-TEST-06 | A key corrected after the test was marked: that question carries the note once, the stored score and counts do not change | Pass |
+| AC-TEST-08 | The bookmark toggle on the results page saves, stays pressed after a reload and is listed on `/bookmarks`; each button names its question ("Bookmark question 3") | Pass |
+| W3-03 | `/attempts/[id]` of a finished test and the Result links on `/tests` go to the result | Pass |
+| W3-03 | Another student's result, a bad id and an unknown id are 404; an admin opening a student's result is 404 | Pass |
+| W3-03 | An admin's `/bookmarks` shows none of a student's bookmarks (it showed the student's count before the review fix); the student sees their own two | Pass |
+| W3-03 | 360 px: no horizontal scroll, every target 44 px | Pass |
+| W3-03 | Independent review (security, correctness, delivery): no critical or high findings; fixed bookmark reads that were not limited to the user (results, practice session, `/bookmarks`), 200-id lookups that made 8 KB request URLs (now groups of 50), a chosen option removed later (the review says so), unnamed bookmark buttons | Pass |
+
+Not covered: a test of 200 questions in the browser (the dev data has 18 questions; the grouping is unit-tested: order, group sizes, a failed group fails the read); a screen reader walkthrough; `loading.tsx` (none exists anywhere yet).
 
 ## Not verified yet
 
