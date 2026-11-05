@@ -35,9 +35,11 @@ export async function setReportStatus(
     .select("id");
   if (error) return fail("report-status", error);
 
-  refresh();
+  // Nothing changed: someone else got there first. No refresh, so the message stays
+  // next to the button that was pressed (the row would vanish with a refresh).
   if (data.length === 0) {
     return { ok: false, error: "This report was already handled." };
   }
+  refresh();
   return done;
 }

@@ -133,9 +133,10 @@ export default async function ReportsPage(props: PageProps<"/admin/reports">) {
                   {formatDateIst(report.created_at)}
                 </span>
               </div>
-              <p className="whitespace-pre-line">{report.reason}</p>
+              {/* A reason can be one long unbroken word (up to 1000 characters). */}
+              <p className="break-words whitespace-pre-line">{report.reason}</p>
               <div className="bg-muted/50 space-y-1 rounded-md p-3 text-sm">
-                <p className="line-clamp-3 whitespace-pre-line">
+                <p className="line-clamp-3 break-words whitespace-pre-line">
                   {report.questions?.stem ?? "This question no longer exists."}
                 </p>
                 {report.questions ? (
