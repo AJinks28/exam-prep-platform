@@ -197,7 +197,7 @@ export default async function TestsPage() {
                   {attempt.status === "expired" ? ", time ran out" : ""}
                 </span>
                 <Link
-                  href={`/attempts/${attempt.id}`}
+                  href={`/results/${attempt.id}`}
                   className="py-2 underline"
                 >
                   Result

@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { z } from "zod";
-import { TestFinished } from "@/components/tests/test-finished";
 import { TestSession } from "@/components/tests/test-session";
 import { requireUser } from "@/lib/auth/require-user";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -30,9 +29,7 @@ export default async function AttemptPage(
   const supabase = await createClient();
   const { data: attempt, error } = await supabase
     .from("attempts")
-    .select(
-      "id, status, deadline_at, total_questions, correct_count, incorrect_count, skipped_count, tests(title)",
-    )
+    .select("id, status, deadline_at, tests(title)")
     .eq("id", parsedId.data)
     .eq("user_id", user.id)
     .eq("mode", "test")
@@ -42,18 +39,8 @@ export default async function AttemptPage(
 
   const title = attempt.tests?.title ?? "Test";
 
-  if (attempt.status !== "in_progress") {
-    return (
-      <TestFinished
-        title={title}
-        expired={attempt.status === "expired"}
-        total={attempt.total_questions}
-        correct={attempt.correct_count}
-        incorrect={attempt.incorrect_count}
-        skipped={attempt.skipped_count}
-      />
-    );
-  }
+  // Over (submitted, or the time ran out): the result page shows it.
+  if (attempt.status !== "in_progress") redirect(`/results/${attempt.id}`);
   if (!attempt.deadline_at) throw new Error("a test attempt has no deadline");
 
   // The student's own answers so far: the choices and the review marks, never
