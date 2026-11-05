@@ -46,6 +46,19 @@ describe("reportQuestionSchema", () => {
     );
   });
 
+  it("counts an emoji as one character, as the database does", () => {
+    // 600 emoji are 1,200 UTF-16 units but 600 characters: valid. The textarea's own
+    // maxLength counts units, so it is stricter than this, never looser.
+    expect(
+      reportQuestionSchema.safeParse({ questionId, reason: "😀".repeat(600) })
+        .success,
+    ).toBe(true);
+    expect(
+      reportQuestionSchema.safeParse({ questionId, reason: "😀".repeat(1001) })
+        .success,
+    ).toBe(false);
+  });
+
   it("does not count the spaces around the reason", () => {
     expect(
       reportQuestionSchema.safeParse({

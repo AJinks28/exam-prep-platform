@@ -36,10 +36,30 @@ export function ReportButton({
   const [pending, startTransition] = useTransition();
   const fieldId = useId();
   const field = useRef<HTMLTextAreaElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const status = useRef<HTMLParagraphElement>(null);
+  // Where focus goes when the form closes: back to the Report button after Cancel or
+  // Escape, to the "reported" message after a report was sent. Otherwise it would
+  // fall to the page, because the form that had it is gone.
+  const closing = useRef<"cancel" | "sent" | null>(null);
 
   useEffect(() => {
     if (open) field.current?.focus();
   }, [open]);
+
+  useEffect(() => {
+    if (open) return;
+    if (closing.current === "cancel") trigger.current?.focus();
+    if (closing.current === "sent") status.current?.focus();
+    closing.current = null;
+  }, [open, reported]);
+
+  function close(how: "cancel" | "sent") {
+    closing.current = how;
+    // A failed send must not greet the student with its old error when they reopen.
+    setError(null);
+    setOpen(false);
+  }
 
   function send() {
     setError(null);
@@ -48,7 +68,7 @@ export function ReportButton({
         const result = await reportQuestion({ questionId, reason });
         if (result.ok || result.code === "already_reported") {
           setReported(true);
-          setOpen(false);
+          close("sent");
           setReason("");
           onReported?.();
         } else {
@@ -64,8 +84,9 @@ export function ReportButton({
   if (reported) {
     return (
       <p
-        className="text-muted-foreground inline-flex min-h-8 items-center gap-1.5 text-sm max-md:min-h-11"
-        role="status"
+        ref={status}
+        tabIndex={-1}
+        className="text-muted-foreground inline-flex min-h-8 items-center gap-1.5 text-sm outline-none max-md:min-h-11"
       >
         <Flag aria-hidden="true" className="size-4 fill-current" />
         You reported this question
@@ -79,8 +100,8 @@ export function ReportButton({
         type="button"
         variant="outline"
         size="sm"
+        ref={trigger}
         onClick={() => setOpen(true)}
-        aria-expanded={false}
         aria-label={
           questionNumber === undefined
             ? undefined
@@ -102,7 +123,7 @@ export function ReportButton({
         send();
       }}
       onKeyDown={(event) => {
-        if (event.key === "Escape" && !pending) setOpen(false);
+        if (event.key === "Escape" && !pending) close("cancel");
       }}
     >
       <Label htmlFor={fieldId}>What is wrong with this question?</Label>
@@ -114,9 +135,11 @@ export function ReportButton({
         value={reason}
         onChange={(event) => setReason(event.target.value)}
         aria-invalid={error ? true : undefined}
-        aria-describedby={error ? `${fieldId}-error` : undefined}
+        aria-describedby={
+          error ? `${fieldId}-count ${fieldId}-error` : `${fieldId}-count`
+        }
       />
-      <p className="text-muted-foreground text-xs">
+      <p id={`${fieldId}-count`} className="text-muted-foreground text-xs">
         {reason.length} of {REASON_MAX} characters
       </p>
       {error ? (
@@ -138,7 +161,7 @@ export function ReportButton({
           size="sm"
           variant="ghost"
           disabled={pending}
-          onClick={() => setOpen(false)}
+          onClick={() => close("cancel")}
           className="max-md:h-11"
         >
           Cancel

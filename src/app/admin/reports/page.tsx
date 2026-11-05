@@ -29,8 +29,9 @@ export default async function ReportsPage(props: PageProps<"/admin/reports">) {
   const params = parseReportListParams(await props.searchParams);
   const supabase = await createClient();
 
-  // The oldest open report first (it has waited longest); the handled ones newest
-  // first. Two foreign keys point at profiles, so each embed names its own.
+  // The oldest open report first (it has waited longest); the handled ones by when
+  // they were handled, latest first. Two foreign keys point at profiles, so each
+  // embed names its own.
   const { from, to } = pageRange(params.page);
   const list = supabase
     .from("question_reports")
@@ -39,7 +40,9 @@ export default async function ReportsPage(props: PageProps<"/admin/reports">) {
       { count: "exact" },
     )
     .eq("status", params.status)
-    .order("created_at", { ascending: params.status === "open" })
+    .order(params.status === "open" ? "created_at" : "resolved_at", {
+      ascending: params.status === "open",
+    })
     .order("id")
     .range(from, to);
 
@@ -129,7 +132,7 @@ export default async function ReportsPage(props: PageProps<"/admin/reports">) {
                   {report.status}
                 </span>
                 <span className="text-muted-foreground">
-                  {report.reporter?.full_name ?? "A student"},{" "}
+                  {report.reporter?.full_name || "A student"},{" "}
                   {formatDateIst(report.created_at)}
                 </span>
               </div>

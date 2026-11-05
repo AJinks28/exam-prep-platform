@@ -2,7 +2,7 @@ import { reportStatusFilterSchema } from "@/lib/validation/reports";
 
 type ReportStatus = "open" | "resolved" | "dismissed";
 
-export type ReportListParams = { status: ReportStatus; page: number };
+type ReportListParams = { status: ReportStatus; page: number };
 
 type RawParams = Record<string, string | string[] | undefined>;
 
