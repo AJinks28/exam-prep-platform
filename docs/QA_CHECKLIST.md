@@ -4,7 +4,7 @@ Manual QA per module (section 17 of `PROJECT_APPROACH.md`), taken from the accep
 
 How the checks were run: a real browser (Playwright) against the development Supabase project, with throwaway users created through the admin API and deleted afterwards. Email links were generated with the admin API because custom SMTP does not exist yet (OQ-15).
 
-Automated checks that must stay green: `npm run lint`, `npm run typecheck`, `npm test` (333 tests), `npm run build`, and the RLS proof `npm run test:rls` (289 checks, development project only). CI runs the first four on every push.
+Automated checks that must stay green: `npm run lint`, `npm run typecheck`, `npm test` (348 tests), `npm run build`, and the RLS proof `npm run test:rls` (289 checks, development project only). CI runs the first four on every push.
 
 ## Week 1, run 2026-10-30
 
@@ -240,6 +240,25 @@ Not covered: `/results/[attemptId]` (W3-03); a test of more than 50 questions (t
 | W3-03 | Independent review (security, correctness, delivery): no critical or high findings; fixed bookmark reads that were not limited to the user (results, practice session, `/bookmarks`), 200-id lookups that made 8 KB request URLs (now groups of 50), a chosen option removed later (the review says so), unnamed bookmark buttons | Pass |
 
 Not covered: a test of 200 questions in the browser (the dev data has 18 questions; the grouping is unit-tested: order, group sizes, a failed group fails the read); a screen reader walkthrough; `loading.tsx` (none exists anywhere yet).
+
+### W3-04 Report-a-question and `/admin/reports`
+
+| Criterion | Check | Result |
+|---|---|---|
+| AC-TEST-08 | A Report button sits next to Bookmark in the practice session, the practice summary and the test results; it opens a form (label, character count) | Pass |
+| AC-TEST-08 | An empty reason is refused with "Tell us what is wrong with this question."; exactly 1,000 characters is accepted; the report is stored with its line breaks as LF; the question then shows "You reported this question", also after moving between questions and after a reload | Pass |
+| AC-TEST-08 | A second tab opened before the report sends a duplicate: the answer is "already reported", the button shows the reported state, the database holds one report per question | Pass |
+| AC-TEST-08 | With the connection cut the text is kept and "Could not reach the server" is shown; it sends after reconnecting; reopening the form after Cancel shows no stale error | Pass |
+| AC-TEST-08 | The summary and results pages show the reported state from the database; buttons are named "Report question N" | Pass |
+| W3-04 | After an admin resolves or dismisses a report the student can report the same question again (a new open report) | Pass |
+| W3-04 | `/admin/reports` (Reports in the menu): open reports oldest first with counts (Open, Resolved, Dismissed), the reason, the reporter's name and date, the question and its subject and chapter, an Edit question link; handled reports say "Resolved by … on …" | Pass |
+| W3-04 | Resolve and Dismiss store status, `resolved_by` and `resolved_at`; a stale tab pressing Dismiss on a report that was just resolved sees "This report was already handled." and the first decision stays | Pass |
+| W3-04 | A bad status or page in the address falls back to the open list; a page past the end offers the first page; a student opening `/admin/reports` is sent to `/dashboard` | Pass |
+| W3-04 | Keyboard: Escape and Cancel return focus to the Report button, a sent report moves focus to the "reported" message | Pass |
+| W3-04 | 360 px: no horizontal scroll on the form or the admin list (a 1,000 character reason with no spaces made the list scroll sideways: fixed), every target 44 px | Pass |
+| W3-04 | Independent review (security, correctness, delivery): no critical or high findings; fixed the "already handled" message vanishing with the row, long reasons not wrapping, focus and announcements in the form, a stale error on reopen, an empty reporter name, ordering of handled reports | Pass |
+
+Not covered: a screen reader walkthrough; the RLS proof was not extended (no migration; its existing checks cover the insert, duplicate, status and update rules); flooding (RISK-23).
 
 ## Not verified yet
 
