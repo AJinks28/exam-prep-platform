@@ -28,7 +28,7 @@ npm run typecheck && npm run lint && npm test
 
 - If any identity line does not match, stop and tell the owner. Never repair it by editing global git config, the remote or the identity.
 - If `node_modules` is missing: `npm ci`. If `.env.local` is missing, the owner creates it from `.env.example` (README step 3).
-- Baseline after the Week 2 merge (`main` at `770ef2c`, 277 unit tests; 348 with W3-01 to W3-04): 8 migrations (9 with W3-02), the RLS proof has 219 checks (289 with W3-02) (`npm run test:rls`, development project only), lint, typecheck, format check and build pass, `npm audit --omit=dev` finds nothing.
+- Baseline after the Week 2 merge (`main` at `770ef2c`, 277 unit tests; 363 with W3-01 to W3-05): 8 migrations (10 with W3-02 and W3-05), the RLS proof has 219 checks (308 with W3-02 and W3-05) (`npm run test:rls`, development project only), lint, typecheck, format check and build pass, `npm audit --omit=dev` finds nothing.
 - Then branch from an up-to-date `main` for the first task: `git switch main && git pull --ff-only` is fine for syncing, merging into `main` is not.
 
 ## 3. Hard rules (the owner has stated these; do not relitigate)
@@ -82,7 +82,7 @@ Definition of done is section 17. AC ids in section 18 are the acceptance criter
 ```
 src/app/(marketing)/   homepage (page.tsx), layout with header and footer
 src/app/(auth)/        login, register, forgot-password, reset-password pages
-src/app/(student)/     layout.tsx (student header, sticky from 768 px), dashboard/ (placeholder until W3-05),
+src/app/(student)/     layout.tsx (student header, sticky from 768 px), dashboard/ (the student dashboard),
                        tests/ (list, [testId] details and Start, actions.ts), reports/ (actions.ts: reportQuestion), attempts/[attemptId]/ (the timed test; a finished one goes to its result),
                        results/[attemptId]/ (the result and review of an ended test),
                        practice/ (start page, [attemptId] session and summary, actions.ts), bookmarks/ (list, actions.ts)
@@ -103,20 +103,21 @@ src/lib/import/        bulk upload: file.ts (format from the bytes, sanitizeXlsx
                        (headers, name matching, the question schema, duplicates), template.ts, limits.ts (+ tests)
 src/lib/practice/      rules.ts (count, accuracy, answer states, key-corrected rule)
 src/lib/tests/         rules.ts (server-clock countdown, navigator states, retry backoff), review.ts (the per-question
-                       review), finalise.ts (+ tests);  src/lib/supabase/in-chunks.ts (ids in groups, for .in() filters)
+                       review), finalise.ts (+ tests);  src/lib/dashboard/ (stats schema, display rules, load-stats.ts);  src/lib/supabase/in-chunks.ts (ids in groups, for .in() filters)
 src/lib/client-errors.ts  what the client shows when a server action never answers (+ test)
 src/lib/env.ts         validated env, server-only
 src/lib/format.ts      rupees (en-IN), plan lengths, dates in IST;  src/lib/marketing/data.ts homepage queries
 src/components/ui/     shadcn (radix, neutral): alert, button, card, input, label; hand-written select and textarea
 src/components/admin/  admin-nav (sidebar, mobile menu), catalog-form, row-action, question-form, test-form, import-panel
 src/components/practice/  start-practice-form, practice-session (client), practice-summary, bookmark-button, report-button
+src/components/dashboard/  progress-bar (server component)
 src/components/tests/     start-test-button, test-session (the timed test, client), test-results
 src/components/auth/   forms (useActionState) + form-field + use-saved-fields
 src/components/marketing/  header, mobile nav, footer, section
 src/content/home.ts    all homepage copy (placeholder)
 src/types/database.ts  generated; do not edit
 supabase/migrations/   9 migrations (5 to 8: admin_save_question, admin_import_questions, the practice functions,
-                       review_fixes; 9: test_engine);  seed.sql;  tests/rls.sql
+                       review_fixes; 9: test_engine; 10: student_dashboard_stats);  seed.sql;  tests/rls.sql
 scripts/rls-check.mjs  runs the RLS proof and turns PASS or FAIL into an exit code
 docs/                  PROJECT_APPROACH.md, QA_CHECKLIST.md, this file
 ```
@@ -198,6 +199,9 @@ Tell them: read-only, no `gh`, no database calls, never read `.env*`, verify cla
 - **A message inside a row that is refreshed away is never seen**: `RowAction` shows an error under its button, but an action that calls `refresh()` before returning an error removes the row (and the message) first. Refresh only on success when the failure is a "someone else got there first" message.
 - **Long unbroken text overflows on a phone**: a reason of 1,000 characters with no spaces made a list scroll sideways. User-typed text in a list needs `break-words`.
 - **Return focus when a form closes**: a form that unmounts on Cancel, Escape or success leaves focus on the page; send it back to the trigger, or to the confirmation message after a success (`report-button.tsx`).
+- **Rounding can say "done" early**: 2,999 of 3,000 is 99.97%, which rounds to 100.0. `progressPercent` and `accuracyPercent` hold a non-perfect figure at 99.9, and the bar's `aria-valuenow` is rounded down.
+- **Every page that counts finished attempts must finish expired ones first** (`finaliseExpiredAttempts`): an abandoned test stays `in_progress` until something closes it.
+- **A proof check that only checks a lower bound hides a leak** (`published_questions >= 4` passed with a retired subject counted): measure the baseline in the same transaction and assert the exact total.
 - **A zsh glob with no match aborts the whole command** (`grep --include=*.ts` hit this); quote the pattern.
 
 ## 9. What Weeks 1 and 2 built (reference; the descriptions say what exists and how it works)
@@ -226,6 +230,8 @@ Status: Week 2 (W2-01 to W2-06) was independently reviewed (3 Nov, DEC-48) and m
 **W3-03 Results and per-question review: done 2026-11-05, independently reviewed (DEC-51).** No migration. `/results/[attemptId]` (`src/app/(student)/results/[attemptId]/page.tsx`, `src/components/tests/test-results.tsx`, the pure join in `src/lib/tests/review.ts`): finalises first, checks ownership and that the test has ended (a running one is redirected before the answer key is read), then reads the judged answers and the key with the admin client in groups of ids (`inChunks`). It shows the key of skipped questions too (the test is over; a practice summary does not). **For W3-04:** put the Report button next to `BookmarkButton` in `test-results.tsx`, the practice summary and the practice session (`BookmarkButton` takes `questionNumber` for its accessible name; do the same for Report). **Every read of `bookmarks` (and any other own-rows table an admin can also read) must name `user_id`**: RLS lets an admin read everyone's rows.
 
 **W3-04 Report-a-question and `/admin/reports`: done 2026-11-05, independently reviewed (DEC-52, RISK-23).** No migration. The student side: `reportQuestion` in `src/app/(student)/reports/actions.ts` (the student's own client; the schema is `src/lib/validation/reports.ts`) and `ReportButton` (`src/components/practice/report-button.tsx`), next to `BookmarkButton` in the practice session, the practice summary and `test-results.tsx`; the pages pass the student's own open reports (`reported`). The admin side: `/admin/reports` (`src/app/admin/reports/`, address helpers in `src/lib/admin/report-list.ts`); the two embeds of `profiles` name their foreign key (`reporter:profiles!question_reports_user_id_fkey`, `resolver:profiles!question_reports_resolved_by_fkey`). **For W3-05:** read the student's own tables with `user_id` named.
+
+**W3-05 Student dashboard: done 2026-11-06, independently reviewed (DEC-53, RISK-24).** Migration 10: `student_dashboard_stats(user)` (the definitions are in its header and in DEC-53). `/dashboard` (`src/app/(student)/dashboard/page.tsx`) finishes the student's expired tests first (`finaliseExpiredAttempts`), reads the figures with `loadDashboardStats` (admin client after `requireUser()`, result parsed by `src/lib/dashboard/stats.ts`), and the lists from the student's own attempts and bookmarks (all named by `user_id`). Display rules (percentages that never show 100 early, the subscription wording, the history) are pure functions in `src/lib/dashboard/rules.ts`. The history is bars plus text, no chart library. **For W3-06:** demo students need a plan (insert `payments` and `subscriptions` rows) and some finished sessions and tests so the dashboard is not empty; make them with the engine's own functions (`start_practice_attempt`, `start_test_attempt`, `submit_test_attempt` through the admin client) rather than inserting rows by hand.
 
 ## 10. Week 3 plan (the owner's demo to the client is Fri 13 Nov)
 
@@ -257,7 +263,7 @@ Order: W3-01 to W3-07 in section 19 of the approach doc. The project is ahead of
 
 **W3-04 Report-a-question (AC-TEST-08, second half) and `/admin/reports`: DONE, see section 9.** Original plan: A Report button next to Bookmark on practice questions, the practice summary and the results page; a short reason (1 to 1000 characters) inserted through the student's own client (RLS). A second open report for the same question gives the unique-index `23505`: say it is already reported. `/admin/reports` (menu entry): open reports first, with the question text, the reason, who reported it and when, a link to edit the question, and Resolve and Dismiss buttons (update `status`, `resolved_by`, `resolved_at` through the admin policy). Remember RISK-20(d): correcting an answer key does not re-judge finished sessions.
 
-**W3-05 Student dashboard (AC-TEST-09).** Replace the placeholder `/dashboard`. Subscription status (active until a date, expired, none), subjects with progress, MCQs attempted, correct and incorrect totals, accuracy %, overall progress %, recent tests, bookmarks (count and link) and performance history (a per-attempt list or a small chart), using the section 8 formulas. Aggregates come from SQL, not the browser; students cannot read `is_correct`, so use a `service_role`-only function that takes the session's user id (the established pattern), or a `security_invoker` view only if it never needs `is_correct`. Write the definitions down as a decision before coding: "attempted" counts answered questions in finished practice sessions and submitted or expired tests; progress is distinct published questions answered at least once divided by all published questions (also per subject).
+**W3-05 Student dashboard (AC-TEST-09): DONE, see section 9.** Original plan: Replace the placeholder `/dashboard`. Subscription status (active until a date, expired, none), subjects with progress, MCQs attempted, correct and incorrect totals, accuracy %, overall progress %, recent tests, bookmarks (count and link) and performance history (a per-attempt list or a small chart), using the section 8 formulas. Aggregates come from SQL, not the browser; students cannot read `is_correct`, so use a `service_role`-only function that takes the session's user id (the established pattern), or a `security_invoker` view only if it never needs `is_correct`. Write the definitions down as a decision before coding: "attempted" counts answered questions in finished practice sessions and submitted or expired tests; progress is distinct published questions answered at least once divided by all published questions (also per subject).
 
 **W3-06 Demo preparation for Fri 13 Nov.** Seed data (the client's real MCQs if they arrived, otherwise the samples), a walkthrough script and a known-issues list, in a new `docs/DEMO.md` (the task names these deliverables). Known gaps to list honestly: no payments until Week 4 (demo students get a plan by SQL), real emails need SMTP (OQ-15), `/subscribe` and the footer pages do not exist yet, the admin dashboard figures come in W4-06. Create demo accounts with the admin API as in section 6; never commit credentials or put them in a seed file.
 

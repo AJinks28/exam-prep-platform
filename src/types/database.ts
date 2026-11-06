@@ -810,6 +810,7 @@ export type Database = {
         Args: { p_test_id: string; p_user_id: string };
         Returns: string;
       };
+      student_dashboard_stats: { Args: { p_user_id: string }; Returns: Json };
       submit_test_attempt: {
         Args: { p_answers?: Json; p_attempt_id: string; p_user_id: string };
         Returns: {

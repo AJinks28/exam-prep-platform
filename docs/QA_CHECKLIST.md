@@ -4,7 +4,7 @@ Manual QA per module (section 17 of `PROJECT_APPROACH.md`), taken from the accep
 
 How the checks were run: a real browser (Playwright) against the development Supabase project, with throwaway users created through the admin API and deleted afterwards. Email links were generated with the admin API because custom SMTP does not exist yet (OQ-15).
 
-Automated checks that must stay green: `npm run lint`, `npm run typecheck`, `npm test` (348 tests), `npm run build`, and the RLS proof `npm run test:rls` (289 checks, development project only). CI runs the first four on every push.
+Automated checks that must stay green: `npm run lint`, `npm run typecheck`, `npm test` (363 tests), `npm run build`, and the RLS proof `npm run test:rls` (308 checks, development project only). CI runs the first four on every push.
 
 ## Week 1, run 2026-10-30
 
@@ -259,6 +259,21 @@ Not covered: a test of 200 questions in the browser (the dev data has 18 questio
 | W3-04 | Independent review (security, correctness, delivery): no critical or high findings; fixed the "already handled" message vanishing with the row, long reasons not wrapping, focus and announcements in the form, a stale error on reopen, an empty reporter name, ordering of handled reports | Pass |
 
 Not covered: a screen reader walkthrough; the RLS proof was not extended (no migration; its existing checks cover the insert, duplicate, status and update rules); flooding (RISK-23).
+
+### W3-05 Student dashboard
+
+| Criterion | Check | Result |
+|---|---|---|
+| AC-TEST-09 | The numbers match figures computed separately from the raw rows: a student with a finished practice session, a finished test and a running practice session shows 5 attempted, 3 correct, 2 incorrect, accuracy 60%, overall progress 22.2% (4 of 18), Mathematics 4 of 6; the running session is left out | Pass |
+| AC-TEST-09 | Subscription: "Active until 6 Dec 2026" with Practise and Take a test; a plan that ended shows "Your plan ended on 3 Nov 2026" with See the plans and the student's numbers still shown; a student who never had a plan shows "You do not have a plan yet"; a cancelled plan still in date shows "Your plan is not active" | Pass |
+| AC-TEST-09 | Recent tests (title, date, correct of total, accuracy, Result link to `/results/[id]`), the performance history (last ten finished sessions, newest first, an accuracy bar with the figure as text; a test opens its result, a practice session its summary), the bookmark count and link | Pass |
+| AC-TEST-09 | A student with nothing done shows zeros and friendly empty states; an admin sees only their own figures although other students have attempts | Pass |
+| AC-TEST-05 | A timed test abandoned in a closed browser is finished and counted when the dashboard is the first page opened after its deadline (1 right, 1 wrong, 50%, in recent tests and history); the database shows it expired and judged | Pass |
+| W3-05 | 360 px and 768 px: no horizontal scroll; the Result and Open links and the test title links on `/tests` are 44 px (they were not: fixed) | Pass |
+| AC-QA-02 | RLS proof (308 checks, 16 new in migration 10 plus 3 added after review): the grant and a call as a student, exact figures (running attempts, skipped questions, other students, drafts, retired chapters, repeated answers and unjudged answers), the exact question-bank total, the subject list and its order, four subscription states plus a plan that has not started and a renewal. Seventeen deliberate weaknesses of the function each make it fail (one more is equivalent only without an unjudged answer, which the proof now has) | Pass |
+| W3-05 | Independent review (security, correctness, delivery): no critical or high findings; fixed a test left open not counted until another page was opened, a cancelled plan shown as "ended" on a future date, 99.97% shown as 100%, weak proof checks | Pass |
+
+Not covered: a student with thousands of attempts (query time; RISK-24); a screen reader walkthrough; the charts are bars and text, there is no chart library.
 
 ## Not verified yet
 

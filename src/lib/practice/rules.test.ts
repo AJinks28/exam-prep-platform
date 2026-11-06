@@ -55,6 +55,11 @@ describe("accuracyPercent (section 8)", () => {
     expect(accuracyPercent(0, 0)).toBe(0);
   });
 
+  it("shows 100 only for a perfect score, not for one wrong answer in thousands", () => {
+    expect(accuracyPercent(1999, 1)).toBe(99.9);
+    expect(accuracyPercent(2000, 0)).toBe(100);
+  });
+
   it("rounds to one decimal", () => {
     expect(accuracyPercent(2, 1)).toBe(66.7);
     expect(accuracyPercent(1, 2)).toBe(33.3);
