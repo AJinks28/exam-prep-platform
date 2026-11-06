@@ -144,7 +144,7 @@ export default async function TestsPage() {
                 <div className="min-w-0 space-y-1">
                   <Link
                     href={`/tests/${test.id}`}
-                    className="font-medium underline-offset-4 hover:underline"
+                    className="font-medium underline-offset-4 hover:underline max-md:inline-flex max-md:min-h-11 max-md:items-center"
                   >
                     {test.title}
                   </Link>
@@ -198,7 +198,7 @@ export default async function TestsPage() {
                 </span>
                 <Link
                   href={`/results/${attempt.id}`}
-                  className="py-2 underline"
+                  className="py-2 underline max-md:inline-flex max-md:min-h-11 max-md:items-center"
                 >
                   Result
                 </Link>

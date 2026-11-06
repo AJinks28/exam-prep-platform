@@ -225,7 +225,7 @@ export default async function DashboardPage() {
                 </span>
                 <Link
                   href={`/results/${attempt.id}`}
-                  className="py-2 underline"
+                  className="py-2 underline max-md:inline-flex max-md:min-h-11 max-md:items-center"
                 >
                   Result
                 </Link>
@@ -261,7 +261,10 @@ export default async function DashboardPage() {
                         {entry.date}
                       </span>
                     </span>
-                    <Link href={entry.href} className="py-2 underline">
+                    <Link
+                      href={entry.href}
+                      className="py-2 underline max-md:inline-flex max-md:min-h-11 max-md:items-center"
+                    >
                       Open
                     </Link>
                   </div>
