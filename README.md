@@ -86,6 +86,7 @@ Supabase's built-in email sender only delivers to members of your Supabase proje
 | `npm test`                             | Unit tests (Vitest), pure logic only                                 |
 | `npm run test:rls`                     | The RLS proof against the linked Supabase project (development only) |
 | `npm run format` / `format:check`      | Prettier                                                             |
+| `node --env-file=.env.local scripts/demo-accounts.mjs create\|remove --yes` | Demo accounts and data for the client demo ([docs/DEMO.md](docs/DEMO.md)) |
 
 A task is done when lint, typecheck, build and tests all pass.
 
