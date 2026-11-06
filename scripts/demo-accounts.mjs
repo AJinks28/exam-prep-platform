@@ -54,9 +54,11 @@ if (!url || !secret || !["create", "remove"].includes(command)) {
   process.exit(2);
 }
 const host = new URL(url).host;
+// Before anything is touched: which project the secret key in the environment is for.
+console.log(`Project: ${host}`);
 if (!confirmed) {
   console.error(
-    `This would ${command} the demo data in ${host}. Add --yes to go on.`,
+    `This would ${command} the demo data in ${host}. Check that this is the project the demo uses, then add --yes to go on.`,
   );
   process.exit(2);
 }
@@ -69,15 +71,31 @@ const fail = (what, error) => {
 const password = () => `${randomBytes(9).toString("base64url")}-x9A`;
 const demoEmails = Object.values(ACCOUNTS).map((a) => a.email);
 
+// Every user, page by page: the demo accounts must be found however many users exist.
+async function allUsers() {
+  const users = [];
+  for (let page = 1; ; page += 1) {
+    const { data, error } = await db.auth.admin.listUsers({
+      page,
+      perPage: 1000,
+    });
+    if (error) fail("listing users", error);
+    users.push(...data.users);
+    if (data.users.length < 1000) return users;
+  }
+}
+
 async function remove() {
-  const { data, error } = await db.auth.admin.listUsers({ perPage: 1000 });
-  if (error) fail("listing users", error);
-  const demoUsers = data.users.filter((u) => demoEmails.includes(u.email));
+  const demoUsers = (await allUsers()).filter((u) =>
+    demoEmails.includes(u.email),
+  );
   for (const user of demoUsers) {
     // Attempts and reports go with the user; payments and subscriptions do not.
-    await db.from("attempts").delete().eq("user_id", user.id);
-    await db.from("subscriptions").delete().eq("user_id", user.id);
-    await db.from("payments").delete().eq("user_id", user.id);
+    for (const table of ["attempts", "subscriptions", "payments"]) {
+      const cleared = await db.from(table).delete().eq("user_id", user.id);
+      if (cleared.error)
+        fail(`clearing ${table} of ${user.email}`, cleared.error);
+    }
     const gone = await db.auth.admin.deleteUser(user.id);
     if (gone.error) fail(`deleting ${user.email}`, gone.error);
   }
@@ -94,7 +112,11 @@ async function remove() {
       .delete()
       .eq("id", test.id);
     if (deleteError?.code === "23503") {
-      await db.from("tests").update({ is_published: false }).eq("id", test.id);
+      const hide = await db
+        .from("tests")
+        .update({ is_published: false })
+        .eq("id", test.id);
+      if (hide.error) fail(`hiding test ${test.title}`, hide.error);
       hidden += 1;
     } else if (deleteError) {
       fail(`deleting test ${test.title}`, deleteError);
@@ -114,10 +136,13 @@ async function remove() {
       .delete()
       .eq("id", question.id);
     if (deleteError?.code === "23503") {
-      await db
+      const draft = await db
         .from("questions")
         .update({ status: "draft" })
         .eq("id", question.id);
+      if (draft.error) {
+        fail("setting an imported demo question to draft", draft.error);
+      }
       drafted += 1;
     } else if (deleteError) {
       fail("deleting an imported demo question", deleteError);
@@ -210,7 +235,7 @@ async function practiceSession(userId, count, plan, subjectId = null) {
   });
   if (error) fail("starting a practice session", error);
   const questions = await questionsAndKeys(attempt);
-  for (const [i, how] of plan.entries()) {
+  for (const [i, how] of plan.slice(0, questions.length).entries()) {
     const q = questions[i];
     const { error: answerError } = await db.rpc("record_practice_answer", {
       p_user_id: userId,
@@ -240,13 +265,14 @@ async function create() {
   if (planError)
     fail("finding a plan (run supabase/seed.sql first)", planError);
 
-  const { data: subject } = await db
+  // The subjects that have published questions, in display order: the demo test and the
+  // practice sessions are built from them, so it also works with a small or odd bank.
+  const { data: activeSubjects, error: subjectsError } = await db
     .from("subjects")
     .select("id")
     .eq("is_active", true)
-    .order("display_order")
-    .limit(1)
-    .single();
+    .order("display_order");
+  if (subjectsError) fail("listing subjects", subjectsError);
   const published = async (extra) => {
     let query = db
       .from("questions")
@@ -262,12 +288,20 @@ async function create() {
     if (error) fail("counting questions", error);
     return count ?? 0;
   };
-  const inSubject = await published((q) => q.eq("subject_id", subject.id));
-  const inBank = await published();
-  if (inSubject < 1)
+  const counts = await Promise.all(
+    activeSubjects.map((s) => published((q) => q.eq("subject_id", s.id))),
+  );
+  const withQuestions = activeSubjects
+    .map((s, i) => ({ id: s.id, count: counts[i] }))
+    .filter((s) => s.count > 0);
+  if (withQuestions.length === 0) {
     throw new Error(
       "There are no published questions yet: import or seed some first.",
     );
+  }
+  const subject = withQuestions[0];
+  const inSubject = subject.count;
+  const inBank = await published();
 
   const sprintCount = Math.min(5, inSubject);
   const mockCount = Math.min(10, inBank);
@@ -301,7 +335,7 @@ async function create() {
   const student2 = await makeUser(ACCOUNTS.student2, "student", plan);
 
   // History for the first student, so the dashboard has something to show.
-  await practiceSession(student1.id, 6, [
+  await practiceSession(student1.id, Math.min(6, inBank), [
     "right",
     "right",
     "wrong",
@@ -327,28 +361,27 @@ async function create() {
     })),
   });
   if (submitted.error) fail("submitting the demo test", submitted.error);
-  const { data: others } = await db
-    .from("subjects")
-    .select("id")
-    .eq("is_active", true)
-    .order("display_order")
-    .range(1, 1);
-  await practiceSession(
-    student1.id,
-    3,
-    ["right", "wrong", "right"],
-    others?.[0]?.id ?? null,
-  );
+  const second = withQuestions.find((s) => s !== subject && s.count >= 3);
+  if (second) {
+    await practiceSession(
+      student1.id,
+      3,
+      ["right", "wrong", "right"],
+      second.id,
+    );
+  }
 
   // A bookmark and an open report, so the admin has something to resolve.
-  const { data: some } = await db
+  const { data: some, error: someError } = await db
     .from("questions")
     .select("id")
     .eq("status", "published")
     .limit(2);
-  await db
+  if (someError) fail("choosing questions to bookmark", someError);
+  const saved = await db
     .from("bookmarks")
     .insert(some.map((q) => ({ user_id: student1.id, question_id: q.id })));
+  if (saved.error) fail("creating the bookmarks", saved.error);
   const report = await db.from("question_reports").insert({
     user_id: student1.id,
     question_id: some[0].id,

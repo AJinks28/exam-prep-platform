@@ -17,22 +17,27 @@ What exists is the student side (register, log in, practise, take timed tests, s
    npm run typecheck && npm run lint && npm test
    ```
 
-2. **Content.** The demo uses whatever questions are in the database. With the sample data (`supabase/seed.sql`) there are 3 subjects, 6 chapters and 18 questions. If the client has sent their questions and the subject and chapter list: create the subjects and chapters in the admin console first (an upload never creates them), then import the file. Do this a day early and read through a few questions and explanations. Save the file once from real Excel (`.xlsx`) and import that too: the checks so far used generated files.
+2. **Content.** The demo uses whatever questions are in the database. With the sample data (`supabase/seed.sql`) there are 3 subjects, 6 chapters, 18 questions and 3 plans, and everything below works as written. If the client has sent their questions and the subject and chapter list: create the subjects and chapters in the admin console first (an upload never creates them), then import their file. Do this a day early and read through a few questions and explanations. Also import one real Excel file (`.xlsx`) saved from Excel itself, and check the questions look right.
+
+   The demo script needs at least one active plan and one published question, and the sample upload file `docs/demo-import.csv` names the **sample** subjects and chapters (Mathematics, Physics, General Knowledge). If the client's content replaces the samples, open the file and change its `subject` and `chapter` columns to the client's, and keep the last row's chapter as one that does not exist (it is there to show the error).
 3. **Run it the way you will present it.** The development server compiles every page the first time it is opened, which looks slow on stage. Use the production build:
 
    ```bash
    npm run build && npm start        # http://localhost:3000
    ```
 
-4. **Create the demo accounts and data** (they are made in the database the app points at, so check the project name the script prints):
+   Present in **Chrome** (or Firefox) and rehearse in the same browser: the production build sets secure cookies, which Chrome and Firefox accept on `localhost` but Safari may not, and then login does not stick.
+
+4. **Create the demo accounts and data.** They are made in the database the app points at. Run the command first **without** `--yes`: it only prints the project it would use. Check that this is the project the demo uses, then run it with `--yes`:
 
    ```bash
+   node --env-file=.env.local scripts/demo-accounts.mjs create
    node --env-file=.env.local scripts/demo-accounts.mjs create --yes
    ```
 
-   It prints three accounts with passwords, once. Copy them somewhere private. It also creates two published tests ("Demo: Subject sprint" and "Demo: Mixed mock"), a few finished sessions and one finished test for the first student, two bookmarks, and one open report. Running it again resets everything and prints new passwords.
+   It prints three accounts with passwords, once. Copy them somewhere private. It also creates two published tests ("Demo: Subject sprint" and "Demo: Mixed mock"), a few finished sessions and one finished test for the first student, two bookmarks, and one open report. Running it again resets everything and prints new passwords. **If you rehearse the walkthrough, run `create` again afterwards**: the rehearsal's import would otherwise leave the five questions behind, and the live upload would not show "5 ready to import".
 
-5. **Two browser windows**, one for the student and one for the admin (a private window or a second profile, so the logins do not interfere). Log both in now. Set the zoom so the back row can read it.
+5. **Two browser windows**, one for the student and one for the admin (a private window or a second profile, so the logins do not interfere). Log the admin in now. Leave the student window logged out: it starts on the home page and logs in at step 2. Set the zoom so the back row can read it.
 
 **Rules of the room**
 
@@ -58,21 +63,21 @@ Times are a guide. The bold line is the point to make.
 
 **2. The student's dashboard (3 min).** Log in as `demo.student1@example.test`. Subscription ("Active until ..."), the numbers (attempted, correct, incorrect, accuracy), overall progress, progress per subject, recent tests, the performance history, bookmarks. **Everything a student needs to see how they are doing, at a glance.** Mention that a student whose plan has ended still sees their numbers and a prompt to renew.
 
-**3. Practice (4 min).** Practice: choose a subject and a chapter, 5 questions. Answer one and press Check: the right option and the explanation appear. Bookmark one. Press Report on another and send a reason. Skip one and come back with the question numbers. Finish and show the summary. **Learn from each answer straight away.**
+**3. Practice (4 min).** Practice: choose a subject and a chapter. (The sample chapters hold only a few questions each, so a session is short.) Answer one and press Check: the right option and the explanation appear. Bookmark one. Press Report on another and send a reason. Skip one and come back with the question numbers. Finish and show the summary. **Learn from each answer straight away.**
 
-**4. A timed test (6 min).** Tests, open "Demo: Subject sprint", Start. Point out the clock, the question numbers and their colours (not visited, not answered, answered, marked for review). Answer two, mark one for review, skip one, clear one. Refresh the page: the clock and the answers are still right (**the time is kept by the server, so it cannot be cheated and survives a refresh**). Submit, read the confirmation, confirm. On the result: score, correct, incorrect, skipped, accuracy, and every question with the right answer and the explanation. **The right answers are only revealed once the test is over.**
+**4. A timed test (6 min).** Tests, open "Demo: Subject sprint", Start. Point out the clock and the question numbers with their colours (not visited, not answered, answered, marked for review, answered and marked for review). Answer two, mark one for review, skip one, clear one. Refresh the page: the clock and the answers are still right (**the time is kept by the server, so it cannot be cheated and survives a refresh**). Submit, read the confirmation, confirm. On the result: score, correct, incorrect, skipped, accuracy, and every question with the right answer and the explanation. **The right answers are only revealed once the test is over.**
 
 **5. The dashboard again (1 min).** The new test is in the recent tests and the history, and the numbers have moved.
 
 **6. The admin console (8 min).** Switch to the admin window.
 
-- **Subjects and chapters:** add a chapter, move one up, deactivate and reactivate. A subject that still has questions cannot be deleted.
+- **Subjects and chapters:** add a chapter, move one up, deactivate and activate again. A subject that still has questions cannot be deleted.
 - **Questions:** the list with filters and search; open one; add a new question (the form needs one correct option and an explanation).
 - **Bulk upload:** Questions, Import from file. Choose `docs/demo-import.csv`, Check file. The preview says "5 ready to import, 1 row with problems" and names the bad row (a chapter that does not exist). **Nothing is stored until you confirm.** Import the five, then open them in the list (search for "[Demo]").
-- **Tests:** New test, type "Subject test", choose a subject, 10 questions, 15 minutes. The page shows live how many published questions match. Ask for more questions than match and try to publish: it is refused with the numbers. Lower the count and publish. Back on the student window the test is now listed.
-- **Reported questions:** the student's report is there with the reason, who sent it and when. Open the question, change something, come back and Resolve (or Dismiss). **Students help keep the questions right.**
+- **Tests:** New test, type "Subject test", choose a subject and 15 minutes. The page shows live how many published questions match. Ask for more questions than match (with the sample data, 10 is already more than any subject has) and try to publish: it is refused with the numbers. Lower the count to what matches and publish. Back on the student window the test is now listed.
+- **Reports:** the student's report is there with the reason, who sent it and when. Open the question, change something, come back and Resolve (or Dismiss). **Students help keep the questions right.**
 
-**7. Optional: one device at a time (2 min).** Log the first student in on a second browser. The first browser is signed out with a message. **An account cannot be shared between several people at once.**
+**7. Optional: one device at a time (2 min).** Log the first student in on a second browser. The first browser is signed out with a message the next time it loads a page, so reload it. **An account cannot be shared between several people at once.**
 
 **8. Close (1 min).** What comes next: payments, emails, the remaining pages and the admin figures (below).
 
