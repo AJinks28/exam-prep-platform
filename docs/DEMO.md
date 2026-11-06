@@ -1,0 +1,111 @@
+# Demo guide
+
+A walkthrough for presenting the platform to the client: how to prepare, what to show and in which order, and what is not built yet. It takes about 25 minutes. Rehearse it once the day before.
+
+What exists is the student side (register, log in, practise, take timed tests, see results, a dashboard, bookmarks, reporting a question) and the admin side (subjects, chapters, questions, bulk upload, tests, reported questions). Payments, the email sender, the static pages and the admin figures are the next phase: see "Not built yet" at the end and say so plainly when it comes up.
+
+## Before the demo
+
+**The day before**
+
+1. Get the latest code and check it is healthy:
+
+   ```bash
+   git switch main && git pull --ff-only
+   npm ci
+   npx supabase migration list --linked      # local and remote the same
+   npm run typecheck && npm run lint && npm test
+   ```
+
+2. **Content.** The demo uses whatever questions are in the database. With the sample data (`supabase/seed.sql`) there are 3 subjects, 6 chapters and 18 questions. If the client has sent their questions and the subject and chapter list: create the subjects and chapters in the admin console first (an upload never creates them), then import the file. Do this a day early and read through a few questions and explanations. Save the file once from real Excel (`.xlsx`) and import that too: the checks so far used generated files.
+3. **Run it the way you will present it.** The development server compiles every page the first time it is opened, which looks slow on stage. Use the production build:
+
+   ```bash
+   npm run build && npm start        # http://localhost:3000
+   ```
+
+4. **Create the demo accounts and data** (they are made in the database the app points at, so check the project name the script prints):
+
+   ```bash
+   node --env-file=.env.local scripts/demo-accounts.mjs create --yes
+   ```
+
+   It prints three accounts with passwords, once. Copy them somewhere private. It also creates two published tests ("Demo: Subject sprint" and "Demo: Mixed mock"), a few finished sessions and one finished test for the first student, two bookmarks, and one open report. Running it again resets everything and prints new passwords.
+
+5. **Two browser windows**, one for the student and one for the admin (a private window or a second profile, so the logins do not interfere). Log both in now. Set the zoom so the back row can read it.
+
+**Rules of the room**
+
+- Each account is logged in on **one** browser. Logging in again elsewhere signs the first one out (that is a feature, shown in the optional last step).
+- Do not click "Choose plan" or "Buy Subscription" on the home page while logged in as a student: the page behind it does not exist yet. Show the home page logged out instead.
+- Have the sample upload file open: `docs/demo-import.csv`.
+
+## The accounts
+
+| Role                  | Email                        | What it shows                                                           |
+| --------------------- | ---------------------------- | ----------------------------------------------------------------------- |
+| Admin                 | `demo.admin@example.test`    | The admin console                                                       |
+| Student (has history) | `demo.student1@example.test` | A dashboard with numbers, results, bookmarks, an open report            |
+| Student (new)         | `demo.student2@example.test` | The first-time experience: empty dashboard, ready to start              |
+
+Both students have an active plan for 60 days. Passwords are printed by the script when you create the accounts.
+
+## The walkthrough
+
+Times are a guide. The bold line is the point to make.
+
+**1. The home page, logged out (2 min).** Scroll: subjects, how it works, pricing, FAQ. **A clear path from "what is this" to "register".** Say the wording, the brand and the prices are placeholders until the client supplies them.
+
+**2. The student's dashboard (3 min).** Log in as `demo.student1@example.test`. Subscription ("Active until ..."), the numbers (attempted, correct, incorrect, accuracy), overall progress, progress per subject, recent tests, the performance history, bookmarks. **Everything a student needs to see how they are doing, at a glance.** Mention that a student whose plan has ended still sees their numbers and a prompt to renew.
+
+**3. Practice (4 min).** Practice: choose a subject and a chapter, 5 questions. Answer one and press Check: the right option and the explanation appear. Bookmark one. Press Report on another and send a reason. Skip one and come back with the question numbers. Finish and show the summary. **Learn from each answer straight away.**
+
+**4. A timed test (6 min).** Tests, open "Demo: Subject sprint", Start. Point out the clock, the question numbers and their colours (not visited, not answered, answered, marked for review). Answer two, mark one for review, skip one, clear one. Refresh the page: the clock and the answers are still right (**the time is kept by the server, so it cannot be cheated and survives a refresh**). Submit, read the confirmation, confirm. On the result: score, correct, incorrect, skipped, accuracy, and every question with the right answer and the explanation. **The right answers are only revealed once the test is over.**
+
+**5. The dashboard again (1 min).** The new test is in the recent tests and the history, and the numbers have moved.
+
+**6. The admin console (8 min).** Switch to the admin window.
+
+- **Subjects and chapters:** add a chapter, move one up, deactivate and reactivate. A subject that still has questions cannot be deleted.
+- **Questions:** the list with filters and search; open one; add a new question (the form needs one correct option and an explanation).
+- **Bulk upload:** Questions, Import from file. Choose `docs/demo-import.csv`, Check file. The preview says "5 ready to import, 1 row with problems" and names the bad row (a chapter that does not exist). **Nothing is stored until you confirm.** Import the five, then open them in the list (search for "[Demo]").
+- **Tests:** New test, type "Subject test", choose a subject, 10 questions, 15 minutes. The page shows live how many published questions match. Ask for more questions than match and try to publish: it is refused with the numbers. Lower the count and publish. Back on the student window the test is now listed.
+- **Reported questions:** the student's report is there with the reason, who sent it and when. Open the question, change something, come back and Resolve (or Dismiss). **Students help keep the questions right.**
+
+**7. Optional: one device at a time (2 min).** Log the first student in on a second browser. The first browser is signed out with a message. **An account cannot be shared between several people at once.**
+
+**8. Close (1 min).** What comes next: payments, emails, the remaining pages and the admin figures (below).
+
+## Questions you are likely to get
+
+- **Can students pay yet?** Not yet. Subscriptions and payments by UPI, cards and net banking are the next phase; for the demo the plans were set up directly.
+- **Will they get emails?** Verification and password-reset emails need an email sending account, which is still to be set up. For the demo, accounts are prepared.
+- **Can we add images or formulas to questions?** The agreed scope is plain text. Images and rich text were left out on purpose.
+- **Can we change the plans and prices?** Plans are set up for the client by the developer, not edited in the admin console.
+- **Is this the real database?** No. The demo runs on a development environment. The live one is set up later, in the client's own account.
+
+## Not built yet
+
+Say these before they are noticed:
+
+- **Payments.** There is no way to buy a plan yet. The "Choose plan" buttons lead to the registration page when logged out, and to a page that does not exist yet when logged in. The prices shown are placeholders.
+- **Emails.** Sign-up verification and password-reset emails are not working until an email sending account is set up. A new account cannot be completed by email.
+- **Terms, Privacy, Refund and Cancellation, Disclaimer, Contact and Copyright pages.** The footer links show "page not found".
+- **Home page text and brand.** Testimonials, FAQ, tips and the platform name and logo are placeholders until the client supplies them.
+- **Admin figures and lists.** The admin overview has no figures yet, and the lists of students and subscriptions come with payments.
+- **Hardening before launch.** Sign-up abuse protection, a full test pass and a security review are planned before the live release.
+
+## If something goes wrong
+
+- **A page is slow or stuck.** Reload it. Running the production build (`npm run build && npm start`) avoids the slow first visit of the development server.
+- **"Could not reach the server".** The connection dropped; the page keeps what was typed and works again when it is back.
+- **A student is signed out unexpectedly.** The same account was logged in somewhere else. Log in again.
+- **The data looks wrong or a test was left half done.** Reset everything: run the `create` command again (it removes the demo data first) and log in with the new passwords.
+
+## After the demo
+
+```bash
+node --env-file=.env.local scripts/demo-accounts.mjs remove --yes
+```
+
+This deletes the demo accounts, their history, the two demo tests and any question imported from `docs/demo-import.csv`, and nothing else. Delete anything else you created during the demo by hand in the admin console.
