@@ -21,7 +21,10 @@ export function normalizeCount(raw: string | undefined | null): number {
 export function accuracyPercent(correct: number, incorrect: number): number {
   const answered = correct + incorrect;
   if (answered <= 0) return 0;
-  return Math.round((correct / answered) * 1000) / 10;
+  const percent = Math.round((correct / answered) * 1000) / 10;
+  // One wrong answer in two thousand is 99.95%: rounded it would read 100%, which
+  // says "all correct". Only a perfect score shows 100.
+  return incorrect > 0 && percent >= 100 ? 99.9 : percent;
 }
 
 type AnswerState = "unanswered" | "correct" | "incorrect";

@@ -18,6 +18,12 @@ describe("progressPercent", () => {
     expect(progressPercent(3, 0)).toBe(0);
   });
 
+  it("never shows 100 until every question is answered", () => {
+    expect(progressPercent(2999, 3000)).toBe(99.9);
+    expect(progressPercent(199, 200)).toBe(99.5);
+    expect(progressPercent(3000, 3000)).toBe(100);
+  });
+
   it("is 100 when everything is answered and never more", () => {
     expect(progressPercent(18, 18)).toBe(100);
     expect(progressPercent(19, 18)).toBe(100);
@@ -35,6 +41,23 @@ describe("subscriptionLine", () => {
     expect(
       subscriptionLine({ state: "expired", ends_at: "2026-11-01T10:00:00Z" }),
     ).toEqual({ tone: "ended", text: "Your plan ended on 1 Nov 2026" });
+  });
+
+  it("does not claim a plan ended when it was cancelled or has not started and its date is ahead", () => {
+    const now = new Date("2026-11-06T10:00:00Z");
+    expect(
+      subscriptionLine(
+        { state: "expired", ends_at: "2026-11-26T10:00:00Z" },
+        now,
+      ),
+    ).toEqual({ tone: "ended", text: "Your plan is not active" });
+    // The day it ends it is over.
+    expect(
+      subscriptionLine(
+        { state: "expired", ends_at: "2026-11-06T10:00:00Z" },
+        now,
+      ).text,
+    ).toBe("Your plan ended on 6 Nov 2026");
   });
 
   it("says there is no plan for a student who never had one", () => {

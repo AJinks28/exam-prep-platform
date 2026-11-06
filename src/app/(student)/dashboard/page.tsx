@@ -12,6 +12,7 @@ import {
 import { formatDateIst } from "@/lib/format";
 import { accuracyPercent } from "@/lib/practice/rules";
 import { createClient } from "@/lib/supabase/server";
+import { finaliseExpiredAttempts } from "@/lib/tests/finalise";
 import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Dashboard" };
@@ -30,6 +31,10 @@ const attemptColumns =
 export default async function DashboardPage() {
   const user = await requireUser();
   const supabase = await createClient();
+
+  // A test whose time ran out in a closed browser is finished now: only finished
+  // attempts count, and nothing else would finish it until the student opens it.
+  await finaliseExpiredAttempts(user.id);
 
   const finished = () =>
     supabase

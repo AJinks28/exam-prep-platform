@@ -22,5 +22,3 @@ export const dashboardStatsSchema = z.object({
     ends_at: z.string().nullable(),
   }),
 });
-
-export type DashboardStats = z.infer<typeof dashboardStatsSchema>;

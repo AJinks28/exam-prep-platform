@@ -1553,16 +1553,34 @@ begin
     at2 uuid := gen_random_uuid();   -- expired test
     at3 uuid := gen_random_uuid();   -- practice session still running
     at4 uuid := gen_random_uuid();   -- another student's finished session
+    u5 uuid := gen_random_uuid();    -- a plan that has not started yet
+    s3b uuid := gen_random_uuid();   -- a second subject, to see the order
+    at5 uuid := gen_random_uuid();   -- u4's finished session with an answer never judged
     stats jsonb;
     subj jsonb;
     pay uuid;
+    base_open bigint;                -- open questions before the fixtures
+    pos_a integer;
+    pos_b integer;
   begin
+    -- Counted before the fixtures, by a path of its own, so the total can be asserted
+    -- exactly (a draft or a retired subject slipping in would move it).
+    select count(*) into base_open
+    from public.questions q, public.chapters ch, public.subjects sj
+    where ch.id = q.chapter_id and sj.id = q.subject_id
+      and q.status = 'published' and ch.is_active and sj.is_active;
+
     insert into auth.users (id, email, raw_user_meta_data) values
       (u1, 'rls-dash1-' || u1 || '@example.test', jsonb_build_object('full_name', 'Dash 1', 'mobile', '+919100000011')),
       (u2, 'rls-dash2-' || u2 || '@example.test', jsonb_build_object('full_name', 'Dash 2', 'mobile', '+919100000012')),
       (u3, 'rls-dash3-' || u3 || '@example.test', jsonb_build_object('full_name', 'Dash 3', 'mobile', '+919100000013')),
-      (u4, 'rls-dash4-' || u4 || '@example.test', jsonb_build_object('full_name', 'Dash 4', 'mobile', '+919100000014'));
-    insert into public.subjects (id, name, slug) values (s3, 'RLS Dash ' || s3, 'rls-dash-' || s3);
+      (u4, 'rls-dash4-' || u4 || '@example.test', jsonb_build_object('full_name', 'Dash 4', 'mobile', '+919100000014')),
+      (u5, 'rls-dash5-' || u5 || '@example.test', jsonb_build_object('full_name', 'Dash 5', 'mobile', '+919100000015'));
+    -- display_order far past the real subjects: s3b comes before s3 although its name
+    -- sorts after, so only the display order puts them right.
+    insert into public.subjects (id, name, slug, display_order) values
+      (s3, 'RLS Dash a ' || s3, 'rls-dash-' || s3, 1000001),
+      (s3b, 'RLS Dash b ' || s3b, 'rls-dash-' || s3b, 1000000);
     insert into public.chapters (id, subject_id, name) values (c3, s3, 'Dash chapter');
     insert into public.chapters (id, subject_id, name, is_active) values (c3_off, s3, 'Dash retired chapter', false);
     insert into public.questions (id, subject_id, chapter_id, stem, options, difficulty, status) values
@@ -1582,6 +1600,16 @@ begin
       values (u1, p, 'order_rls_dash1_' || u1, 100, 'paid') returning id into pay;
     insert into public.subscriptions (user_id, plan_id, payment_id, status, starts_at, ends_at)
       values (u1, p, pay, 'active', now() - interval '1 day', now() + interval '20 days');
+    -- A renewal: a second active plan that ends later. The end date shown is the later.
+    insert into public.payments (user_id, plan_id, razorpay_order_id, amount_paise, status)
+      values (u1, p, 'order_rls_dash1b_' || u1, 100, 'paid') returning id into pay;
+    insert into public.subscriptions (user_id, plan_id, payment_id, status, starts_at, ends_at)
+      values (u1, p, pay, 'active', now() - interval '1 day', now() + interval '50 days');
+    -- Active by flag but starting in the future: not active yet.
+    insert into public.payments (user_id, plan_id, razorpay_order_id, amount_paise, status)
+      values (u5, p, 'order_rls_dash5_' || u5, 100, 'paid') returning id into pay;
+    insert into public.subscriptions (user_id, plan_id, payment_id, status, starts_at, ends_at)
+      values (u5, p, pay, 'active', now() + interval '2 days', now() + interval '32 days');
     insert into public.payments (user_id, plan_id, razorpay_order_id, amount_paise, status)
       values (u2, p, 'order_rls_dash2_' || u2, 100, 'paid') returning id into pay;
     insert into public.subscriptions (user_id, plan_id, payment_id, status, starts_at, ends_at)
@@ -1608,6 +1636,12 @@ begin
       values (at3, u1, 'practice', 'in_progress', 1);
     insert into public.attempt_questions (attempt_id, question_id, position, selected_option, is_correct)
       values (at3, p4, 1, 'A', true);
+    -- u4: a finished session with one answer that was never judged (is_correct null):
+    -- it is attempted, and neither correct nor incorrect.
+    insert into public.attempts (id, user_id, mode, status, total_questions, submitted_at)
+      values (at5, u4, 'practice', 'submitted', 1, now());
+    insert into public.attempt_questions (attempt_id, question_id, position, selected_option, is_correct)
+      values (at5, p1, 1, 'A', null);
     -- Another student's finished session on p4 must not leak into u1's figures.
     insert into public.attempts (id, user_id, mode, status, total_questions, correct_count, submitted_at)
       values (at4, u2, 'practice', 'submitted', 1, 1, now());
@@ -1646,7 +1680,9 @@ begin
       raise exception 'FAIL: correct/incorrect are %/%, expected 5/1', stats->>'correct', stats->>'incorrect';
     end if;
     if (stats->>'answered_questions')::int <> 3 then raise exception 'FAIL: answered_questions is %, expected 3', stats->>'answered_questions'; end if;
-    if (stats->>'published_questions')::int < 4 then raise exception 'FAIL: published_questions is %', stats->>'published_questions'; end if;
+    if (stats->>'published_questions')::bigint <> base_open + 4 then
+      raise exception 'FAIL: published_questions is %, expected % (the bank before the fixtures) + 4', stats->>'published_questions', base_open;
+    end if;
     n := n + 4;
 
     -- Per subject: the subject has 4 open questions (not the draft, not the retired
@@ -1663,7 +1699,7 @@ begin
 
     -- Subscription states.
     if stats->'subscription'->>'state' <> 'active'
-       or (stats->'subscription'->>'ends_at')::timestamptz <> now() + interval '20 days' then
+       or (stats->'subscription'->>'ends_at')::timestamptz <> now() + interval '50 days' then
       raise exception 'FAIL: u1 subscription is %', stats->'subscription';
     end if;
     if public.student_dashboard_stats(u2)->'subscription'->>'state' <> 'expired' then
@@ -1677,6 +1713,24 @@ begin
       raise exception 'FAIL: a student who never had a plan is %', stats->'subscription';
     end if;
     n := n + 4;
+
+    -- A plan that has not started is not active; the same for the cancelled one.
+    if public.student_dashboard_stats(u5)->'subscription'->>'state' <> 'expired' then
+      raise exception 'FAIL: a plan that has not started yet is shown as active';
+    end if;
+    -- An answer that was never judged is attempted, and neither correct nor incorrect.
+    stats := public.student_dashboard_stats(u4);
+    if (stats->>'attempted')::int <> 1 or (stats->>'correct')::int <> 0 or (stats->>'incorrect')::int <> 0 then
+      raise exception 'FAIL: an unjudged answer gave %/%/% (attempted/correct/incorrect), expected 1/0/0', stats->>'attempted', stats->>'correct', stats->>'incorrect';
+    end if;
+    -- Subjects come in display order, then name.
+    stats := public.student_dashboard_stats(u3);
+    select ord into pos_a from jsonb_array_elements(stats->'subjects') with ordinality as t(el, ord) where el->>'id' = s3b::text;
+    select ord into pos_b from jsonb_array_elements(stats->'subjects') with ordinality as t(el, ord) where el->>'id' = s3::text;
+    if pos_a is null or pos_b is null or pos_a >= pos_b or pos_b <> jsonb_array_length(stats->'subjects') then
+      raise exception 'FAIL: the subjects are not in display order (positions % and % of %)', pos_a, pos_b, jsonb_array_length(stats->'subjects');
+    end if;
+    n := n + 3;
 
     -- A student with no attempts: zeros, and the other student's p4 is not theirs.
     if (stats->>'attempted')::int <> 0 or (stats->>'answered_questions')::int <> 0 then

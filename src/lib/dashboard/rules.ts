@@ -8,13 +8,18 @@ import { accuracyPercent } from "@/lib/practice/rules";
 // over the same set, this is only a guard for a display).
 export function progressPercent(answered: number, total: number): number {
   if (total <= 0) return 0;
-  return Math.min(100, Math.round((answered / total) * 1000) / 10);
+  if (answered >= total) return 100;
+  // 2,999 of 3,000 is 99.97%: rounded it would read 100%, which says "finished".
+  return Math.min(99.9, Math.round((answered / total) * 1000) / 10);
 }
 
-export function subscriptionLine(subscription: {
-  state: "active" | "expired" | "none";
-  ends_at: string | null;
-}): { tone: "active" | "ended"; text: string } {
+export function subscriptionLine(
+  subscription: {
+    state: "active" | "expired" | "none";
+    ends_at: string | null;
+  },
+  now: Date = new Date(),
+): { tone: "active" | "ended"; text: string } {
   if (subscription.state === "active" && subscription.ends_at) {
     return {
       tone: "active",
@@ -22,6 +27,11 @@ export function subscriptionLine(subscription: {
     };
   }
   if (subscription.state === "expired" && subscription.ends_at) {
+    // Not active, but not necessarily past: a cancelled plan still in date, or one
+    // that has not started yet, has an end date in the future.
+    if (new Date(subscription.ends_at) > now) {
+      return { tone: "ended", text: "Your plan is not active" };
+    }
     return {
       tone: "ended",
       text: `Your plan ended on ${formatDateIst(subscription.ends_at)}`,
@@ -40,7 +50,7 @@ type FinishedAttempt = {
   testTitle: string | null;
 };
 
-export type HistoryEntry = {
+type HistoryEntry = {
   id: string;
   label: string;
   date: string;
