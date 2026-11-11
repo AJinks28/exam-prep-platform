@@ -43,7 +43,6 @@ test.describe("webhook", () => {
   let plan: Awaited<ReturnType<typeof firstPlan>>;
   let student: TestUser;
   let studentContext: BrowserContext;
-  const eventIds: string[] = [];
   const whSecret = secret ?? "";
 
   test.beforeAll(async ({ browser }) => {
@@ -65,11 +64,7 @@ test.describe("webhook", () => {
     await setPlan(admin, student.id, "none");
   });
 
-  const eventId = () => {
-    const id = newEventId();
-    eventIds.push(id);
-    return id;
-  };
+  const eventId = newEventId;
 
   // One delivery, signed like Razorpay does unless a test says otherwise.
   async function deliver(
@@ -216,6 +211,28 @@ test.describe("webhook", () => {
       }
     });
 
+    test("order.paid on its own, with no payment.captured before it, activates the plan", async ({
+      request,
+    }) => {
+      const { orderId } = await insertOrder(admin, student.id, plan);
+      const paymentId = newPaymentId();
+      const response = await deliver(
+        request,
+        webhookBody("order.paid", {
+          orderId,
+          paymentId,
+          amount: plan.price_paise,
+        }),
+      );
+      expect(response.status()).toBe(200);
+      expect((await response.json()).status).toBe("activated");
+      expect(await paymentByOrder(admin, orderId)).toMatchObject({
+        status: "paid",
+        razorpay_payment_id: paymentId,
+      });
+      expect(await subscriptionsOf(admin, student.id)).toHaveLength(1);
+    });
+
     test("the same delivery twice extends nothing (AC-PAY-03)", async ({
       request,
     }) => {
@@ -339,6 +356,9 @@ test.describe("webhook", () => {
       expect(await subscriptionsOf(admin, student.id)).toHaveLength(1);
     });
 
+    // The two tests below check the outcome when deliveries overlap; they do not prove the
+    // locks (the window is milliseconds: see DEC-59 and the QA checklist, where the locks
+    // are proven by holding one transaction open and starting a second).
     test("five deliveries of one event at the same moment make one subscription", async ({
       request,
     }) => {
@@ -466,7 +486,7 @@ test.describe("webhook", () => {
         ids.push(id);
         const response = await deliver(request, raw, { id });
         expect(response.status()).toBe(200);
-        expect((await response.json()).status).toBe("ignored");
+        expect((await response.json()).status).toBe("not_handled");
       }
       expect((await paymentByOrder(admin, orderId))?.status).toBe("created");
       expect(await subscriptionsOf(admin, student.id)).toHaveLength(0);
@@ -507,6 +527,37 @@ test.describe("webhook", () => {
       expect(await subscriptionsOf(admin, student.id)).toHaveLength(1);
     });
 
+    test("the same failure delivered twice, and a failure for an order we never made, are answered 200 and recorded once", async ({
+      request,
+    }) => {
+      const { orderId } = await insertOrder(admin, student.id, plan);
+      const raw = webhookBody("payment.failed", {
+        orderId,
+        amount: plan.price_paise,
+      });
+      const id = eventId();
+      expect((await (await deliver(request, raw, { id })).json()).status).toBe(
+        "marked_failed",
+      );
+      const again = await deliver(request, raw, { id });
+      expect(again.status()).toBe(200);
+      expect((await again.json()).status).toBe("duplicate_event");
+      expect(await eventsById(admin, [id])).toHaveLength(1);
+
+      const unknownId = eventId();
+      const unknown = await deliver(
+        request,
+        webhookBody("payment.failed", {
+          orderId: "order_e2e_nobody",
+          amount: plan.price_paise,
+        }),
+        { id: unknownId },
+      );
+      expect(unknown.status()).toBe(200);
+      expect((await unknown.json()).status).toBe("unknown_order");
+      expect(await eventsById(admin, [unknownId])).toHaveLength(1);
+    });
+
     test("a failure that arrives after the capture does not undo it", async ({
       request,
     }) => {
@@ -526,7 +577,8 @@ test.describe("webhook", () => {
     });
   });
 
-  // A signature made with the key secret of the API is not a checkout signature either.
+  // A checkout signature (order id and payment id, the same HMAC construction) is not a
+  // webhook signature: the signed bytes are different.
   test("a checkout signature is not accepted as a webhook signature", async ({
     request,
   }) => {

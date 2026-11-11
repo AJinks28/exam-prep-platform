@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
+  actedOnEventName,
   declaredTooLarge,
   MAX_WEBHOOK_BYTES,
   parseEventId,
+  readTextCapped,
   routeWebhookEvent,
-  textTooLarge,
   webhookOutcome,
 } from "@/lib/payments/webhook";
 
@@ -133,7 +134,9 @@ describe("routeWebhookEvent: activation events", () => {
   });
 
   it("ignores an amount that is not a positive whole number of paise", () => {
-    for (const amount of [0, -5, 299.5, "29900", null]) {
+    // 2147483648 does not fit the database's integer column: it would make the SQL
+    // function raise on every delivery and Razorpay retry forever.
+    for (const amount of [0, -5, 299.5, "29900", null, 2_147_483_648]) {
       expect(routeWebhookEvent(captured({ amount }))).toEqual({
         kind: "ignore",
       });
@@ -267,13 +270,6 @@ describe("size limit", () => {
       expect(declaredTooLarge(value)).toBe(false);
     }
   });
-
-  it("measures the read text in bytes, not characters", () => {
-    expect(textTooLarge("a".repeat(MAX_WEBHOOK_BYTES))).toBe(false);
-    expect(textTooLarge("a".repeat(MAX_WEBHOOK_BYTES + 1))).toBe(true);
-    // Fewer characters than the limit, more bytes than it.
-    expect(textTooLarge("\u00e9".repeat(MAX_WEBHOOK_BYTES / 2 + 1))).toBe(true);
-  });
 });
 
 describe("webhookOutcome", () => {
@@ -318,6 +314,87 @@ describe("webhookOutcome", () => {
       { result: "something_new" },
     ]) {
       expect(webhookOutcome(value).status).toBe(500);
+    }
+  });
+});
+
+describe("readTextCapped", () => {
+  const post = (body: BodyInit) =>
+    new Request("http://localhost/api/webhooks/razorpay", {
+      method: "POST",
+      body,
+      // @ts-expect-error: Node requires duplex for a streamed body; the DOM types omit it.
+      duplex: "half",
+    });
+
+  it("returns the text of a body within the limit", async () => {
+    expect(await readTextCapped(post('{"a":"b"}'), 1024)).toEqual({
+      ok: true,
+      text: '{"a":"b"}',
+    });
+  });
+
+  it("decodes UTF-8 and returns an empty body as an empty string", async () => {
+    expect(await readTextCapped(post("caf\u00e9"), 1024)).toEqual({
+      ok: true,
+      text: "caf\u00e9",
+    });
+    expect(
+      await readTextCapped(new Request("http://x/", { method: "POST" }), 8),
+    ).toEqual({
+      ok: true,
+      text: "",
+    });
+  });
+
+  it("accepts a body of exactly the limit and refuses one byte more", async () => {
+    expect((await readTextCapped(post("a".repeat(100)), 100)).ok).toBe(true);
+    expect((await readTextCapped(post("a".repeat(101)), 100)).ok).toBe(false);
+  });
+
+  it("counts bytes, not characters", async () => {
+    // 51 two-byte characters: 51 characters, 102 bytes.
+    expect((await readTextCapped(post("\u00e9".repeat(51)), 100)).ok).toBe(
+      false,
+    );
+  });
+
+  // The point of reading as a stream: a body with no Content-Length (chunked) is cut off
+  // at the limit instead of being buffered whole, however long it goes on.
+  it("stops reading an endless chunked body soon after the limit", async () => {
+    let pulled = 0;
+    const endless = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        pulled += 1;
+        controller.enqueue(new Uint8Array(1024).fill(97));
+        if (pulled > 100_000) controller.close();
+      },
+    });
+    const read = await readTextCapped(post(endless), 10 * 1024);
+    expect(read.ok).toBe(false);
+    // The limit is 10 chunks; a few more may already be queued, but nowhere near all.
+    expect(pulled).toBeLessThan(40);
+  });
+});
+
+describe("actedOnEventName", () => {
+  it("names the events that would have changed an order", () => {
+    for (const event of ["payment.captured", "order.paid", "payment.failed"]) {
+      expect(actedOnEventName({ event, payload: {} })).toBe(event);
+    }
+  });
+
+  it("is null for every other event and for anything that is not an event", () => {
+    for (const body of [
+      { event: "refund.created" },
+      { event: "payment.authorized" },
+      { event: 5 },
+      {},
+      null,
+      "payment.captured",
+      [],
+    ]) {
+      expect(actedOnEventName(body)).toBeNull();
     }
   });
 });

@@ -2,10 +2,11 @@ import { NextResponse } from "next/server";
 import { webhookSecret } from "@/lib/payments/razorpay";
 import { verifyWebhookSignature } from "@/lib/payments/signature";
 import {
+  actedOnEventName,
   declaredTooLarge,
   parseEventId,
+  readTextCapped,
   routeWebhookEvent,
-  textTooLarge,
   webhookOutcome,
 } from "@/lib/payments/webhook";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -29,13 +30,15 @@ export async function POST(request: Request) {
     }
 
     // The signature is the only authentication, and it can only be checked once the body
-    // is read: cap the size first.
+    // is read: cap the size first, by the header and again while reading (a chunked body
+    // has no header).
     if (declaredTooLarge(request.headers.get("content-length"))) {
       return answer(413, { error: "Too large." });
     }
     // The raw text, before anything parses it: the signature covers these exact bytes.
-    const raw = await request.text();
-    if (textTooLarge(raw)) return answer(413, { error: "Too large." });
+    const read = await readTextCapped(request);
+    if (!read.ok) return answer(413, { error: "Too large." });
+    const raw = read.text;
 
     const signature = request.headers.get("x-razorpay-signature") ?? "";
     if (!verifyWebhookSignature(raw, signature, secret)) {
@@ -54,7 +57,15 @@ export async function POST(request: Request) {
     }
 
     const action = routeWebhookEvent(body);
-    if (action.kind === "ignore") return answer(200, { status: "ignored" });
+    if (action.kind === "ignore") {
+      // Not an event we act on, or one whose payload we could not use. For the three
+      // events that change an order the second would be a student who paid and has no
+      // plan, so it is logged (the event name only) for a person to look at.
+      const name = actedOnEventName(body);
+      if (name) console.error("[payments:webhook:ignored]", name);
+      // Not "ignored": that word is the SQL function's answer for an order it left alone.
+      return answer(200, { status: "not_handled" });
+    }
 
     const admin = createAdminClient();
     const { data, error } =
