@@ -302,6 +302,22 @@ Not covered: the walkthrough on the owner's own machine and browser (rehearse it
 | RISK-25 | A student signed out by a Server Action sees the notice, but the address bar stays `/auth/signout` and logging in again from there posts to a route that answers only GET (405, "Something went wrong"; a reload recovers). Found by the suite; fixed in `requireUser()` (a Server Action signs the broken session out in place and goes straight to `/login`). The login-again test passes, and fails when the fix is switched off | Pass (was Fail) |
 | W3-07 | Independent review (safety and reliability; delivery and documentation): no blocking findings; fixed a sweep that matched by name alone and could delete the data of a run still going, one failure stopping the sweep or leaving data behind, a two-tab test that could not prove the late answer was refused, README claims about the sign-in count and about what a trace records | Pass |
 
+### W4-01 Plans page (2026-11-11)
+
+| Criterion | Check | Result |
+|---|---|---|
+| W4-01 | `e2e/subscribe.spec.ts`, 6 tests (25 seconds): a visitor who is not logged in is sent to `/login?next=/subscribe`; a student without a plan sees every active plan with its price and "You do not have a plan yet", the line that payments are not open, and every Buy button disabled; an active plan shows "Active until <date>"; an ended plan shows "Your plan ended on <date>" and still lists the plans; the plan prompt of `/practice` leads to `/subscribe`; an admin sees only "Admin accounts do not buy plans" and a link back to the console, with no Buy button | Pass |
+| W4-01 | Looked at in a browser at 360 and 1280 px (screenshots read): the plans stack in one column on a phone and sit in two columns on a laptop (three plans leave one card alone in the second row, accepted); the disabled Buy is grey | Pass |
+| W4-01 | Two protections broken on purpose (the disabled Buy, the admin branch), each made the suite fail; the date rule in `summariseSubscription` broken twice (the status check, the start check), each made unit tests fail. Sources restored (no difference from `HEAD`) | Pass |
+| W4-01 | Independent review (one reviewer with four lenses: the rule against the SQL, data access, tests, UI and project rules; no builds or database): no blocking findings. Two minor findings, both confirmed and fixed: Node prints "Sept" for September, so the date patterns in the spec would have failed falsely that month (now three or four letters); the four Buy buttons had the same accessible name (each is now "Buy <plan name>", asserted per plan) | Pass |
+
+### Client question file through the bulk upload (2026-11-11, DEC-57)
+
+| Criterion | Check | Result |
+|---|---|---|
+| AC-ADM-04 | The client's first file, converted to the template's columns (the original is refused: no subject column, other header names), uploaded as `.xlsx` in the admin console in a real browser: 100 rows read, 100 ready, 0 problems; after confirming, 100 questions are stored in the new subject (20 hard, as in the file) and one question read back in the editor has the file's text, four options, correct option C and explanation | Pass |
+| AC-ADM-04 | Not shown by this check: a file saved from Excel itself (the client's file was generated, with no shared-strings part), and the importer with the client's own headers (OQ-21) | Open |
+
 Not covered by the suite: the admin console (subjects, chapters, questions, the upload, tests, reports), the dashboard beyond one check, registration with a real mailbox, Safari, a phone-sized screen, the real `.xlsx`.
 
 ## Not verified yet

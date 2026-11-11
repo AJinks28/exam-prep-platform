@@ -17,7 +17,7 @@ What exists is the student side (register, log in, practise, take timed tests, s
    npm run typecheck && npm run lint && npm test
    ```
 
-2. **Content.** The demo uses whatever questions are in the database. With the sample data (`supabase/seed.sql`) there are 3 subjects, 6 chapters, 18 questions and 3 plans, and everything below works as written. If the client has sent their questions and the subject and chapter list: create the subjects and chapters in the admin console first (an upload never creates them), then import their file. Do this a day early and read through a few questions and explanations. Also import one real Excel file (`.xlsx`) saved from Excel itself, and check the questions look right.
+2. **Content.** The demo uses whatever questions are in the database. With the sample data (`supabase/seed.sql`) there are 3 subjects, 6 chapters, 18 questions and 3 plans, and everything below works as written. The client's first file is already imported (100 questions, subject "Biostatistics and Research Methodology", chapter "Design and Analysis of Experiments"), so the database now has 4 subjects, 7 chapters and 118 questions; the demo accounts' history uses the sample subjects. For a further client file: create the subjects and chapters in the admin console first (an upload never creates them), then import it. Do this a day early and read through a few questions and explanations. Also import one real Excel file (`.xlsx`) saved from Excel itself, and check the questions look right.
 
    The demo script needs at least one active plan and one published question, and the sample upload file `docs/demo-import.csv` names the **sample** subjects and chapters (Mathematics, Physics, General Knowledge). If the client's content replaces the samples, open the file and change its `subject` and `chapter` columns to the client's, and keep the last row's chapter as one that does not exist (it is there to show the error).
 3. **Run it the way you will present it.** The development server compiles every page the first time it is opened, which looks slow on stage. Use the production build:
@@ -42,7 +42,7 @@ What exists is the student side (register, log in, practise, take timed tests, s
 **Rules of the room**
 
 - Each account is logged in on **one** browser. Logging in again elsewhere signs the first one out (that is a feature, shown in the optional last step).
-- Do not click "Choose plan" or "Buy Subscription" on the home page while logged in as a student: the page behind it does not exist yet. Show the home page logged out instead.
+- "Choose plan" and "Buy Subscription" lead a logged-in student to the plans page, where the Buy buttons are disabled and a line says payments are not open yet. You may show the page, but do not promise a date for payments; the demo accounts already have a plan.
 - Have the sample upload file open: `docs/demo-import.csv`.
 
 ## The accounts
@@ -93,7 +93,7 @@ Times are a guide. The bold line is the point to make.
 
 Say these before they are noticed:
 
-- **Payments.** There is no way to buy a plan yet. The "Choose plan" buttons lead to the registration page when logged out, and to a page that does not exist yet when logged in. The prices shown are placeholders.
+- **Payments.** There is no way to buy a plan yet. The "Choose plan" buttons lead to the registration page when logged out, and to the plans page when logged in, where Buy is disabled. The prices shown are placeholders.
 - **Emails.** Sign-up verification and password-reset emails are not working until an email sending account is set up. A new account cannot be completed by email.
 - **Terms, Privacy, Refund and Cancellation, Disclaimer, Contact and Copyright pages.** The footer links show "page not found".
 - **Home page text and brand.** Testimonials, FAQ, tips and the platform name and logo are placeholders until the client supplies them.
