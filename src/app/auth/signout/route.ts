@@ -1,6 +1,9 @@
 import { redirect } from "next/navigation";
 import { checkDevice, clearDeviceCookie } from "@/lib/auth/device";
-import { classifySession } from "@/lib/auth/session-health";
+import {
+  classifySession,
+  loginUrlAfterCleanup,
+} from "@/lib/auth/session-health";
 import { createClient } from "@/lib/supabase/server";
 
 // Where requireUser() sends a browser whose session is not usable. A GET changes
@@ -37,7 +40,5 @@ export async function GET() {
 
   await supabase.auth.signOut({ scope: "local" });
   await clearDeviceCookie();
-  redirect(
-    outcome === "other-device" ? "/login?reason=other-device" : "/login",
-  );
+  redirect(loginUrlAfterCleanup(outcome));
 }

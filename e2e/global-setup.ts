@@ -1,0 +1,56 @@
+import {
+  adminClient,
+  EMAIL_DOMAIN,
+  EMAIL_PREFIX,
+  NAME_PREFIX,
+} from "./helpers/admin";
+import { deleteUser, listAllUsers } from "./helpers/users";
+import { deleteWorld, WORLD_DISPLAY_ORDER } from "./helpers/world";
+
+// What is old enough to be left over from a run that died, not one still going: a second
+// run started while the first is running must not delete the first one's data.
+const OLDER_THAN_MS = 60 * 60 * 1000;
+
+// Before the first test: sweep what a crashed or killed earlier run left behind. Only
+// what the suite itself makes, and only what matches every mark it leaves: users
+// e2e-...@example.test; subjects named "E2E ..." with the slug "e2e-..." and the
+// display order the suite gives them. One item that cannot be removed is reported and
+// does not stop the others.
+export default async function globalSetup() {
+  const admin = adminClient();
+  const cutoff = Date.now() - OLDER_THAN_MS;
+  const problems: string[] = [];
+
+  for (const user of await listAllUsers(admin)) {
+    const email = user.email ?? "";
+    const mine = email.startsWith(EMAIL_PREFIX) && email.endsWith(EMAIL_DOMAIN);
+    if (!mine || new Date(user.created_at).getTime() > cutoff) continue;
+    try {
+      await deleteUser(admin, user.id);
+    } catch (error) {
+      problems.push(error instanceof Error ? error.message : "a user");
+    }
+  }
+
+  const { data: subjects, error } = await admin
+    .from("subjects")
+    .select("id, slug, created_at")
+    .like("name", `${NAME_PREFIX}%`)
+    .like("slug", "e2e-%")
+    .eq("display_order", WORLD_DISPLAY_ORDER);
+  if (error) throw new Error(`sweeping subjects: ${error.code ?? "failed"}`);
+  for (const subject of subjects) {
+    if (new Date(subject.created_at).getTime() > cutoff) continue;
+    try {
+      await deleteWorld(admin, subject.id);
+    } catch (failure) {
+      problems.push(failure instanceof Error ? failure.message : "a subject");
+    }
+  }
+
+  if (problems.length > 0) {
+    console.warn(
+      `The sweep of an earlier run left ${problems.length} item(s): ${problems.join("; ")}`,
+    );
+  }
+}

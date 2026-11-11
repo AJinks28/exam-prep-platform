@@ -90,6 +90,18 @@ Supabase's built-in email sender only delivers to members of your Supabase proje
 
 A task is done when lint, typecheck, build and tests all pass.
 
+## Browser tests
+
+`npm run test:e2e` drives a real browser (Playwright, Chromium) through sign-in, the single-device lock, practice mode and the timed tests, and checks the database behind them. It covers what the unit tests cannot: the two-device lock matrix, that no explanation or answer key reaches the page before it should, a dropped connection, two tabs, and a test that runs out of time.
+
+- **Development project only.** It creates and deletes real users with the secret key, so it needs `.env.local` (the same file `npm run dev` uses) and must never point at production. It is not part of CI.
+- **First time:** `npx playwright install chromium`.
+- **What it makes:** users `e2e-...@example.test`, and subjects, questions and tests named `E2E ...`, all deleted when it ends. If a run is killed, the next run sweeps what was left behind (only those names).
+- **How it runs:** it builds the app and starts it, then runs one test at a time. If a server is already on port 3000 it is used as it is: make sure that server points at the same Supabase project as `.env.local`, or the app and the test helpers will talk to different databases. A full run takes about 5 minutes. Run it no more than once every few minutes: Supabase limits sign-ins per IP address (about 30 per 5 minutes), and a run makes about 23 sign-in attempts.
+- **The clocks:** the "time runs out" tests move a deadline to a few seconds from now, so the computer's clock must be within a few seconds of the database's (any computer that syncs its time is).
+- **One spec:** `npx playwright test e2e/auth.spec.ts`. After a failure, `npx playwright show-trace test-results/<test>/trace.zip` shows what happened.
+- Credentials are generated per run and held in memory; none is committed. A trace of a failed test (`test-results/`, git-ignored) records what was typed, including that run's throwaway password, and is deleted with the folder.
+
 ## Database
 
 - Change the database only with a new file in `supabase/migrations/` (`npx supabase migration new <name>`), then `npx supabase db push --linked`. Never edit a migration that has been applied.

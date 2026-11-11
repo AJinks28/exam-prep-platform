@@ -1,10 +1,19 @@
 import "server-only";
 import { cache } from "react";
+import { headers } from "next/headers";
 import { redirect, unstable_rethrow } from "next/navigation";
 import { after } from "next/server";
-import { checkDevice, touchDeviceSession } from "@/lib/auth/device";
+import {
+  checkDevice,
+  clearDeviceCookie,
+  touchDeviceSession,
+} from "@/lib/auth/device";
 import { isLastSeenStale } from "@/lib/auth/device-token";
-import { guardRedirect } from "@/lib/auth/session-health";
+import {
+  brokenSessionKind,
+  guardRedirect,
+  loginUrlAfterCleanup,
+} from "@/lib/auth/session-health";
 import { createClient } from "@/lib/supabase/server";
 
 type CurrentUser = {
@@ -70,6 +79,35 @@ const verifyDevice = cache(async (userId: string) => {
   return device.matches;
 });
 
+// Next.js puts this header on the request of every Server Action.
+async function isServerAction() {
+  return (await headers()).has("next-action");
+}
+
+// Signs the broken session out here, which only works where cookies can be written (a
+// Server Action or a route handler, not a render). false when it could not be done.
+async function endBrokenSessionHere() {
+  try {
+    // signOut returns an error (it does not throw) when the network or Supabase fails, and
+    // then leaves the cookies in place: that is a failed clean-up, not a finished one.
+    const { error } = await (
+      await createClient()
+    ).auth.signOut({
+      scope: "local",
+    });
+    if (error) {
+      console.error("[auth:end-session]", error.message);
+      return false;
+    }
+    await clearDeviceCookie();
+    return true;
+  } catch (e) {
+    unstable_rethrow(e);
+    console.error("[auth:end-session]", e instanceof Error ? e.message : e);
+    return false;
+  }
+}
+
 // Every protected page and server action starts with this (section 9). The proxy
 // only does a cheap first check; this is the real one. Layouts do not re-run on
 // navigation, so do not rely on a layout alone.
@@ -82,13 +120,22 @@ export async function requireUser() {
       ? await verifyDevice(session.user.id)
       : true;
 
-  const to = guardRedirect(
+  const snapshot =
     session.kind === "user"
-      ? { kind: "user", role: session.user.role }
-      : { kind: session.kind },
-    deviceMatches,
-  );
-  if (to) redirect(to);
+      ? ({ kind: "user", role: session.user.role } as const)
+      : ({ kind: session.kind } as const);
+  const to = guardRedirect(snapshot, deviceMatches);
+  if (to) {
+    // A page sends a broken session to /auth/signout, which cleans up and redirects on.
+    // Inside a Server Action that does not work: the client follows a redirect to a
+    // route handler badly (the address stays on the route, and a login form posted from
+    // there gets a 405). So the action cleans up here and goes straight to /login.
+    const broken = brokenSessionKind(snapshot, deviceMatches);
+    if (broken && (await isServerAction()) && (await endBrokenSessionHere())) {
+      redirect(loginUrlAfterCleanup(broken));
+    }
+    redirect(to);
+  }
 
   // guardRedirect lets only a signed-in user through.
   if (session.kind !== "user") throw new Error("unreachable: no user");

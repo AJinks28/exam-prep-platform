@@ -1,10 +1,10 @@
 # QA checklist and results
 
-Manual QA per module (section 17 of `PROJECT_APPROACH.md`), taken from the acceptance criteria in section 18. Re-run before the demo (13 Nov) and again in Week 5.
+Manual QA per module (section 17 of `PROJECT_APPROACH.md`), taken from the acceptance criteria in section 18. Re-run before the demo (13 Nov, which can move: quality comes first) and again in Week 5.
 
 How the checks were run: a real browser (Playwright) against the development Supabase project, with throwaway users created through the admin API and deleted afterwards. Email links were generated with the admin API because custom SMTP does not exist yet (OQ-15).
 
-Automated checks that must stay green: `npm run lint`, `npm run typecheck`, `npm test` (363 tests), `npm run build`, and the RLS proof `npm run test:rls` (308 checks, development project only). CI runs the first four on every push.
+Automated checks that must stay green: `npm run lint`, `npm run typecheck`, `npm test` (363 tests), `npm run build`, and the RLS proof `npm run test:rls` (308 checks, development project only). CI runs the first four on every push. The browser suite `npm run test:e2e` (30 tests, about 5 minutes, development project only, by hand) is the repeatable version of the manual browser checks below for auth, the device lock, practice and the timed tests.
 
 ## Week 1, run 2026-10-30
 
@@ -287,6 +287,22 @@ Not covered: a student with thousands of attempts (query time; RISK-24); a scree
 | W3-06 | Independent review (script safety and correctness; guide accuracy against the code): no high findings; fixed the missing project check before acting, users beyond the first 1,000, unchecked delete errors, a small bank making `create` fail halfway, and the guide's hidden dependencies on the sample data, the rehearsal spoiling the live import, the browser, the login step and several names | Pass |
 
 Not covered: the walkthrough on the owner's own machine and browser (rehearse it the day before), the real `.xlsx` from the client (not received), Safari.
+
+### W3-07 Browser test suite (2026-11-11)
+
+| Criterion | Check | Result |
+|---|---|---|
+| W3-07 | `npm run test:e2e`: 32 tests in 4 spec files (auth 6, device lock 9, practice 7, timed tests 10); the first 30 passed twice in a row (5.4 and 5.7 minutes), and after the RISK-25 fix the full suite passed (5.6 minutes) and the device-lock spec again on the final code after the build and server start; the development database is back to its baseline after each run (no users, no `E2E` subjects, 18 questions, no attempts, payments or subscriptions) | Pass |
+| AC-AUTH-02, 05 to 08 | Sign-in and out; one message for a wrong password and an unknown address; every protected area sends a visitor who is not logged in to log in; a student cannot open `/admin`, an admin can; a reset link sets a new password, works once, the old password stops working | Pass |
+| AC-AUTH-08 (section 10.3) | The device lock matrix: second login signs the first device out on its next page and the second keeps working; the newest login always wins also after logout and login; several tabs are one device; a deleted device cookie signs out; an admin on two browsers; a password reset ends open sessions; the notice shows when a Server Action finds the device replaced | Pass |
+| AC-TEST-02, 08 | Practice: Check shows the explanation of that question only, skip and come back, the summary (1 right, 1 wrong, 1 skipped, accuracy 50%), bookmarks kept and listed, a dropped connection shown inline and recovered, a report validated and saved once with a duplicate from a second tab answered as reported, an ended plan stopped, the dashboard counting a finished session | Pass |
+| AC-TEST-03 to 07 | Timed tests: the clock and a refresh that resumes; the five navigator states against the database; autosave with the connection down ("Not saved", then stored); a final submit that carries an answer whose saves keep failing; a submit in one tab finishes the other with no stored late answer; one test at a time; the time running out hands the test in; a test left past its deadline is finished and judged on return; a plan ending mid-test does not stop it; another student gets 404 | Pass |
+| AC-TEST-07 | The leak audit looks for the marker of every explanation in the page, the documents and every server-action response: none before an answer (practice) or before the submit (test), only the answered question's after, all after the end (the positive control); the result page of a running test sends the student back without the key | Pass |
+| W3-07 | Five protections broken on purpose in the app, each made the suite fail: the device check, explanations sent with the practice page (both guards removed: removing one proves nothing), the final submit's carried answers, the autosave retry, the result of a running test. The sources were restored (no difference from `HEAD`) | Pass |
+| RISK-25 | A student signed out by a Server Action sees the notice, but the address bar stays `/auth/signout` and logging in again from there posts to a route that answers only GET (405, "Something went wrong"; a reload recovers). Found by the suite; fixed in `requireUser()` (a Server Action signs the broken session out in place and goes straight to `/login`). The login-again test passes, and fails when the fix is switched off | Pass (was Fail) |
+| W3-07 | Independent review (safety and reliability; delivery and documentation): no blocking findings; fixed a sweep that matched by name alone and could delete the data of a run still going, one failure stopping the sweep or leaving data behind, a two-tab test that could not prove the late answer was refused, README claims about the sign-in count and about what a trace records | Pass |
+
+Not covered by the suite: the admin console (subjects, chapters, questions, the upload, tests, reports), the dashboard beyond one check, registration with a real mailbox, Safari, a phone-sized screen, the real `.xlsx`.
 
 ## Not verified yet
 

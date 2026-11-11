@@ -119,6 +119,7 @@ src/types/database.ts  generated; do not edit
 supabase/migrations/   9 migrations (5 to 8: admin_save_question, admin_import_questions, the practice functions,
                        review_fixes; 9: test_engine; 10: student_dashboard_stats);  seed.sql;  tests/rls.sql
 scripts/rls-check.mjs  runs the RLS proof and turns PASS or FAIL into an exit code
+playwright.config.ts, e2e/  the browser suite (helpers/ make and delete the throwaway data; *.spec.ts)
 scripts/demo-accounts.mjs  demo accounts and data for the client demo (create|remove --yes, DEC-54)
 docs/                  PROJECT_APPROACH.md, QA_CHECKLIST.md, DEMO.md (the presenter's guide), demo-import.csv, this file
 ```
@@ -128,6 +129,8 @@ Commands: `npm run dev | build | lint | typecheck | format | format:check | test
 State of the dev Supabase project: the CLI is already linked (project reference in the untracked `supabase/.temp/`) and logged in on the owner's machine; no database password is needed. If the login expires, the owner runs `npx supabase login` themselves (it opens a browser). Docker is not used. The project is on the free plan, region eu-west-1; production will be a separate project in the client's account (OQ-16).
 
 ## 6. Testing in a real browser (what was done in Weeks 1 and 2, and how)
+
+**Since W3-07 the flows below are a committed suite: `npm run test:e2e` (README, "Browser tests"; DEC-55). Use it first; use the manual recipe for something new or to look at a page.** The suite covers auth, the device lock, practice and the timed tests; it does not cover the admin console (subjects, questions, the upload, tests, reports) or the dashboard beyond one check.
 
 The Playwright MCP tools (`browser_run_code_unsafe` and friends) drive a real Chromium. Pattern:
 
@@ -236,6 +239,8 @@ Status: Week 2 (W2-01 to W2-06) was independently reviewed (3 Nov, DEC-48) and m
 
 **W3-06 Demo preparation: done 2026-11-06, independently reviewed (DEC-54).** `docs/DEMO.md` (preparation, accounts, a timed walkthrough, likely questions, what is not built yet, troubleshooting, cleanup), `scripts/demo-accounts.mjs` and `docs/demo-import.csv`. Keep `DEMO.md` accurate when screens change: a reviewer checked every claim against the code, and the names in it (buttons, menu items, preview text) must match the screens. It is written for the client to read too: no commercial or internal material, no credentials. **For W3-07:** the script is the right model for a test helper (it creates users and plans with the admin API and deletes them by exact address), but a Playwright suite needs random addresses per run and a clean-up that also removes `payments` and `subscriptions` first; do not reuse the demo accounts.
 
+**W3-07 Committed browser test suite: done 2026-11-11, independently reviewed (DEC-55, RISK-25).** `e2e/` (specs: `auth`, `device-lock`, `practice`, `test-engine`; helpers: `env`, `admin`, `users`, `world`, `app`, `db`, `cleanup`; `global-setup.ts` sweeps), `playwright.config.ts`, `npm run test:e2e`. A full run takes about 5 minutes. **How to add a test:** make users with `createUser` (a plan by default) and content with `createWorld` and `createTest`, log in with `openSession` (a fresh context is another device), read what a student cannot with the helpers in `db.ts`, and delete everything in `afterAll` through `runAll`. For a leak audit use `collectResponses` and `markersIn`, and always include a positive control (the marker must appear after the reveal, or the audit proves nothing). **Traps learned writing it:** do not read `page.url()` right after a click (wait for the URL first); after "Log out" wait for the redirect before going to another page (`logout`); Next adds an invisible `role=alert` route announcer to every page, so assert alerts inside `main`; the production build sets secure cookies (fine in Chromium); a mutation that removes one of two guards proves nothing (the practice page has two), remove both; a server-action redirect to a route handler leaves the address bar on the route (RISK-25, fixed: `requireUser()` now ends a broken session in place inside a Server Action; a page render still goes through `/auth/signout`, because cookies cannot be written while rendering).
+
 ## 10. Week 3 plan (the owner's demo to the client is Fri 13 Nov)
 
 Order: W3-01 to W3-07 in section 19 of the approach doc. The project is ahead of the calendar (Week 2 was finished on 2 to 3 Nov), so start Week 3 now, in this order: W3-01, W3-02, W3-03, W3-04, W3-05, then W3-06 and W3-07 before the demo. Work one step at a time with the owner (RULE-10), and one pull request per task (the owner's choice, 3 Nov; each branch gets its own independent review).
@@ -270,7 +275,7 @@ Order: W3-01 to W3-07 in section 19 of the approach doc. The project is ahead of
 
 **W3-06 Demo preparation for Fri 13 Nov: DONE, see section 9.** Original plan: Seed data (the client's real MCQs if they arrived, otherwise the samples), a walkthrough script and a known-issues list, in a new `docs/DEMO.md` (the task names these deliverables). Known gaps to list honestly: no payments until Week 4 (demo students get a plan by SQL), real emails need SMTP (OQ-15), `/subscribe` and the footer pages do not exist yet, the admin dashboard figures come in W4-06. Create demo accounts with the admin API as in section 6; never commit credentials or put them in a seed file.
 
-**W3-07 Committed browser test suite (Playwright).** For auth, the device lock and the test engine, plus practice, with a helper that creates and deletes throwaway users (including their `payments` and `subscriptions` rows first). Needs the owner's approval of `@playwright/test`. It runs by hand against the dev project (it needs a real Supabase and the service key), not in CI; keep credentials out of the repo and the helper reading its values from the environment. Port the checks that found real bugs: the two-device lock matrix, the leak audit, the offline test, the two-tab races.
+**W3-07 Committed browser test suite (Playwright): DONE, see section 9.** Original plan: For auth, the device lock and the test engine, plus practice, with a helper that creates and deletes throwaway users (including their `payments` and `subscriptions` rows first). Needs the owner's approval of `@playwright/test`. It runs by hand against the dev project (it needs a real Supabase and the service key), not in CI; keep credentials out of the repo and the helper reading its values from the environment. Port the checks that found real bugs: the two-device lock matrix, the leak audit, the offline test, the two-tab races.
 
 **Proposed defaults to confirm with the owner as each task starts** (use them and say so if the owner is not available, RULE-4): tests can be retaken, one in progress at a time; duration 1 to 300 minutes and 1 to 200 questions; "not visited" is a client-side state; a test that cannot be filled at start is refused with a clear message; an attempt that expires is judged on what was saved.
 
@@ -280,7 +285,6 @@ Order: W3-01 to W3-07 in section 19 of the approach doc. The project is ahead of
 - The client's first MCQs and the final subject and chapter list (due Fri 6 Nov; not received when W3-06 was finished): import them (`docs/DEMO.md`, "Content"), then run one real Excel `.xlsx` through the import and read some questions.
 - OQ-15 custom SMTP and the email templates (needed by 9 Nov; blocks real emails). The hosted project's OTP expiry must stay at 1 hour or less, or `EMAIL_LINK_EXPIRY_MINUTES` in `stale-signup.ts` must rise with it; check the hosted project signs tokens with asymmetric keys.
 - OQ-19 (imported questions are published unless the file says draft) is a default in use; OQ-17 (what to do with internal material and the GitHub account name in the repo and its history before handover); OQ-18 (how a mobile number is released, planned in W4-05); brand assets and name (OQ-11) and real homepage copy (OQ-12).
-- Approval of `@playwright/test` for W3-07.
-- Rehearse `docs/DEMO.md` the day before the demo (Fri 13 Nov), in the browser you will present in.
+- Rehearse `docs/DEMO.md` the day before the demo, in the browser you will present in. The demo date (Fri 13 Nov) is not a hard limit: the owner would rather move it than show a known bug.
 - Housekeeping the owner may want: the local branches `chore/session-handoff` and `feat/admin-shell` are merged or redundant and can be deleted; the remote `feat/admin-shell` branch can be deleted on GitHub.
 - Before production: apply the migrations to the production project, the reverse proxy must allow 6 MB request bodies (README deployment note, RISK-20).

@@ -41,6 +41,24 @@ export function guardRedirect(
   }
 }
 
+export type BrokenSession = Exclude<SessionHealth, "healthy">;
+
+// What is wrong with a session that guardRedirect sends to /auth/signout, or null when
+// the session is fine (or has nothing to clean up: an anonymous visitor).
+export function brokenSessionKind(
+  session: SessionSnapshot,
+  deviceMatches: boolean,
+): BrokenSession | null {
+  if (guardRedirect(session, deviceMatches) !== "/auth/signout") return null;
+  return session.kind === "orphan" ? "no-profile" : "other-device";
+}
+
+// Where the visitor goes once a broken session has been cleaned up, by /auth/signout or,
+// inside a Server Action, by requireUser() itself. Only a displaced device is told why.
+export function loginUrlAfterCleanup(kind: BrokenSession): string {
+  return kind === "other-device" ? "/login?reason=other-device" : "/login";
+}
+
 // Logout releases the single-device lock only if this browser owns it. A device that
 // was already replaced must not revoke the new device's row when its user logs out.
 export async function releaseLockIfOwner(
