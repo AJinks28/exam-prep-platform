@@ -110,7 +110,11 @@ export default async function SubscribePage() {
                       ) : null}
                     </CardHeader>
                     <CardContent className="mt-auto">
-                      <Button disabled className="w-full max-md:h-11">
+                      <Button
+                        disabled
+                        aria-label={`Buy ${plan.name}`}
+                        className="w-full max-md:h-11"
+                      >
                         Buy
                       </Button>
                     </CardContent>

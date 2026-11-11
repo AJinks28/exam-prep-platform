@@ -77,8 +77,14 @@ test.describe("plans page", () => {
       );
     }
     await expect(main).toContainText("Payments are not open yet");
-    const buy = main.getByRole("button", { name: "Buy", exact: true });
+    const buy = main.getByRole("button", { name: /^Buy / });
     await expect(buy).toHaveCount(plans.length);
+    // Each button names its plan, so a list of buttons is not four identical "Buy".
+    for (const plan of plans) {
+      await expect(
+        main.getByRole("button", { name: `Buy ${plan.name}`, exact: true }),
+      ).toBeDisabled();
+    }
     for (const button of await buy.all()) await expect(button).toBeDisabled();
   });
 
@@ -86,7 +92,7 @@ test.describe("plans page", () => {
     await setPlan(admin, student.id, "active");
     await page.goto("/subscribe");
     await expect(page.locator("main")).toContainText(
-      /Active until \d{1,2} \w{3} \d{4}/,
+      /Active until \d{1,2} \w{3,4} \d{4}/,
     );
   });
 
@@ -94,7 +100,9 @@ test.describe("plans page", () => {
     await setPlan(admin, student.id, "expired");
     await page.goto("/subscribe");
     const main = page.locator("main");
-    await expect(main).toContainText(/Your plan ended on \d{1,2} \w{3} \d{4}/);
+    await expect(main).toContainText(
+      /Your plan ended on \d{1,2} \w{3,4} \d{4}/,
+    );
     await expect(main).toContainText(plans[0].name);
   });
 
