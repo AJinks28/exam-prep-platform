@@ -53,8 +53,14 @@ export async function createRazorpayOrder(
       cache: "no-store",
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
-  } catch {
-    throw new PaymentGatewayError("razorpay unreachable");
+  } catch (e) {
+    // The kind of failure (TimeoutError, ECONNRESET, ENOTFOUND...) is logged so a transient
+    // one can be told from a real one; it carries no request or response content.
+    const name = e instanceof Error ? e.name : "unknown";
+    const code = (e as { cause?: { code?: unknown } } | null)?.cause?.code;
+    throw new PaymentGatewayError(
+      `razorpay unreachable: ${name}${typeof code === "string" ? ` ${code}` : ""}`,
+    );
   }
   if (!response.ok) {
     throw new PaymentGatewayError(

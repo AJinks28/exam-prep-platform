@@ -378,13 +378,19 @@ test.describe("payments", () => {
       );
 
       test("the order is for the plan's price whatever the browser says (AC-PAY-05)", async () => {
-        const response = await create(studentContext, {
+        const body = {
           planId: plan.id,
           amount: 1,
           amount_paise: 1,
           currency: "USD",
           duration_days: 9999,
-        });
+        };
+        let response = await create(studentContext, body);
+        // This test calls Razorpay's own API, which is not what it is about (the amounts
+        // are): one answer of 502 (the app's "could not reach the payment service") is
+        // tried once more. The orphan order of the first try is harmless.
+        if (response.status() === 502)
+          response = await create(studentContext, body);
         expect(response.status()).toBe(200);
         const answer = await response.json();
         expect(answer).toMatchObject({
@@ -401,6 +407,23 @@ test.describe("payments", () => {
           plan_id: plan.id,
           amount_paise: plan.price_paise,
           currency: "INR",
+          status: "created",
+        });
+        // What Razorpay itself holds for that order: the plan's price in INR, matched to
+        // our row by the receipt. This is the amount that would be charged.
+        const remote = await fetch(
+          `https://api.razorpay.com/v1/orders/${answer.orderId}`,
+          {
+            headers: {
+              Authorization: `Basic ${Buffer.from(`${keys?.keyId}:${secret}`).toString("base64")}`,
+            },
+          },
+        );
+        expect(remote.status).toBe(200);
+        expect(await remote.json()).toMatchObject({
+          amount: plan.price_paise,
+          currency: "INR",
+          receipt: payment?.id,
           status: "created",
         });
         // Nothing is active until a payment is verified (AC-PAY-06).
