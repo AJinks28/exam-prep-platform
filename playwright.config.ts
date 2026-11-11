@@ -13,6 +13,8 @@ const PORT = 3000;
 
 export default defineConfig({
   testDir: "./e2e",
+  // Only the specs: the unit tests of the helpers (*.test.ts) belong to Vitest.
+  testMatch: "**/*.spec.ts",
   globalSetup: "./e2e/global-setup.ts",
   // One worker: one app server, one database, and the Supabase Auth limits are per IP
   // (RISK-18), so the logins must not come in a burst.
