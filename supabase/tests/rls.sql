@@ -2057,6 +2057,153 @@ begin
     reset role;
   end;
 
+  -- ===== Noting a failed payment attempt (migration 13) =====
+  -- One student with an order in each state: wf_open (created, will fail), wf_late (created,
+  -- paid first and then a failure event arrives out of order), wf_paid, wf_refunded, and
+  -- wf_retry (failed, then paid on a retry through activate_payment).
+  declare
+    wf_u uuid := gen_random_uuid();
+    wf_plan uuid := gen_random_uuid();
+    wf_sfx text := replace(gen_random_uuid()::text, '-', '');
+    wf_r jsonb;
+    wf_row public.payments%rowtype;
+    wf_n bigint;
+    wf_state text;
+    wf_expected text;
+  begin
+    insert into auth.users (id, email, raw_user_meta_data)
+      values (wf_u, 'rls-wf-' || wf_u || '@example.test',
+              jsonb_build_object('full_name', 'Fail 1', 'mobile', '+919300000001'));
+    insert into public.plans (id, name, price_paise, duration_days) values (wf_plan, 'RLS fail plan', 500, 30);
+    insert into public.payments (user_id, plan_id, razorpay_order_id, razorpay_payment_id, amount_paise, status, paid_at) values
+      (wf_u, wf_plan, 'order_wf_open_' || wf_sfx, null, 500, 'created', null),
+      (wf_u, wf_plan, 'order_wf_late_' || wf_sfx, null, 500, 'created', null),
+      (wf_u, wf_plan, 'order_wf_paid_' || wf_sfx, 'pay_wf_paid_' || wf_sfx, 500, 'paid', now()),
+      (wf_u, wf_plan, 'order_wf_ref_' || wf_sfx, null, 500, 'refunded', null),
+      (wf_u, wf_plan, 'order_wf_retry_' || wf_sfx, null, 500, 'failed', null);
+
+    -- Closed to users: the grants, and a call as a signed-in student, an admin and a visitor.
+    if has_function_privilege('authenticated', 'public.record_payment_failure(text, text, text, jsonb)', 'execute')
+       or has_function_privilege('anon', 'public.record_payment_failure(text, text, text, jsonb)', 'execute') then
+      raise exception 'FAIL: record_payment_failure is executable by signed-in or anonymous users';
+    end if;
+    if not has_function_privilege('service_role', 'public.record_payment_failure(text, text, text, jsonb)', 'execute') then
+      raise exception 'FAIL: service_role cannot execute record_payment_failure';
+    end if;
+    n := n + 2;
+    foreach wf_state in array array['student', 'admin', 'visitor'] loop
+      if wf_state = 'student' then
+        perform set_config('request.jwt.claims', json_build_object('sub', wf_u::text, 'role', 'authenticated')::text, true);
+        set local role authenticated;
+      elsif wf_state = 'admin' then
+        perform set_config('request.jwt.claims', json_build_object('sub', adm::text, 'role', 'authenticated')::text, true);
+        set local role authenticated;
+      else
+        perform set_config('request.jwt.claims', '{"role":"anon"}', true);
+        set local role anon;
+      end if;
+      ok := false;
+      begin
+        perform public.record_payment_failure('order_wf_open_' || wf_sfx, 'evt_wf_x_' || wf_sfx, 'payment.failed', '{}'::jsonb);
+      exception when insufficient_privilege then ok := true;
+      end;
+      reset role;
+      if not ok then raise exception 'FAIL: a % can note a failed payment', wf_state; end if;
+    end loop;
+    n := n + 3;
+
+    perform set_config('request.jwt.claims', '{"role":"service_role"}', true);
+    set local role service_role;
+
+    -- Bad input is refused with 22023 and records nothing.
+    foreach wf_state in array array['empty order', 'empty event', 'null payload', 'null type'] loop
+      ok := false;
+      sqlstate_seen := null;
+      begin
+        if wf_state = 'empty order' then
+          perform public.record_payment_failure('', 'evt_wf_b_' || wf_sfx, 'payment.failed', '{}'::jsonb);
+        elsif wf_state = 'empty event' then
+          perform public.record_payment_failure('order_wf_open_' || wf_sfx, '', 'payment.failed', '{}'::jsonb);
+        elsif wf_state = 'null payload' then
+          perform public.record_payment_failure('order_wf_open_' || wf_sfx, 'evt_wf_b_' || wf_sfx, 'payment.failed', null);
+        else
+          perform public.record_payment_failure('order_wf_open_' || wf_sfx, 'evt_wf_b_' || wf_sfx, null, '{}'::jsonb);
+        end if;
+      exception when others then ok := true; sqlstate_seen := sqlstate;
+      end;
+      if not ok or sqlstate_seen <> '22023' then
+        raise exception 'FAIL: record_payment_failure (%) gave SQLSTATE %, expected 22023', wf_state, sqlstate_seen;
+      end if;
+    end loop;
+    select count(*) into wf_n from public.payment_events where razorpay_event_id = 'evt_wf_b_' || wf_sfx;
+    if wf_n <> 0 then raise exception 'FAIL: refused input left % event rows', wf_n; end if;
+    n := n + 5;
+
+    -- An order we never made: reported, and the event is still recorded.
+    wf_r := public.record_payment_failure('order_wf_nope_' || wf_sfx, 'evt_wf_1_' || wf_sfx, 'payment.failed', '{"event":"payment.failed"}'::jsonb);
+    select count(*) into wf_n from public.payment_events where razorpay_event_id = 'evt_wf_1_' || wf_sfx;
+    if wf_r->>'result' <> 'unknown_order' or wf_n <> 1 then
+      raise exception 'FAIL: an unknown order gave % with % event rows', wf_r->>'result', wf_n;
+    end if;
+    n := n + 1;
+
+    -- A created order is marked failed, with nothing else changed: no payment id, no paid
+    -- date, no subscription; the event is recorded with its payload.
+    wf_r := public.record_payment_failure('order_wf_open_' || wf_sfx, 'evt_wf_2_' || wf_sfx, 'payment.failed', '{"event":"payment.failed","marker":"wf2"}'::jsonb);
+    select * into wf_row from public.payments where razorpay_order_id = 'order_wf_open_' || wf_sfx;
+    select count(*) into wf_n from public.subscriptions where user_id = wf_u;
+    if wf_r->>'result' <> 'marked_failed' or wf_row.status <> 'failed'
+       or wf_row.razorpay_payment_id is not null or wf_row.paid_at is not null or wf_n <> 0 then
+      raise exception 'FAIL: a failed attempt gave %, order %, payment id %, % subscriptions', wf_r->>'result', wf_row.status, wf_row.razorpay_payment_id, wf_n;
+    end if;
+    select count(*) into wf_n from public.payment_events
+      where razorpay_event_id = 'evt_wf_2_' || wf_sfx and event_type = 'payment.failed' and payload->>'marker' = 'wf2';
+    if wf_n <> 1 then raise exception 'FAIL: the failure event was not recorded with its payload'; end if;
+    n := n + 2;
+
+    -- The same event again does nothing; another event for an order that already failed is
+    -- recorded and leaves it as it is.
+    wf_r := public.record_payment_failure('order_wf_open_' || wf_sfx, 'evt_wf_2_' || wf_sfx, 'payment.failed', '{}'::jsonb);
+    select count(*) into wf_n from public.payment_events where razorpay_event_id = 'evt_wf_2_' || wf_sfx;
+    if wf_r->>'result' <> 'duplicate_event' or wf_n <> 1 then
+      raise exception 'FAIL: a duplicate failure event gave % with % event rows', wf_r->>'result', wf_n;
+    end if;
+    wf_r := public.record_payment_failure('order_wf_open_' || wf_sfx, 'evt_wf_3_' || wf_sfx, 'payment.failed', '{}'::jsonb);
+    select count(*) into wf_n from public.payment_events where razorpay_event_id = 'evt_wf_3_' || wf_sfx;
+    if wf_r->>'result' <> 'ignored' or wf_r->>'status' <> 'failed' or wf_n <> 1 then
+      raise exception 'FAIL: a second failure event gave % (%) with % event rows', wf_r->>'result', wf_r->>'status', wf_n;
+    end if;
+    n := n + 2;
+
+    -- A failure event after the payment was captured (events arrive out of order) never
+    -- undoes it; neither does one for a paid or a refunded order.
+    perform public.activate_payment('order_wf_late_' || wf_sfx, 'pay_wf_late_' || wf_sfx);
+    foreach wf_state in array array['late', 'paid', 'ref'] loop
+      wf_r := public.record_payment_failure('order_wf_' || wf_state || '_' || wf_sfx, 'evt_wf_4' || wf_state || '_' || wf_sfx, 'payment.failed', '{}'::jsonb);
+      select * into wf_row from public.payments where razorpay_order_id = 'order_wf_' || wf_state || '_' || wf_sfx;
+      wf_expected := case wf_state when 'ref' then 'refunded' else 'paid' end;
+      if wf_r->>'result' <> 'ignored' or wf_row.status::text <> wf_expected then
+        raise exception 'FAIL: a failure event for the % order gave % and left it %', wf_state, wf_r->>'result', wf_row.status;
+      end if;
+    end loop;
+    select * into wf_row from public.payments where razorpay_order_id = 'order_wf_paid_' || wf_sfx;
+    if wf_row.razorpay_payment_id <> 'pay_wf_paid_' || wf_sfx then
+      raise exception 'FAIL: a failure event changed the payment id of a paid order';
+    end if;
+    n := n + 4;
+
+    -- A failed order can still be paid on a retry, and then has its subscription.
+    wf_r := public.activate_payment('order_wf_retry_' || wf_sfx, 'pay_wf_retry_' || wf_sfx);
+    select * into wf_row from public.payments where razorpay_order_id = 'order_wf_retry_' || wf_sfx;
+    select count(*) into wf_n from public.subscriptions where payment_id = wf_row.id;
+    if wf_r->>'result' <> 'activated' or wf_row.status <> 'paid' or wf_n <> 1 then
+      raise exception 'FAIL: an order marked failed could not be paid on a retry (%, %, % subscriptions)', wf_r->>'result', wf_row.status, wf_n;
+    end if;
+    n := n + 1;
+
+    reset role;
+  end;
+
   raise exception 'PASS: % RLS checks passed (transaction rolled back, no data kept)', n;
 end;
 $$;
