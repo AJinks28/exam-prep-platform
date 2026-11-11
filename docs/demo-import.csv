@@ -1,0 +1,7 @@
+subject,chapter,question,option_a,option_b,option_c,option_d,option_e,correct_option,explanation,difficulty,status
+Mathematics,Algebra,[Demo] What is the value of y if 3y - 4 = 11?,3,5,7,9,,B,"Add 4 to both sides: 3y = 15, so y = 5.",easy,published
+Mathematics,Percentages,[Demo] What is 25% of 240?,40,50,60,80,,C,"25% is one quarter, and a quarter of 240 is 60.",easy,published
+Physics,Motion,[Demo] A car covers 150 km in 3 hours. What is its average speed?,30 km/h,45 km/h,50 km/h,60 km/h,,C,Average speed is distance divided by time: 150 / 3 = 50 km/h.,medium,published
+Physics,Electricity,[Demo] Which unit measures electric current?,Volt,Ampere,Ohm,Watt,,B,Current is measured in amperes.,easy,published
+General Knowledge,The Constitution,[Demo] In which year did the Constitution of India come into force?,1947,1949,1950,1952,,C,It was adopted on 26 November 1949 and came into force on 26 January 1950.,medium,published
+Mathematics,Calculus,"[Demo] This row names a chapter that does not exist, so the preview reports it.",1,2,3,4,,A,The upload shows this error and imports the other five rows.,easy,published

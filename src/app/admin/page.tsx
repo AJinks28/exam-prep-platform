@@ -23,6 +23,16 @@ export default async function AdminPage() {
             Questions
           </Link>
         </li>
+        <li>
+          <Link href="/admin/tests" className="underline">
+            Tests
+          </Link>
+        </li>
+        <li>
+          <Link href="/admin/reports" className="underline">
+            Reported questions
+          </Link>
+        </li>
       </ul>
       <p className="text-muted-foreground text-sm">
         The other tools will appear here and in the menu as they are built.

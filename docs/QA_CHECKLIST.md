@@ -275,6 +275,19 @@ Not covered: a screen reader walkthrough; the RLS proof was not extended (no mig
 
 Not covered: a student with thousands of attempts (query time; RISK-24); a screen reader walkthrough; the charts are bars and text, there is no chart library.
 
+### W3-06 Demo preparation (dry run, 2026-11-06)
+
+| Criterion | Check | Result |
+|---|---|---|
+| W3-06 | `scripts/demo-accounts.mjs create` without `--yes` prints the project and stops (exit 2); with `--yes` it makes the admin, two students with a plan, two published demo tests and the first student's history; running it again resets everything with new passwords; `remove` deletes the accounts, the demo tests and the imported demo questions and leaves the database at its baseline | Pass |
+| W3-06 | The first student's dashboard shows real figures (attempted, correct, incorrect, accuracy, progress, a recent test, the history, two bookmarks); the admin sees the open report and the two demo tests with their matching counts | Pass |
+| W3-06 | The sample upload `docs/demo-import.csv`: the preview says "6 rows read: 5 ready to import, 1 row with problems" and names the unknown chapter; the import adds five questions ("Imported 5 questions. 1 row with problems was skipped."); the list search finds them; `remove` deletes exactly those five | Pass |
+| W3-06 | The production build (`npm run build && npm start`) in Chromium: login works, the session survives a reload and five page changes, a page loads in about 1.5 s | Pass |
+| W3-06 | Links on the home page: the six footer pages (Terms, Privacy, Refund and Cancellation, Disclaimer, Contact, Copyright) return 404, and for a logged-in student the pricing buttons lead to `/subscribe`, which does not exist: both are in the guide's "Not built yet" and rules of the room | Known gap |
+| W3-06 | Independent review (script safety and correctness; guide accuracy against the code): no high findings; fixed the missing project check before acting, users beyond the first 1,000, unchecked delete errors, a small bank making `create` fail halfway, and the guide's hidden dependencies on the sample data, the rehearsal spoiling the live import, the browser, the login step and several names | Pass |
+
+Not covered: the walkthrough on the owner's own machine and browser (rehearse it the day before), the real `.xlsx` from the client (not received), Safari.
+
 ## Not verified yet
 
 - Real verification and reset emails (needs custom SMTP and the templates, OQ-15).
