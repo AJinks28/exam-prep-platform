@@ -76,7 +76,7 @@ npm run typecheck && npm run lint && npm test
 5. Verify in a real browser against the dev project with throwaway users. Extend the committed suite (`e2e/`, section 6) for what you build; use the manual recipe only to look at something. Do not stop at "the tests pass".
 6. Get an independent review before the owner sees a non-trivial change (section 7), verify each finding yourself, fix, re-test. Payments get this without exception.
 7. Mutation-check what you add: break the protection on purpose, run the test, confirm it fails, restore. **Commit first**: `git checkout <file>` throws away uncommitted work in that file (it nearly did during the RISK-25 fix). Restore a mutation by reversing the edit.
-8. Update the docs in the same branch: section 1 and the section 19 checkboxes, new `DEC-` entries (section 22; the next is **DEC-57**), new risks (the next is **RISK-26**) and open questions, `docs/QA_CHECKLIST.md`, and this file if a rule or trap changed.
+8. Update the docs in the same branch: section 1 and the section 19 checkboxes, new `DEC-` entries (section 22; the next is **DEC-59**), new risks (the next is **RISK-26**) and open questions, `docs/QA_CHECKLIST.md`, and this file if a rule or trap changed.
 9. Push only when asked. The owner opens the PR; CI must be green; the owner merges.
 
 Definition of done is section 17. AC ids in section 18 are the acceptance criteria to cite.
@@ -239,7 +239,7 @@ Order: W4-01 to W4-06 in section 19 of the approach doc, one pull request per ta
 
 **W4-06 Admin dashboard and test-performance view (AC-ADM-07, AC-PAY-08).** Replace the placeholder `/admin` figures: registered users, paid users, active subscriptions, revenue (paid payments only, from SQL, in rupees from paise), questions attempted, average accuracy; and a per-test view (attempts, average score, average completion time). Aggregates come from a `service_role`-only SQL function, as `student_dashboard_stats` does; write the definitions down as a `DEC-` entry before coding and check the figures against direct SQL on the seed data (AC-ADM-07).
 
-**For every task:** tests for the pure logic first; migrations only as new files (`npx supabase migration new`, then `npx supabase db push --linked`, then regenerate the types and `npm run format`); `npm run test:rls` more than once after you add checks; mutation-check new rules and new SQL; browser verification with throwaway users and an extended `e2e/` suite; client calls inside try/catch; explicit column lists, never `select *`; an independent review of the whole branch before the pull request (section 7); QA checklist rows, a `DEC-` entry for each decision (the next is DEC-57) and the section 1 and 19 updates (section 4).
+**For every task:** tests for the pure logic first; migrations only as new files (`npx supabase migration new`, then `npx supabase db push --linked`, then regenerate the types and `npm run format`); `npm run test:rls` more than once after you add checks; mutation-check new rules and new SQL; browser verification with throwaway users and an extended `e2e/` suite; client calls inside try/catch; explicit column lists, never `select *`; an independent review of the whole branch before the pull request (section 7); QA checklist rows, a `DEC-` entry for each decision (the next is DEC-59) and the section 1 and 19 updates (section 4).
 
 ## 11. Open items on the owner's side
 
