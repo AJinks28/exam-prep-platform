@@ -1,5 +1,8 @@
 import { randomBytes } from "node:crypto";
-import { checkoutSignature } from "../../src/lib/payments/signature";
+import {
+  checkoutSignature,
+  webhookSignature,
+} from "../../src/lib/payments/signature";
 import type { Admin } from "./admin";
 
 function fail(
@@ -121,4 +124,91 @@ const DAY_MS = 86_400_000;
 // database set it; the computer's clock is only checked to that precision).
 export function isAboutDaysFromNow(iso: string, days: number): boolean {
   return Math.abs(Date.parse(iso) - (Date.now() + days * DAY_MS)) < 5 * 60_000;
+}
+
+// The webhook secret the app runs with (set in the Razorpay dashboard in production; any
+// value will do here, the suite signs with it). null when it is not set.
+export function webhookSecretFromEnv(): string | null {
+  return process.env.RAZORPAY_WEBHOOK_SECRET || null;
+}
+
+export const newEventId = () => `evt_e2e_${randomBytes(6).toString("hex")}`;
+
+// Razorpay-shaped event bodies, with the personal fields a real delivery carries, so a
+// test can check they are not kept.
+const paymentEntity = (o: {
+  orderId: string;
+  paymentId: string;
+  amount: number;
+  status: string;
+  currency?: string;
+}) => ({
+  id: o.paymentId,
+  entity: "payment",
+  amount: o.amount,
+  currency: o.currency ?? "INR",
+  status: o.status,
+  order_id: o.orderId,
+  method: "upi",
+  email: "payer@example.test",
+  contact: "+919999999999",
+  vpa: "payer@upi",
+  error_code: o.status === "failed" ? "BAD_REQUEST_ERROR" : null,
+});
+
+export function webhookBody(
+  event: "payment.captured" | "order.paid" | "payment.failed" | string,
+  o: {
+    orderId: string;
+    paymentId?: string;
+    amount: number;
+    status?: string;
+    currency?: string;
+  },
+): string {
+  const paymentId = o.paymentId ?? newPaymentId();
+  const status =
+    o.status ?? (event === "payment.failed" ? "failed" : "captured");
+  const payload: Record<string, unknown> = {
+    payment: { entity: paymentEntity({ ...o, paymentId, status }) },
+  };
+  if (event === "order.paid") {
+    payload.order = {
+      entity: {
+        id: o.orderId,
+        amount: o.amount,
+        amount_paid: o.amount,
+        status: "paid",
+      },
+    };
+  }
+  return JSON.stringify({
+    entity: "event",
+    account_id: "acc_e2e",
+    event,
+    contains: Object.keys(payload),
+    payload,
+    created_at: Math.floor(Date.now() / 1000),
+  });
+}
+
+export function signWebhook(raw: string, secret: string) {
+  return webhookSignature(raw, secret);
+}
+
+export async function eventsById(admin: Admin, ids: readonly string[]) {
+  const { data, error } = await admin
+    .from("payment_events")
+    .select("razorpay_event_id, event_type, payload")
+    .in("razorpay_event_id", [...ids]);
+  if (error) fail("reading payment events", error);
+  return data;
+}
+
+export async function deleteEvents(admin: Admin) {
+  const { error } = await admin
+    .from("payment_events")
+    .delete()
+    .like("razorpay_event_id", "evt_e2e_%");
+  if (error) fail("deleting payment events", error);
 }

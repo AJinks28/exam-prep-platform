@@ -48,6 +48,16 @@ export default async function globalSetup() {
     }
   }
 
+  // Webhook events a crashed payments run left (they are not tied to a user): only the
+  // ones with the suite's id prefix, and only older than an hour.
+  const events = await admin
+    .from("payment_events")
+    .delete()
+    .like("razorpay_event_id", "evt_e2e_%")
+    .lt("processed_at", new Date(cutoff).toISOString());
+  if (events.error)
+    problems.push(`payment events: ${events.error.code ?? "failed"}`);
+
   if (problems.length > 0) {
     console.warn(
       `The sweep of an earlier run left ${problems.length} item(s): ${problems.join("; ")}`,
