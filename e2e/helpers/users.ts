@@ -25,10 +25,17 @@ function fail(
   throw new Error(`${what}: ${error?.code ?? error?.message ?? "failed"}`);
 }
 
-// A plan is a paid payment and the subscription it activated (there is no payment
-// flow yet), dated so that has_active_subscription is true, or not. Replaces any
-// plan the user has.
-export async function setPlan(admin: Admin, userId: string, state: PlanState) {
+// A subscription of any shape, to test every way access can be present or absent: the
+// status, and when it starts and ends relative to now (negative is the past).
+export type SubscriptionShape = {
+  status: "active" | "expired" | "cancelled";
+  startsInMs: number;
+  endsInMs: number;
+};
+
+const DAY_MS = 86_400_000;
+
+async function clearPlan(admin: Admin, userId: string) {
   const dropped = await admin
     .from("subscriptions")
     .delete()
@@ -36,8 +43,13 @@ export async function setPlan(admin: Admin, userId: string, state: PlanState) {
   if (dropped.error) fail("clearing subscriptions", dropped.error);
   const refunded = await admin.from("payments").delete().eq("user_id", userId);
   if (refunded.error) fail("clearing payments", refunded.error);
-  if (state === "none") return;
+}
 
+async function insertSubscription(
+  admin: Admin,
+  userId: string,
+  shape: SubscriptionShape,
+) {
   const { data: plan, error: planError } = await admin
     .from("plans")
     .select("id, price_paise")
@@ -62,18 +74,39 @@ export async function setPlan(admin: Admin, userId: string, state: PlanState) {
     .single();
   if (paymentError) fail("creating a payment", paymentError);
 
-  const day = 86_400_000;
-  const [from, to] =
-    state === "active" ? [-day, 30 * day] : [-40 * day, -3 * day];
   const { error } = await admin.from("subscriptions").insert({
     user_id: userId,
     plan_id: plan.id,
     payment_id: payment.id,
-    status: "active",
-    starts_at: new Date(Date.now() + from).toISOString(),
-    ends_at: new Date(Date.now() + to).toISOString(),
+    status: shape.status,
+    starts_at: new Date(Date.now() + shape.startsInMs).toISOString(),
+    ends_at: new Date(Date.now() + shape.endsInMs).toISOString(),
   });
   if (error) fail("creating a subscription", error);
+}
+
+// Replaces whatever plan the user has with exactly this one.
+export async function setSubscription(
+  admin: Admin,
+  userId: string,
+  shape: SubscriptionShape,
+) {
+  await clearPlan(admin, userId);
+  await insertSubscription(admin, userId, shape);
+}
+
+// A plan is a paid payment and the subscription it activated, dated so that
+// has_active_subscription is true, or not. Replaces any plan the user has.
+export async function setPlan(admin: Admin, userId: string, state: PlanState) {
+  await clearPlan(admin, userId);
+  if (state === "none") return;
+  await insertSubscription(
+    admin,
+    userId,
+    state === "active"
+      ? { status: "active", startsInMs: -DAY_MS, endsInMs: 30 * DAY_MS }
+      : { status: "active", startsInMs: -40 * DAY_MS, endsInMs: -3 * DAY_MS },
+  );
 }
 
 export async function createUser(
