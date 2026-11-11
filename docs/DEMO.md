@@ -42,7 +42,7 @@ What exists is the student side (register, log in, practise, take timed tests, s
 **Rules of the room**
 
 - Each account is logged in on **one** browser. Logging in again elsewhere signs the first one out (that is a feature, shown in the optional last step).
-- Do not click "Choose plan" or "Buy Subscription" on the home page while logged in as a student: the page behind it does not exist yet. Show the home page logged out instead.
+- "Choose plan" and "Buy Subscription" lead a logged-in student to the plans page, where the Buy buttons are disabled and a line says payments are not open yet. You may show the page, but do not promise a date for payments; the demo accounts already have a plan.
 - Have the sample upload file open: `docs/demo-import.csv`.
 
 ## The accounts
@@ -93,7 +93,7 @@ Times are a guide. The bold line is the point to make.
 
 Say these before they are noticed:
 
-- **Payments.** There is no way to buy a plan yet. The "Choose plan" buttons lead to the registration page when logged out, and to a page that does not exist yet when logged in. The prices shown are placeholders.
+- **Payments.** There is no way to buy a plan yet. The "Choose plan" buttons lead to the registration page when logged out, and to the plans page when logged in, where Buy is disabled. The prices shown are placeholders.
 - **Emails.** Sign-up verification and password-reset emails are not working until an email sending account is set up. A new account cannot be completed by email.
 - **Terms, Privacy, Refund and Cancellation, Disclaimer, Contact and Copyright pages.** The footer links show "page not found".
 - **Home page text and brand.** Testimonials, FAQ, tips and the platform name and logo are placeholders until the client supplies them.

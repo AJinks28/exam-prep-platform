@@ -28,7 +28,7 @@ npm run typecheck && npm run lint && npm test
 
 - If any identity line does not match, stop and tell the owner. Never repair it by editing global git config, the remote or the identity.
 - If `node_modules` is missing: `npm ci`. If `.env.local` is missing, the owner creates it from `.env.example` (README step 3).
-- **Baseline after Week 3 (`main` at `e1bbe1c`):** 10 migrations, 369 unit tests in 26 files, the RLS proof has 308 checks (`npm run test:rls`, development project only), the browser suite has 32 tests (`npm run test:e2e`, by hand, about 6 minutes), and lint, typecheck, format check and build pass. The development database is at its baseline: 18 questions, 3 subjects, 6 chapters, 3 plans, no users, no `E2E` subjects.
+- **Baseline after Week 3 (`main` at `e1bbe1c`):** 10 migrations, 369 unit tests in 26 files (383 in 27 files, and a browser suite of 38 tests in 5 files, once W4-01 is merged), the RLS proof has 308 checks (`npm run test:rls`, development project only), the browser suite has 32 tests (`npm run test:e2e`, by hand, about 6 minutes), and lint, typecheck, format check and build pass. The development database is at its baseline: 18 questions, 3 subjects, 6 chapters, 3 plans, no users, no `E2E` subjects.
 - Then branch from an up-to-date `main` for the first task: `git switch main && git pull --ff-only` is fine for syncing, merging into `main` is not.
 
 ## 3. Hard rules (the owner has stated these; do not relitigate)
@@ -76,7 +76,7 @@ npm run typecheck && npm run lint && npm test
 5. Verify in a real browser against the dev project with throwaway users. Extend the committed suite (`e2e/`, section 6) for what you build; use the manual recipe only to look at something. Do not stop at "the tests pass".
 6. Get an independent review before the owner sees a non-trivial change (section 7), verify each finding yourself, fix, re-test. Payments get this without exception.
 7. Mutation-check what you add: break the protection on purpose, run the test, confirm it fails, restore. **Commit first**: `git checkout <file>` throws away uncommitted work in that file (it nearly did during the RISK-25 fix). Restore a mutation by reversing the edit.
-8. Update the docs in the same branch: section 1 and the section 19 checkboxes, new `DEC-` entries (section 22; the next is **DEC-56**), new risks (the next is **RISK-26**) and open questions, `docs/QA_CHECKLIST.md`, and this file if a rule or trap changed.
+8. Update the docs in the same branch: section 1 and the section 19 checkboxes, new `DEC-` entries (section 22; the next is **DEC-57**), new risks (the next is **RISK-26**) and open questions, `docs/QA_CHECKLIST.md`, and this file if a rule or trap changed.
 9. Push only when asked. The owner opens the PR; CI must be green; the owner merges.
 
 Definition of done is section 17. AC ids in section 18 are the acceptance criteria to cite.
@@ -86,7 +86,7 @@ Definition of done is section 17. AC ids in section 18 are the acceptance criter
 ```
 src/app/(marketing)/   homepage (page.tsx: pricing from the database, the CTA goes to /register, /subscribe or /admin), layout
 src/app/(auth)/        login, register, forgot-password, reset-password pages
-src/app/(student)/     layout.tsx (student header, sticky from 768 px), dashboard/, tests/ (list, [testId], actions.ts),
+src/app/(student)/     layout.tsx (student header, sticky from 768 px), dashboard/, subscribe/ (W4-01), tests/ (list, [testId], actions.ts),
                        reports/, attempts/[attemptId]/ (the timed test), results/[attemptId]/, practice/, bookmarks/
 src/app/admin/         layout.tsx (guard, header, sidebar), page.tsx (overview placeholder: figures are W4-06),
                        subjects/, questions/ (+ import/), tests/, reports/
@@ -101,7 +101,7 @@ src/lib/validation/    zod schemas: auth, catalog, questions, practice, tests, a
 src/lib/admin/         nav.ts (menu items: add one per new page), catalog.ts, question-list.ts, results.ts, catalog-options.ts,
                        existing-stems.ts, test-rules.ts, test-matching.ts, report-list.ts
 src/lib/import/        bulk upload (file.ts, rows.ts, template.ts, limits.ts)
-src/lib/practice/ rules.ts;  src/lib/tests/ rules.ts, review.ts, finalise.ts;  src/lib/dashboard/ (stats, rules, load-stats.ts)
+src/lib/subscribe/ rules.ts (summariseSubscription, planPriceText);  src/lib/practice/ rules.ts;  src/lib/tests/ rules.ts, review.ts, finalise.ts;  src/lib/dashboard/ (stats, rules, load-stats.ts)
 src/lib/client-errors.ts  what the client shows when a server action never answers
 src/lib/env.ts         validated env, server-only (Razorpay variables declared, optional)
 src/lib/format.ts      formatRupees (en-IN), formatDuration, dates in IST;  src/lib/marketing/data.ts (getActivePlans, getActiveSubjects)
@@ -214,13 +214,13 @@ Order: W4-01 to W4-06 in section 19 of the approach doc, one pull request per ta
 - There is no payment code, no `app/api` directory, no `activate_payment`, and no Razorpay library. Only test-mode keys are available until the client's live keys arrive (due Mon 16 Nov, OQ-16).
 - Security headers are set in `next.config.ts` (no Content-Security-Policy yet), so the Checkout script loads today. If a CSP is added later it must allow Razorpay's script, frames and API hosts; add that to the list in section 21 if you add one.
 
-**Decisions to put to the owner before coding (each with a recommendation).**
+**Decisions: all settled by the owner on 2026-11-11 (DEC-56), as recommended below. Do not put them again.** The production guard for the e2e suite (`E2E_PROJECT_REF`) was also approved: it is a separate small branch.
 1. **No Razorpay SDK.** Recommend the REST API with `fetch` (Basic auth, `POST /v1/orders`) and `node:crypto` for the HMAC checks: no new dependency (RULE-2). The Checkout itself is Razorpay's own script (`https://checkout.razorpay.com/v1/checkout.js`) loaded on `/subscribe` only; that is an external script, so say so and get a yes.
 2. **How to test the payment itself.** Recommend: the verify route and the webhook are tested with signatures the test computes itself (the suite knows the secrets from `.env.local`, so no tunnel is needed); the owner makes one real test-mode payment by hand with Razorpay's test card or UPI id (the Checkout is a cross-origin iframe and Razorpay discourages automating it).
 3. **Pending `created` payments.** Recommend one new order per click and no cleanup job in W4-02; a stale `created` row is harmless (it never activates without a paid signature). Record it as a risk if the owner prefers to reuse an open order.
 4. **Refunds and GST invoices** stay manual and out of scope (OQ-13, OQ-14); do not build them. A `refunded` payment status exists but nothing sets it yet.
 
-**W4-01 Plans and `/subscribe` (no keys needed).** A page `src/app/(student)/subscribe/page.tsx` (starts with `requireUser()`): the active plans with price, length and a Buy button; the student's current plan state (active until a date, or none), and for an admin a pointer back to `/admin` (admins do not buy). The homepage CTAs then stop 404ing; update the "Known gaps" line in section 1 and the demo guide's "Do not click Choose plan" rule once the whole flow works, not before (until W4-02 lands the Buy button must not pretend to pay: either W4-01 ships with Buy disabled and a plain line saying payments are not open yet, or its pull request waits for W4-02; put the choice to the owner, recommending the first). Pure logic (the subscription display, the price text) in a tested function.
+**W4-01 Plans and `/subscribe` (no keys needed).** A page `src/app/(student)/subscribe/page.tsx` (starts with `requireUser()`): the active plans with price, length and a Buy button; the student's current plan state (active until a date, or none), and for an admin a pointer back to `/admin` (admins do not buy). The homepage CTAs then stop 404ing; update the "Known gaps" line in section 1 and the demo guide's "Do not click Choose plan" rule once the whole flow works, not before (until W4-02 lands the Buy button must not pretend to pay: decided: W4-01 shipped with Buy disabled and a plain line saying payments are not open yet; W4-02 enables it and updates that line, the e2e spec `e2e/subscribe.spec.ts` (which asserts Buy is disabled) and the demo guide). Pure logic (the subscription display, the price text) in a tested function.
 
 **W4-02 Create-order, Checkout, verify (AC-PAY-01, 04, 05, 06, 07).**
 - `POST /api/payments/create-order`: a logged-in student only (check with `getCurrentUser`/`requireUser`; return 401 JSON, not a redirect, from a route handler; admins are refused); read the plan **by id from the database**, active only; never accept an amount, currency or duration from the browser (AC-PAY-05); create the order (`amount = price_paise`, `currency = INR`, `receipt` = the payments row id); insert the `payments` row `created` with the admin client; return the order id and the public key id. Decide the order of the two writes so a failure leaves no paid-looking state: create the Razorpay order first, then insert the row; if the insert fails the order is orphaned, which is harmless.
@@ -239,7 +239,7 @@ Order: W4-01 to W4-06 in section 19 of the approach doc, one pull request per ta
 
 **W4-06 Admin dashboard and test-performance view (AC-ADM-07, AC-PAY-08).** Replace the placeholder `/admin` figures: registered users, paid users, active subscriptions, revenue (paid payments only, from SQL, in rupees from paise), questions attempted, average accuracy; and a per-test view (attempts, average score, average completion time). Aggregates come from a `service_role`-only SQL function, as `student_dashboard_stats` does; write the definitions down as a `DEC-` entry before coding and check the figures against direct SQL on the seed data (AC-ADM-07).
 
-**For every task:** tests for the pure logic first; migrations only as new files (`npx supabase migration new`, then `npx supabase db push --linked`, then regenerate the types and `npm run format`); `npm run test:rls` more than once after you add checks; mutation-check new rules and new SQL; browser verification with throwaway users and an extended `e2e/` suite; client calls inside try/catch; explicit column lists, never `select *`; an independent review of the whole branch before the pull request (section 7); QA checklist rows, a `DEC-` entry for each decision (the next is DEC-56) and the section 1 and 19 updates (section 4).
+**For every task:** tests for the pure logic first; migrations only as new files (`npx supabase migration new`, then `npx supabase db push --linked`, then regenerate the types and `npm run format`); `npm run test:rls` more than once after you add checks; mutation-check new rules and new SQL; browser verification with throwaway users and an extended `e2e/` suite; client calls inside try/catch; explicit column lists, never `select *`; an independent review of the whole branch before the pull request (section 7); QA checklist rows, a `DEC-` entry for each decision (the next is DEC-57) and the section 1 and 19 updates (section 4).
 
 ## 11. Open items on the owner's side
 
