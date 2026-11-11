@@ -115,7 +115,7 @@ export default async function DashboardPage() {
         {plan.tone === "active" ? (
           <div className="flex flex-wrap gap-2">
             <Button asChild className="max-md:h-11">
-              <Link href="/practice">Practise</Link>
+              <Link href="/practice">Practice</Link>
             </Button>
             <Button asChild variant="outline" className="max-md:h-11">
               <Link href="/tests">Take a test</Link>

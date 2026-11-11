@@ -16,7 +16,7 @@ export default function RegisterPage() {
       <CardHeader>
         <CardTitle>Create an account</CardTitle>
         <CardDescription>
-          Register to start practising. We will email you a link to verify your
+          Register to start practicing. We will email you a link to verify your
           address.
         </CardDescription>
       </CardHeader>

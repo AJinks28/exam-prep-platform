@@ -123,7 +123,7 @@ async function remove() {
     }
   }
   // Questions imported from docs/demo-import.csv ("[Demo] " in the text). One that a
-  // student has practised cannot be deleted: it is set to draft instead.
+  // student has practiced cannot be deleted: it is set to draft instead.
   const { data: imported, error: importedError } = await db
     .from("questions")
     .select("id")

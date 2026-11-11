@@ -69,16 +69,16 @@ export default async function BookmarksPage() {
       <div className="space-y-1">
         <h1 className="text-2xl font-semibold">Bookmarks</h1>
         <p className="text-muted-foreground text-sm">
-          Questions you saved while practising.
+          Questions you saved while practicing.
         </p>
       </div>
 
       {data.length === 0 ? (
         <p className="text-sm">
           No bookmarks yet. Use the Bookmark button on a question while you
-          practise.{" "}
+          practice.{" "}
           <Link href="/practice" className="underline">
-            Start practising
+            Start practicing
           </Link>
         </p>
       ) : (
