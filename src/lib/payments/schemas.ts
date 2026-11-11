@@ -6,7 +6,9 @@ import { z } from "zod";
 // checkout signature signs "order_id|payment_id" with an unescaped pipe, so an id that
 // contains one could move it between the two ids: nothing but these characters is let
 // through to the signature check (signature.test.ts shows the hazard).
-const razorpayId = z.string().regex(/^[A-Za-z0-9_]{1,64}$/, "Not a valid id.");
+export const razorpayId = z
+  .string()
+  .regex(/^[A-Za-z0-9_]{1,64}$/, "Not a valid id.");
 
 // What the browser may tell the server about a purchase: which plan. Never an amount, a
 // currency, a duration or a user (AC-PAY-05): the plan is read from the database and the
