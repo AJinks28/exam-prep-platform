@@ -142,6 +142,26 @@ export async function requireUser() {
   return session.user;
 }
 
+// For route handlers that answer JSON (the payment routes): the same checks as
+// requireUser(), including the single-device lock, but a visitor who fails them gets
+// null and the handler answers 401. A redirect is no answer for fetch(), and a route
+// handler cannot sign a broken session out here without a response to carry the
+// cookies, so the client sends the visitor to /login on a 401 and the next page
+// request cleans the session up.
+export async function getApiUser(): Promise<CurrentUser | null> {
+  const session = await loadSession();
+  const deviceMatches =
+    session.kind === "user" && session.user.role === "student"
+      ? await verifyDevice(session.user.id)
+      : true;
+  const snapshot =
+    session.kind === "user"
+      ? ({ kind: "user", role: session.user.role } as const)
+      : ({ kind: session.kind } as const);
+  if (guardRedirect(snapshot, deviceMatches)) return null;
+  return session.kind === "user" ? session.user : null;
+}
+
 export async function requireAdmin() {
   const user = await requireUser();
   if (user.role !== "admin") redirect("/dashboard");

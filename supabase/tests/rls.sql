@@ -1745,6 +1745,307 @@ begin
     reset role;
   end;
 
+  -- ===== Activating a paid order (migration 11) =====
+  -- Its own students, plans and orders, so every date and count is exact (now() is frozen
+  -- inside the transaction: a new plan starts at now() and ends a whole number of days
+  -- later). pm_u1 buys twice (a renewal); pm_u2 had a plan that ended; pm_u3 a cancelled
+  -- one that is still in date; pm_u4 one that has not started; pm_u5 buys the long plan;
+  -- pm_u6 retries a failed order; pm_u7 has a refunded one; pm_u8 goes through events.
+  declare
+    pm_u1 uuid := gen_random_uuid();
+    pm_u2 uuid := gen_random_uuid();
+    pm_u3 uuid := gen_random_uuid();
+    pm_u4 uuid := gen_random_uuid();
+    pm_u5 uuid := gen_random_uuid();
+    pm_u6 uuid := gen_random_uuid();
+    pm_u7 uuid := gen_random_uuid();
+    pm_u8 uuid := gen_random_uuid();
+    pm_plan30 uuid := gen_random_uuid();
+    pm_plan90 uuid := gen_random_uuid();
+    pm_sfx text := replace(gen_random_uuid()::text, '-', '');
+    pm_pay uuid;
+    pm_sub uuid;
+    pm_r jsonb;
+    pm_r2 jsonb;
+    pm_n bigint;
+    pm_row public.payments%rowtype;
+    pm_end timestamptz;
+    pm_state text;
+  begin
+    insert into auth.users (id, email, raw_user_meta_data)
+      select u, 'rls-pm' || i || '-' || u || '@example.test',
+             jsonb_build_object('full_name', 'Pay ' || i, 'mobile', '+9192000000' || lpad(i::text, 2, '0'))
+      from (values (1, pm_u1), (2, pm_u2), (3, pm_u3), (4, pm_u4), (5, pm_u5), (6, pm_u6), (7, pm_u7), (8, pm_u8)) v(i, u);
+    insert into public.plans (id, name, price_paise, duration_days) values
+      (pm_plan30, 'RLS pay plan 30', 500, 30),
+      (pm_plan90, 'RLS pay plan 90', 1200, 90);
+
+    -- Orders (all created, unless said): the order id is the one the checkout returns.
+    insert into public.payments (user_id, plan_id, razorpay_order_id, amount_paise, status) values
+      (pm_u1, pm_plan30, 'order_pm_a1_' || pm_sfx, 500, 'created'),
+      (pm_u1, pm_plan30, 'order_pm_a2_' || pm_sfx, 500, 'created'),
+      (pm_u2, pm_plan30, 'order_pm_b_' || pm_sfx, 500, 'created'),
+      (pm_u3, pm_plan30, 'order_pm_c_' || pm_sfx, 500, 'created'),
+      (pm_u4, pm_plan30, 'order_pm_d_' || pm_sfx, 500, 'created'),
+      (pm_u5, pm_plan90, 'order_pm_e_' || pm_sfx, 1200, 'created'),
+      (pm_u6, pm_plan30, 'order_pm_f_' || pm_sfx, 500, 'failed'),
+      (pm_u7, pm_plan30, 'order_pm_g_' || pm_sfx, 500, 'refunded'),
+      (pm_u8, pm_plan30, 'order_pm_h_' || pm_sfx, 500, 'created'),
+      (pm_u8, pm_plan30, 'order_pm_i_' || pm_sfx, 500, 'created'),
+      (pm_u8, pm_plan30, 'order_pm_j_' || pm_sfx, 500, 'created');
+
+    -- Earlier plans: u2's ended 5 days ago, u3's was cancelled but is still in date, u4's
+    -- starts in two days. None of them may be the base of the new end date.
+    insert into public.payments (user_id, plan_id, razorpay_order_id, razorpay_payment_id, amount_paise, status, paid_at)
+      values (pm_u2, pm_plan30, 'order_pm_old2_' || pm_sfx, 'pay_pm_old2_' || pm_sfx, 500, 'paid', now() - interval '35 days')
+      returning id into pm_pay;
+    insert into public.subscriptions (user_id, plan_id, payment_id, status, starts_at, ends_at)
+      values (pm_u2, pm_plan30, pm_pay, 'active', now() - interval '35 days', now() - interval '5 days');
+    insert into public.payments (user_id, plan_id, razorpay_order_id, razorpay_payment_id, amount_paise, status, paid_at)
+      values (pm_u3, pm_plan30, 'order_pm_old3_' || pm_sfx, 'pay_pm_old3_' || pm_sfx, 500, 'paid', now() - interval '10 days')
+      returning id into pm_pay;
+    insert into public.subscriptions (user_id, plan_id, payment_id, status, starts_at, ends_at)
+      values (pm_u3, pm_plan30, pm_pay, 'cancelled', now() - interval '10 days', now() + interval '20 days');
+    insert into public.payments (user_id, plan_id, razorpay_order_id, razorpay_payment_id, amount_paise, status, paid_at)
+      values (pm_u4, pm_plan30, 'order_pm_old4_' || pm_sfx, 'pay_pm_old4_' || pm_sfx, 500, 'paid', now())
+      returning id into pm_pay;
+    insert into public.subscriptions (user_id, plan_id, payment_id, status, starts_at, ends_at)
+      values (pm_u4, pm_plan30, pm_pay, 'active', now() + interval '2 days', now() + interval '32 days');
+
+    -- Closed to users: the grants, and a call as a signed-in student, an admin and a visitor.
+    if has_function_privilege('authenticated', 'public.activate_payment(text, text, integer, text, text, text, jsonb)', 'execute')
+       or has_function_privilege('anon', 'public.activate_payment(text, text, integer, text, text, text, jsonb)', 'execute') then
+      raise exception 'FAIL: activate_payment is executable by signed-in or anonymous users';
+    end if;
+    if not has_function_privilege('service_role', 'public.activate_payment(text, text, integer, text, text, text, jsonb)', 'execute') then
+      raise exception 'FAIL: service_role cannot execute activate_payment';
+    end if;
+    n := n + 2;
+    perform set_config('request.jwt.claims', json_build_object('sub', pm_u1::text, 'role', 'authenticated')::text, true);
+    set local role authenticated;
+    ok := false;
+    begin
+      perform public.activate_payment('order_pm_a1_' || pm_sfx, 'pay_pm_x_' || pm_sfx);
+    exception when insufficient_privilege then ok := true;
+    end;
+    reset role;
+    if not ok then raise exception 'FAIL: a student can activate a payment'; end if;
+    perform set_config('request.jwt.claims', json_build_object('sub', adm::text, 'role', 'authenticated')::text, true);
+    set local role authenticated;
+    ok := false;
+    begin
+      perform public.activate_payment('order_pm_a1_' || pm_sfx, 'pay_pm_x_' || pm_sfx);
+    exception when insufficient_privilege then ok := true;
+    end;
+    reset role;
+    if not ok then raise exception 'FAIL: an admin JWT can activate a payment'; end if;
+    perform set_config('request.jwt.claims', '{"role":"anon"}', true);
+    set local role anon;
+    ok := false;
+    begin
+      perform public.activate_payment('order_pm_a1_' || pm_sfx, 'pay_pm_x_' || pm_sfx);
+    exception when insufficient_privilege then ok := true;
+    end;
+    reset role;
+    if not ok then raise exception 'FAIL: a visitor can activate a payment'; end if;
+    n := n + 3;
+
+    perform set_config('request.jwt.claims', '{"role":"service_role"}', true);
+    set local role service_role;
+
+    -- Bad input is refused with 22023 and changes nothing.
+    foreach pm_state in array array['empty order', 'null payment', 'event without type'] loop
+      ok := false;
+      sqlstate_seen := null;
+      begin
+        if pm_state = 'empty order' then
+          perform public.activate_payment('', 'pay_pm_x_' || pm_sfx);
+        elsif pm_state = 'null payment' then
+          perform public.activate_payment('order_pm_a1_' || pm_sfx, null);
+        else
+          perform public.activate_payment('order_pm_a1_' || pm_sfx, 'pay_pm_x_' || pm_sfx, null, null, 'evt_pm_bad_' || pm_sfx, null, null);
+        end if;
+      exception when others then ok := true; sqlstate_seen := sqlstate;
+      end;
+      if not ok or sqlstate_seen <> '22023' then
+        raise exception 'FAIL: activate_payment (%) gave SQLSTATE %, expected 22023', pm_state, sqlstate_seen;
+      end if;
+    end loop;
+    n := n + 3;
+
+    -- An order we never made, and an amount or currency that is not the order's: nothing
+    -- is activated and the order is left as it was.
+    if public.activate_payment('order_pm_nope_' || pm_sfx, 'pay_pm_x_' || pm_sfx)->>'result' <> 'unknown_order' then
+      raise exception 'FAIL: an unknown order was not reported as unknown';
+    end if;
+    if public.activate_payment('order_pm_a1_' || pm_sfx, 'pay_pm_x_' || pm_sfx, 499)->>'result' <> 'amount_mismatch'
+       or public.activate_payment('order_pm_a1_' || pm_sfx, 'pay_pm_x_' || pm_sfx, 501)->>'result' <> 'amount_mismatch'
+       or public.activate_payment('order_pm_a1_' || pm_sfx, 'pay_pm_x_' || pm_sfx, 500, 'USD')->>'result' <> 'amount_mismatch' then
+      raise exception 'FAIL: a wrong amount or currency was not refused';
+    end if;
+    select * into pm_row from public.payments where razorpay_order_id = 'order_pm_a1_' || pm_sfx;
+    select count(*) into pm_n from public.subscriptions where user_id = pm_u1;
+    if pm_row.status <> 'created' or pm_row.razorpay_payment_id is not null or pm_row.paid_at is not null or pm_n <> 0 then
+      raise exception 'FAIL: a refused activation changed the order (%) or created % subscriptions', pm_row.status, pm_n;
+    end if;
+    n := n + 3;
+
+    -- The first purchase: the order is paid, one subscription starts now and ends 30
+    -- days later. With the amount given, or without (the verify path).
+    pm_r := public.activate_payment('order_pm_a1_' || pm_sfx, 'pay_pm_a1_' || pm_sfx, 500, 'INR');
+    if pm_r->>'result' <> 'activated' then raise exception 'FAIL: a paid order was not activated: %', pm_r; end if;
+    select * into pm_row from public.payments where razorpay_order_id = 'order_pm_a1_' || pm_sfx;
+    if pm_row.status <> 'paid' or pm_row.razorpay_payment_id <> 'pay_pm_a1_' || pm_sfx or pm_row.paid_at <> now() then
+      raise exception 'FAIL: the activated order is %, payment id %, paid_at %', pm_row.status, pm_row.razorpay_payment_id, pm_row.paid_at;
+    end if;
+    select count(*) into pm_n from public.subscriptions
+      where user_id = pm_u1 and payment_id = pm_row.id and status = 'active'
+        and starts_at = now() and ends_at = now() + interval '30 days' and plan_id = pm_plan30;
+    if pm_n <> 1 or (pm_r->>'ends_at')::timestamptz <> now() + interval '30 days' then
+      raise exception 'FAIL: the first purchase did not make one subscription of 30 days from now';
+    end if;
+    n := n + 3;
+
+    -- A replay (the webhook after the browser, or the browser twice) does nothing: the same
+    -- answer, still one subscription, the payment id is not replaced by another.
+    pm_r2 := public.activate_payment('order_pm_a1_' || pm_sfx, 'pay_pm_a1_' || pm_sfx);
+    if pm_r2->>'result' <> 'already_active' or (pm_r2->>'ends_at')::timestamptz <> (pm_r->>'ends_at')::timestamptz then
+      raise exception 'FAIL: a replay gave %, expected already_active with the same end date', pm_r2;
+    end if;
+    if public.activate_payment('order_pm_a1_' || pm_sfx, 'pay_pm_other_' || pm_sfx)->>'result' <> 'already_active' then
+      raise exception 'FAIL: a second payment id for a paid order was accepted';
+    end if;
+    select count(*) into pm_n from public.subscriptions where user_id = pm_u1;
+    select * into pm_row from public.payments where razorpay_order_id = 'order_pm_a1_' || pm_sfx;
+    if pm_n <> 1 or pm_row.razorpay_payment_id <> 'pay_pm_a1_' || pm_sfx then
+      raise exception 'FAIL: replays left % subscriptions and payment id %', pm_n, pm_row.razorpay_payment_id;
+    end if;
+    n := n + 3;
+
+    -- Buying again while subscribed extends the end date: 30 + 30 days, not an overlap.
+    pm_r := public.activate_payment('order_pm_a2_' || pm_sfx, 'pay_pm_a2_' || pm_sfx);
+    if pm_r->>'result' <> 'activated' or (pm_r->>'ends_at')::timestamptz <> now() + interval '60 days' then
+      raise exception 'FAIL: a renewal gave %, expected an end date 60 days from now', pm_r;
+    end if;
+    select count(*) into pm_n from public.subscriptions where user_id = pm_u1 and status = 'active';
+    if pm_n <> 2 then raise exception 'FAIL: a renewal left % subscriptions, expected 2', pm_n; end if;
+    n := n + 2;
+
+    -- A plan that ended is no base: 30 days from now. A cancelled one and one that has not
+    -- started do not extend either.
+    if (public.activate_payment('order_pm_b_' || pm_sfx, 'pay_pm_b_' || pm_sfx)->>'ends_at')::timestamptz <> now() + interval '30 days' then
+      raise exception 'FAIL: a student whose plan ended got an end date counted from the past';
+    end if;
+    if (public.activate_payment('order_pm_c_' || pm_sfx, 'pay_pm_c_' || pm_sfx)->>'ends_at')::timestamptz <> now() + interval '30 days' then
+      raise exception 'FAIL: a cancelled plan was used as the base of a new end date';
+    end if;
+    if (public.activate_payment('order_pm_d_' || pm_sfx, 'pay_pm_d_' || pm_sfx)->>'ends_at')::timestamptz <> now() + interval '30 days' then
+      raise exception 'FAIL: a plan that has not started was used as the base of a new end date';
+    end if;
+    n := n + 3;
+
+    -- The length comes from the plan the order was made for.
+    if (public.activate_payment('order_pm_e_' || pm_sfx, 'pay_pm_e_' || pm_sfx, 1200, 'INR')->>'ends_at')::timestamptz <> now() + interval '90 days' then
+      raise exception 'FAIL: the 90 day plan did not give 90 days';
+    end if;
+    n := n + 1;
+
+    -- A failed attempt does not close the order (Checkout lets the student retry on it);
+    -- a refunded payment is never activated.
+    if public.activate_payment('order_pm_f_' || pm_sfx, 'pay_pm_f_' || pm_sfx)->>'result' <> 'activated' then
+      raise exception 'FAIL: an order marked failed could not be paid on a retry';
+    end if;
+    if public.activate_payment('order_pm_g_' || pm_sfx, 'pay_pm_g_' || pm_sfx)->>'result' <> 'not_payable' then
+      raise exception 'FAIL: a refunded payment was activated';
+    end if;
+    select count(*) into pm_n from public.subscriptions where user_id = pm_u7;
+    select * into pm_row from public.payments where razorpay_order_id = 'order_pm_g_' || pm_sfx;
+    if pm_n <> 0 or pm_row.status <> 'refunded' or pm_row.razorpay_payment_id is not null then
+      raise exception 'FAIL: a refused refunded payment changed something (% subscriptions, %)', pm_n, pm_row.status;
+    end if;
+    n := n + 3;
+
+    -- The same payment id cannot belong to two orders: 23505, and the whole call is undone.
+    ok := false;
+    sqlstate_seen := null;
+    begin
+      perform public.activate_payment('order_pm_h_' || pm_sfx, 'pay_pm_a1_' || pm_sfx);
+    exception when others then ok := true; sqlstate_seen := sqlstate;
+    end;
+    select * into pm_row from public.payments where razorpay_order_id = 'order_pm_h_' || pm_sfx;
+    if not ok or sqlstate_seen <> '23505' or pm_row.status <> 'created' then
+      raise exception 'FAIL: a payment id used twice gave SQLSTATE %, order %', sqlstate_seen, pm_row.status;
+    end if;
+    n := n + 1;
+
+    -- Events (the webhook path). The event is recorded in the same transaction as the
+    -- activation; a second delivery of the same event does nothing.
+    pm_r := public.activate_payment('order_pm_h_' || pm_sfx, 'pay_pm_h_' || pm_sfx, 500, 'INR',
+      'evt_pm_1_' || pm_sfx, 'payment.captured', '{"event":"payment.captured"}'::jsonb);
+    select count(*) into pm_n from public.payment_events where razorpay_event_id = 'evt_pm_1_' || pm_sfx;
+    if pm_r->>'result' <> 'activated' or pm_n <> 1 then
+      raise exception 'FAIL: an event activated % and left % event rows, expected activated and 1', pm_r->>'result', pm_n;
+    end if;
+    pm_r2 := public.activate_payment('order_pm_h_' || pm_sfx, 'pay_pm_h_' || pm_sfx, 500, 'INR',
+      'evt_pm_1_' || pm_sfx, 'payment.captured', '{"event":"payment.captured"}'::jsonb);
+    select count(*) into pm_n from public.subscriptions where user_id = pm_u8;
+    if pm_r2->>'result' <> 'duplicate_event' or pm_n <> 1 then
+      raise exception 'FAIL: a duplicate event gave % with % subscriptions, expected duplicate_event and 1', pm_r2->>'result', pm_n;
+    end if;
+    n := n + 2;
+
+    -- A second, different event for the same order (order.paid after payment.captured) is
+    -- recorded and extends nothing.
+    pm_r := public.activate_payment('order_pm_h_' || pm_sfx, 'pay_pm_h_' || pm_sfx, 500, 'INR',
+      'evt_pm_2_' || pm_sfx, 'order.paid', '{"event":"order.paid"}'::jsonb);
+    select count(*) into pm_n from public.subscriptions where user_id = pm_u8;
+    select count(*) into cnt from public.payment_events where razorpay_event_id in ('evt_pm_1_' || pm_sfx, 'evt_pm_2_' || pm_sfx);
+    if pm_r->>'result' <> 'already_active' or pm_n <> 1 or cnt <> 2 then
+      raise exception 'FAIL: a second event gave %, % subscriptions and % event rows, expected already_active, 1 and 2', pm_r->>'result', pm_n, cnt;
+    end if;
+    n := n + 1;
+
+    -- An event for an order we do not know, or with the wrong amount, is recorded and
+    -- activates nothing.
+    pm_r := public.activate_payment('order_pm_nope_' || pm_sfx, 'pay_pm_n_' || pm_sfx, 500, 'INR',
+      'evt_pm_3_' || pm_sfx, 'payment.captured', '{}'::jsonb);
+    pm_r2 := public.activate_payment('order_pm_i_' || pm_sfx, 'pay_pm_i_' || pm_sfx, 1, 'INR',
+      'evt_pm_4_' || pm_sfx, 'payment.captured', '{}'::jsonb);
+    select * into pm_row from public.payments where razorpay_order_id = 'order_pm_i_' || pm_sfx;
+    select count(*) into cnt from public.payment_events where razorpay_event_id in ('evt_pm_3_' || pm_sfx, 'evt_pm_4_' || pm_sfx);
+    if pm_r->>'result' <> 'unknown_order' or pm_r2->>'result' <> 'amount_mismatch' or pm_row.status <> 'created' or cnt <> 2 then
+      raise exception 'FAIL: events for an unknown order or a wrong amount gave %, %, order %, % event rows', pm_r->>'result', pm_r2->>'result', pm_row.status, cnt;
+    end if;
+    n := n + 1;
+
+    -- If the activation fails, the event is not kept: Razorpay's retry is processed, not
+    -- dropped as a duplicate. (The payment id already belongs to another order: 23505.)
+    ok := false;
+    begin
+      perform public.activate_payment('order_pm_j_' || pm_sfx, 'pay_pm_a1_' || pm_sfx, 500, 'INR',
+        'evt_pm_5_' || pm_sfx, 'payment.captured', '{}'::jsonb);
+    exception when others then ok := true;
+    end;
+    select count(*) into cnt from public.payment_events where razorpay_event_id = 'evt_pm_5_' || pm_sfx;
+    select * into pm_row from public.payments where razorpay_order_id = 'order_pm_j_' || pm_sfx;
+    if not ok or cnt <> 0 or pm_row.status <> 'created' then
+      raise exception 'FAIL: a failed activation kept its event (% rows) or changed the order (%)', cnt, pm_row.status;
+    end if;
+    n := n + 1;
+
+    -- Exactly what was made: u1 two subscriptions, u8 one, the refunded and the refused
+    -- orders none, and the money rows are theirs (the user comes from the order).
+    select count(*) into pm_n from public.subscriptions
+      where user_id in (pm_u1, pm_u2, pm_u3, pm_u4, pm_u5, pm_u6, pm_u7, pm_u8)
+        and starts_at = now();
+    if pm_n <> 2 + 1 + 1 + 1 + 1 + 1 + 0 + 1 then
+      raise exception 'FAIL: % subscriptions were made by the checks above, expected 8', pm_n;
+    end if;
+    n := n + 1;
+
+    reset role;
+  end;
+
   raise exception 'PASS: % RLS checks passed (transaction rolled back, no data kept)', n;
 end;
 $$;

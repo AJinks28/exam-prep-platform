@@ -722,6 +722,18 @@ export type Database = {
       [_ in never]: never;
     };
     Functions: {
+      activate_payment: {
+        Args: {
+          p_amount_paise?: number;
+          p_currency?: string;
+          p_event_id?: string;
+          p_event_type?: string;
+          p_order_id: string;
+          p_payload?: Json;
+          p_payment_id: string;
+        };
+        Returns: Json;
+      };
       admin_import_questions: {
         Args: { p_created_by: string; p_rows: Json };
         Returns: number;
