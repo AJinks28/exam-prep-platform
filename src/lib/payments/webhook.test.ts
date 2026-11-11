@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { parseEventId, routeWebhookEvent } from "@/lib/payments/webhook";
+import {
+  declaredTooLarge,
+  MAX_WEBHOOK_BYTES,
+  parseEventId,
+  routeWebhookEvent,
+  textTooLarge,
+  webhookOutcome,
+} from "@/lib/payments/webhook";
 
 // Shaped like Razorpay's deliveries, with the personal fields a real one carries.
 const payment = (overrides: Record<string, unknown> = {}) => ({
@@ -239,6 +246,78 @@ describe("parseEventId", () => {
       "a;b",
     ]) {
       expect(parseEventId(value)).toBeNull();
+    }
+  });
+});
+
+// The webhook is public and its body is read before the signature can be checked, so the
+// size is capped first (a real delivery is a few kilobytes).
+describe("size limit", () => {
+  it("lets a declared length up to the limit through and refuses more", () => {
+    expect(declaredTooLarge(null)).toBe(false);
+    expect(declaredTooLarge("0")).toBe(false);
+    expect(declaredTooLarge("4096")).toBe(false);
+    expect(declaredTooLarge(String(MAX_WEBHOOK_BYTES))).toBe(false);
+    expect(declaredTooLarge(String(MAX_WEBHOOK_BYTES + 1))).toBe(true);
+    expect(declaredTooLarge("99999999999")).toBe(true);
+  });
+
+  it("does not trust a header that is not a number (the read body is checked too)", () => {
+    for (const value of ["", "abc", "-1", "1e9", "12 34"]) {
+      expect(declaredTooLarge(value)).toBe(false);
+    }
+  });
+
+  it("measures the read text in bytes, not characters", () => {
+    expect(textTooLarge("a".repeat(MAX_WEBHOOK_BYTES))).toBe(false);
+    expect(textTooLarge("a".repeat(MAX_WEBHOOK_BYTES + 1))).toBe(true);
+    // Fewer characters than the limit, more bytes than it.
+    expect(textTooLarge("\u00e9".repeat(MAX_WEBHOOK_BYTES / 2 + 1))).toBe(true);
+  });
+});
+
+describe("webhookOutcome", () => {
+  it("answers 200 for every normal result, so Razorpay stops retrying", () => {
+    for (const result of [
+      "activated",
+      "already_active",
+      "duplicate_event",
+      "marked_failed",
+      "ignored",
+    ]) {
+      expect(webhookOutcome({ result })).toEqual({
+        status: 200,
+        result,
+        attention: false,
+      });
+    }
+  });
+
+  // These cannot succeed on a retry, so they are answered 200 too, but each is something
+  // a person should look at: an order we never made, an amount that is not the order's, a
+  // refunded payment that was captured again.
+  it("answers 200 but flags what needs attention", () => {
+    for (const result of ["unknown_order", "amount_mismatch", "not_payable"]) {
+      expect(webhookOutcome({ result })).toEqual({
+        status: 200,
+        result,
+        attention: true,
+      });
+    }
+  });
+
+  it("answers 5xx for anything it does not recognise, so Razorpay retries", () => {
+    for (const value of [
+      null,
+      undefined,
+      "activated",
+      5,
+      [],
+      {},
+      { result: 1 },
+      { result: "something_new" },
+    ]) {
+      expect(webhookOutcome(value).status).toBe(500);
     }
   });
 });
