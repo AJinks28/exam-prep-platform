@@ -99,10 +99,12 @@ export default async function SubscribePage() {
         ) : (
           <>
             {paymentsOpen ? (
-              <p className="text-sm">
-                Buying a plan while you have one adds its length to the end of
-                your current plan.
-              </p>
+              current.tone === "active" ? (
+                <p className="text-sm">
+                  Buying a plan while you have one adds its length to the end of
+                  your current plan.
+                </p>
+              ) : null
             ) : (
               <p role="status" className="text-sm">
                 Payments are not open yet. You will be able to buy a plan here

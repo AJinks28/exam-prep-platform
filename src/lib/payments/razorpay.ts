@@ -16,7 +16,17 @@ export function razorpayConfig(): RazorpayConfig | null {
 
 // A failure to reach Razorpay or an answer that cannot be used. The message carries a
 // code only: the response body is never read into a log (it can echo what was sent).
-export class PaymentGatewayError extends Error {}
+// `rejected`: Razorpay answered with a 4xx (a wrong key, an amount it refuses): retrying
+// cannot help and the student is not told the service is down. A timeout, a 5xx and a
+// 429 are worth another try.
+export class PaymentGatewayError extends Error {
+  constructor(
+    message: string,
+    readonly rejected = false,
+  ) {
+    super(message);
+  }
+}
 
 const ORDERS_URL = "https://api.razorpay.com/v1/orders";
 const TIMEOUT_MS = 10_000;
@@ -47,7 +57,12 @@ export async function createRazorpayOrder(
     throw new PaymentGatewayError("razorpay unreachable");
   }
   if (!response.ok) {
-    throw new PaymentGatewayError(`razorpay status ${response.status}`);
+    throw new PaymentGatewayError(
+      `razorpay status ${response.status}`,
+      response.status >= 400 &&
+        response.status < 500 &&
+        response.status !== 429,
+    );
   }
 
   let body: unknown;

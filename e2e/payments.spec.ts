@@ -102,6 +102,8 @@ test.describe("payments", () => {
               razorpay_payment_id: paymentId,
               razorpay_signature: await sign(this.options.order_id, paymentId),
             });
+            // A widget that also reports its closing after a payment.
+            if (state.mode === "pay-dismiss") this.options.modal.ondismiss();
           }, 0);
         }
       }
@@ -461,12 +463,38 @@ test.describe("payments", () => {
     test("closing Checkout leaves everything as it was (AC-PAY-06)", async () => {
       const { order } = await openWithOrder("dismiss");
       await buy().click();
+      // Checkout opened for this order, and closing it brought the button back.
+      await expect
+        .poll(() =>
+          page.evaluate(
+            () => (window as unknown as { __rzp: Rzp }).__rzp.opened,
+          ),
+        )
+        .toEqual([{ order_id: order.orderId, amount: plan.price_paise }]);
       await expect(buy()).toBeEnabled();
       await expect(page.locator("main")).not.toContainText("Payment received");
       expect((await paymentByOrder(admin, order.orderId))?.status).toBe(
         "created",
       );
       expect(await subscriptionsOf(admin, student.id)).toHaveLength(0);
+    });
+
+    test("a dismissal reported after a payment does not re-enable Buy while activating", async () => {
+      await openWithOrder("pay-dismiss");
+      await page.route("**/api/payments/verify", async (route) => {
+        // Slow enough to look at the page while the plan is being activated.
+        await new Promise((resolve) => setTimeout(resolve, 1500));
+        await route.continue();
+      });
+      await buy().click();
+      await expect(
+        page.getByText("Payment received, activating your plan"),
+      ).toBeVisible();
+      await expect(buy()).toBeDisabled();
+      await expect(page.locator("main")).toContainText(
+        "Your plan is active until",
+      );
+      expect(await subscriptionsOf(admin, student.id)).toHaveLength(1);
     });
 
     test("a payment that fails says so and activates nothing (AC-PAY-06)", async () => {
@@ -509,23 +537,54 @@ test.describe("payments", () => {
       expect(await subscriptionsOf(admin, student.id)).toHaveLength(1);
     });
 
-    test("a dropped connection while confirming is shown and recovered", async () => {
+    test("a reply lost after the server activated the plan is recovered by Try again", async () => {
       const { order } = await openWithOrder("pay");
       let attempts = 0;
       await page.route("**/api/payments/verify", async (route) => {
         attempts += 1;
-        if (attempts === 1) await route.abort("connectionreset");
-        else await route.continue();
+        if (attempts === 1) {
+          // The server does the whole job; the browser never hears back.
+          await route.fetch();
+          await route.abort("connectionreset");
+        } else {
+          await route.continue();
+        }
       });
       await buy().click();
       const retry = page.getByRole("button", { name: "Try again" });
       await expect(retry).toBeVisible();
+      // The plan is already active in the database: only the answer was lost.
+      expect((await paymentByOrder(admin, order.orderId))?.status).toBe("paid");
+      expect(await subscriptionsOf(admin, student.id)).toHaveLength(1);
       await retry.click();
       await expect(page.locator("main")).toContainText(
         "Your plan is active until",
       );
-      expect((await paymentByOrder(admin, order.orderId))?.status).toBe("paid");
+      expect(attempts).toBe(2);
       expect(await subscriptionsOf(admin, student.id)).toHaveLength(1);
+    });
+
+    test("signed out after paying: the payment id is shown, nothing is repeated", async () => {
+      await openWithOrder("pay");
+      let attempts = 0;
+      await page.route("**/api/payments/verify", async (route) => {
+        attempts += 1;
+        await route.fulfill({
+          status: 401,
+          contentType: "application/json",
+          body: JSON.stringify({ error: "Please log in again to continue." }),
+        });
+      });
+      await buy().click();
+      const alert = page
+        .getByRole("alert")
+        .filter({ hasText: "signed out before your payment" });
+      await expect(alert).toBeVisible();
+      await expect(alert).toContainText(/pay_e2e_[0-9a-f]+/);
+      await expect(
+        page.getByRole("button", { name: "Log in again" }),
+      ).toBeVisible();
+      expect(attempts).toBe(1);
     });
 
     test("an error from create-order is shown and no Checkout opens", async () => {

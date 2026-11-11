@@ -1746,9 +1746,10 @@ begin
   end;
 
   -- ===== Activating a paid order (migration 11) =====
-  -- Its own students, plans and orders, so every date and count is exact (now() is frozen
-  -- inside the transaction: a new plan starts at now() and ends a whole number of days
-  -- later). pm_u1 buys twice (a renewal); pm_u2 had a plan that ended; pm_u3 a cancelled
+  -- Its own students, plans and orders, so every date and count is exact. The function
+  -- takes its time from clock_timestamp() (migration 12), which is not frozen like now():
+  -- a new plan starts within a few seconds after the transaction began, and ends a whole
+  -- number of days after its own start, or after the end of the plan it extends. pm_u1 buys twice (a renewal); pm_u2 had a plan that ended; pm_u3 a cancelled
   -- one that is still in date; pm_u4 one that has not started; pm_u5 buys the long plan;
   -- pm_u6 retries a failed order; pm_u7 has a refunded one; pm_u8 goes through events.
   declare
@@ -1771,6 +1772,8 @@ begin
     pm_row public.payments%rowtype;
     pm_end timestamptz;
     pm_state text;
+    pm_first_end timestamptz;      -- the end date of the first purchase, which a renewal extends
+    pm_start timestamptz;
   begin
     insert into auth.users (id, email, raw_user_meta_data)
       select u, 'rls-pm' || i || '-' || u || '@example.test',
@@ -1895,14 +1898,17 @@ begin
     pm_r := public.activate_payment('order_pm_a1_' || pm_sfx, 'pay_pm_a1_' || pm_sfx, 500, 'INR');
     if pm_r->>'result' <> 'activated' then raise exception 'FAIL: a paid order was not activated: %', pm_r; end if;
     select * into pm_row from public.payments where razorpay_order_id = 'order_pm_a1_' || pm_sfx;
-    if pm_row.status <> 'paid' or pm_row.razorpay_payment_id <> 'pay_pm_a1_' || pm_sfx or pm_row.paid_at <> now() then
+    if pm_row.status <> 'paid' or pm_row.razorpay_payment_id <> 'pay_pm_a1_' || pm_sfx
+       or pm_row.paid_at not between now() and now() + interval '30 seconds' then
       raise exception 'FAIL: the activated order is %, payment id %, paid_at %', pm_row.status, pm_row.razorpay_payment_id, pm_row.paid_at;
     end if;
-    select count(*) into pm_n from public.subscriptions
+    select count(*), max(starts_at) into pm_n, pm_start from public.subscriptions
       where user_id = pm_u1 and payment_id = pm_row.id and status = 'active'
-        and starts_at = now() and ends_at = now() + interval '30 days' and plan_id = pm_plan30;
-    if pm_n <> 1 or (pm_r->>'ends_at')::timestamptz <> now() + interval '30 days' then
-      raise exception 'FAIL: the first purchase did not make one subscription of 30 days from now';
+        and starts_at between now() and now() + interval '30 seconds'
+        and ends_at = starts_at + interval '30 days' and plan_id = pm_plan30;
+    pm_first_end := (pm_r->>'ends_at')::timestamptz;
+    if pm_n <> 1 or pm_first_end <> pm_start + interval '30 days' then
+      raise exception 'FAIL: the first purchase did not make one subscription of 30 days from its start';
     end if;
     n := n + 3;
 
@@ -1924,8 +1930,8 @@ begin
 
     -- Buying again while subscribed extends the end date: 30 + 30 days, not an overlap.
     pm_r := public.activate_payment('order_pm_a2_' || pm_sfx, 'pay_pm_a2_' || pm_sfx);
-    if pm_r->>'result' <> 'activated' or (pm_r->>'ends_at')::timestamptz <> now() + interval '60 days' then
-      raise exception 'FAIL: a renewal gave %, expected an end date 60 days from now', pm_r;
+    if pm_r->>'result' <> 'activated' or (pm_r->>'ends_at')::timestamptz <> pm_first_end + interval '30 days' then
+      raise exception 'FAIL: a renewal gave %, expected the first end date plus 30 days (%)', pm_r, pm_first_end;
     end if;
     select count(*) into pm_n from public.subscriptions where user_id = pm_u1 and status = 'active';
     if pm_n <> 2 then raise exception 'FAIL: a renewal left % subscriptions, expected 2', pm_n; end if;
@@ -1933,19 +1939,23 @@ begin
 
     -- A plan that ended is no base: 30 days from now. A cancelled one and one that has not
     -- started do not extend either.
-    if (public.activate_payment('order_pm_b_' || pm_sfx, 'pay_pm_b_' || pm_sfx)->>'ends_at')::timestamptz <> now() + interval '30 days' then
+    pm_r := public.activate_payment('order_pm_b_' || pm_sfx, 'pay_pm_b_' || pm_sfx);
+    if (pm_r->>'ends_at')::timestamptz not between now() + interval '30 days' and now() + interval '30 days 30 seconds' then
       raise exception 'FAIL: a student whose plan ended got an end date counted from the past';
     end if;
-    if (public.activate_payment('order_pm_c_' || pm_sfx, 'pay_pm_c_' || pm_sfx)->>'ends_at')::timestamptz <> now() + interval '30 days' then
+    pm_r := public.activate_payment('order_pm_c_' || pm_sfx, 'pay_pm_c_' || pm_sfx);
+    if (pm_r->>'ends_at')::timestamptz not between now() + interval '30 days' and now() + interval '30 days 30 seconds' then
       raise exception 'FAIL: a cancelled plan was used as the base of a new end date';
     end if;
-    if (public.activate_payment('order_pm_d_' || pm_sfx, 'pay_pm_d_' || pm_sfx)->>'ends_at')::timestamptz <> now() + interval '30 days' then
+    pm_r := public.activate_payment('order_pm_d_' || pm_sfx, 'pay_pm_d_' || pm_sfx);
+    if (pm_r->>'ends_at')::timestamptz not between now() + interval '30 days' and now() + interval '30 days 30 seconds' then
       raise exception 'FAIL: a plan that has not started was used as the base of a new end date';
     end if;
     n := n + 3;
 
     -- The length comes from the plan the order was made for.
-    if (public.activate_payment('order_pm_e_' || pm_sfx, 'pay_pm_e_' || pm_sfx, 1200, 'INR')->>'ends_at')::timestamptz <> now() + interval '90 days' then
+    pm_r := public.activate_payment('order_pm_e_' || pm_sfx, 'pay_pm_e_' || pm_sfx, 1200, 'INR');
+    if (pm_r->>'ends_at')::timestamptz not between now() + interval '90 days' and now() + interval '90 days 30 seconds' then
       raise exception 'FAIL: the 90 day plan did not give 90 days';
     end if;
     n := n + 1;
@@ -2021,15 +2031,16 @@ begin
     -- If the activation fails, the event is not kept: Razorpay's retry is processed, not
     -- dropped as a duplicate. (The payment id already belongs to another order: 23505.)
     ok := false;
+    sqlstate_seen := null;
     begin
       perform public.activate_payment('order_pm_j_' || pm_sfx, 'pay_pm_a1_' || pm_sfx, 500, 'INR',
         'evt_pm_5_' || pm_sfx, 'payment.captured', '{}'::jsonb);
-    exception when others then ok := true;
+    exception when others then ok := true; sqlstate_seen := sqlstate;
     end;
     select count(*) into cnt from public.payment_events where razorpay_event_id = 'evt_pm_5_' || pm_sfx;
     select * into pm_row from public.payments where razorpay_order_id = 'order_pm_j_' || pm_sfx;
-    if not ok or cnt <> 0 or pm_row.status <> 'created' then
-      raise exception 'FAIL: a failed activation kept its event (% rows) or changed the order (%)', cnt, pm_row.status;
+    if not ok or sqlstate_seen <> '23505' or cnt <> 0 or pm_row.status <> 'created' then
+      raise exception 'FAIL: a failed activation (SQLSTATE %) kept its event (% rows) or changed the order (%)', sqlstate_seen, cnt, pm_row.status;
     end if;
     n := n + 1;
 
@@ -2037,7 +2048,7 @@ begin
     -- orders none, and the money rows are theirs (the user comes from the order).
     select count(*) into pm_n from public.subscriptions
       where user_id in (pm_u1, pm_u2, pm_u3, pm_u4, pm_u5, pm_u6, pm_u7, pm_u8)
-        and starts_at = now();
+        and starts_at between now() and now() + interval '1 minute';
     if pm_n <> 2 + 1 + 1 + 1 + 1 + 1 + 0 + 1 then
       raise exception 'FAIL: % subscriptions were made by the checks above, expected 8', pm_n;
     end if;

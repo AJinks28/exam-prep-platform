@@ -62,12 +62,13 @@ type State =
   | { kind: "paying" }
   | { kind: "activating" }
   | { kind: "confirm-failed"; message: string }
+  | { kind: "signed-out"; paymentId: string }
   | { kind: "done"; endsAt: string }
   | { kind: "error"; message: string };
 
 const START_FAILED = "We could not start the payment. Please try again.";
 const CONFIRM_FAILED =
-  "We received your payment but could not confirm it yet. Your money is safe: press Try again.";
+  "We received your payment but could not confirm it yet. Press Try again.";
 
 async function postJson(url: string, body: unknown) {
   const response = await fetch(url, {
@@ -108,6 +109,7 @@ export function BuyButton({
   const [state, setState] = useState<State>({ kind: "idle" });
   // What Checkout returned, kept so a failed confirmation can be repeated.
   const paid = useRef<CheckoutResult | null>(null);
+  const buyButton = useRef<HTMLButtonElement>(null);
 
   // Start loading Checkout when the page opens, so the first click is quick. A failure
   // here is not shown: the click tries again and shows its own message.
@@ -131,8 +133,15 @@ export function BuyButton({
         return;
       }
       if (response.status === 401) {
-        // Not signed in any more (or this device was replaced): the page deals with it.
-        router.refresh();
+        // Signed out (or this device was replaced) after paying. The signature is only
+        // in this page, so the plan cannot be confirmed from here: show the payment id
+        // before the page sends the student to log in, and do not refresh by itself
+        // (that would replace this message with the login page).
+        paid.current = null;
+        setState({
+          kind: "signed-out",
+          paymentId: result.razorpay_payment_id,
+        });
         return;
       }
       // 400, 404, 409: the server refused this payment. Repeating cannot help.
@@ -140,16 +149,19 @@ export function BuyButton({
         paid.current = null;
         setState({
           kind: "error",
-          message: `${errorText(data, "The payment could not be confirmed.")} If money was taken, contact support with your payment id: ${result.razorpay_payment_id}.`,
+          message: `${errorText(data, "The payment could not be confirmed.")} If money was taken, keep this payment id and contact us: ${result.razorpay_payment_id}.`,
         });
         return;
       }
       setState({
         kind: "confirm-failed",
-        message: errorText(data, CONFIRM_FAILED),
+        message: `${errorText(data, CONFIRM_FAILED)} Payment id: ${result.razorpay_payment_id}.`,
       });
     } catch {
-      setState({ kind: "confirm-failed", message: CONFIRM_FAILED });
+      setState({
+        kind: "confirm-failed",
+        message: `${CONFIRM_FAILED} Payment id: ${result.razorpay_payment_id}.`,
+      });
     }
   }
 
@@ -188,14 +200,25 @@ export function BuyButton({
         handler: (result) => {
           void confirm(result);
         },
-        // Closing Checkout leaves the order unpaid and the student where they were.
-        modal: { ondismiss: () => setState({ kind: "idle" }) },
+        // Closing Checkout leaves the order unpaid and the student where they were. Only
+        // while Checkout is still the thing being waited for: a dismissal that arrives
+        // after a payment must not undo "activating" and re-enable Buy.
+        modal: {
+          ondismiss: () =>
+            setState((now) => (now.kind === "paying" ? { kind: "idle" } : now)),
+        },
       });
+      // Checkout stays open for another try after a failed attempt, so this only says what
+      // happened; closing it clears the message.
       checkout.on("payment.failed", () => {
-        setState({
-          kind: "error",
-          message: "The payment did not go through. You have not been charged.",
-        });
+        setState((now) =>
+          now.kind === "paying"
+            ? {
+                kind: "error",
+                message: "The payment did not go through. Please try again.",
+              }
+            : now,
+        );
       });
       setState({ kind: "paying" });
       checkout.open();
@@ -204,18 +227,24 @@ export function BuyButton({
     }
   }
 
-  const busy =
+  const blocked =
     state.kind === "starting" ||
     state.kind === "paying" ||
-    state.kind === "activating";
+    state.kind === "activating" ||
+    state.kind === "confirm-failed" ||
+    state.kind === "signed-out";
 
   return (
     <div className="space-y-2">
       <Button
-        onClick={() => void start()}
-        disabled={busy || state.kind === "confirm-failed"}
+        ref={buyButton}
+        onClick={() => {
+          if (!blocked) void start();
+        }}
+        // aria-disabled, not disabled: a disabled button drops keyboard focus.
+        aria-disabled={blocked}
         aria-label={`Buy ${planName}`}
-        className="w-full max-md:h-11"
+        className="w-full max-md:h-11 aria-disabled:pointer-events-none aria-disabled:opacity-50"
       >
         {state.kind === "starting"
           ? "Starting..."
@@ -241,6 +270,22 @@ export function BuyButton({
           {state.message}
         </p>
       ) : null}
+      {state.kind === "signed-out" ? (
+        <div className="space-y-2">
+          <p role="alert" className="text-destructive text-sm">
+            You were signed out before your payment could be confirmed. Your
+            payment was received. Log in again, and if your plan is not active
+            then, keep this payment id and contact us: {state.paymentId}.
+          </p>
+          <Button
+            variant="outline"
+            className="w-full max-md:h-11"
+            onClick={() => router.refresh()}
+          >
+            Log in again
+          </Button>
+        </div>
+      ) : null}
       {state.kind === "confirm-failed" ? (
         <div className="space-y-2">
           <p role="alert" className="text-destructive text-sm">
@@ -250,6 +295,8 @@ export function BuyButton({
             variant="outline"
             className="w-full max-md:h-11"
             onClick={() => {
+              // The button being pressed is about to leave: keep focus on the page.
+              buyButton.current?.focus();
               if (paid.current) void confirm(paid.current);
             }}
           >

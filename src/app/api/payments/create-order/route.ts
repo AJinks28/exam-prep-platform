@@ -120,6 +120,14 @@ export async function POST(request: Request) {
   } catch (e) {
     if (e instanceof PaymentGatewayError) {
       console.error("[payments:create-order:gateway]", e.message);
+      // Razorpay refused the request itself (a key or amount problem): ours to fix, and
+      // the same click will fail again.
+      if (e.rejected) {
+        return reply({
+          status: 503,
+          body: { error: "Payments are not available right now." },
+        });
+      }
       return reply({
         status: 502,
         body: {
