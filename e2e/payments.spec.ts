@@ -265,33 +265,46 @@ test.describe("payments", () => {
       expect(await subscriptionsOf(admin, student.id)).toHaveLength(2);
     });
 
-    test("two requests at the same moment for one order make one subscription", async () => {
+    // These check the outcome under load; they are not a reliable detector of a missing
+    // lock (the window is milliseconds: with either lock removed they still passed). The
+    // locks are proven by holding one transaction open and starting a second (QA checklist).
+    test("five requests at the same moment for one order make one subscription", async () => {
       const { orderId } = await insertOrder(admin, student.id, plan);
       const body = signedPayment(orderId, secret);
-      const [a, b] = await Promise.all([
-        verify(studentContext, body),
-        verify(studentContext, body),
-      ]);
-      expect([a.status(), b.status()]).toEqual([200, 200]);
-      expect((await a.json()).endsAt).toBe((await b.json()).endsAt);
+      const answers = await Promise.all(
+        Array.from({ length: 5 }, () => verify(studentContext, body)),
+      );
+      expect(answers.map((a) => a.status())).toEqual([200, 200, 200, 200, 200]);
+      const ends = await Promise.all(
+        answers.map(async (a) => (await a.json()).endsAt),
+      );
+      expect(new Set(ends).size).toBe(1);
       expect(await subscriptionsOf(admin, student.id)).toHaveLength(1);
     });
 
-    test("two orders paid at the same moment both count, one after the other", async () => {
-      const one = await insertOrder(admin, student.id, plan);
-      const two = await insertOrder(admin, student.id, plan);
-      const [a, b] = await Promise.all([
-        verify(studentContext, signedPayment(one.orderId, secret)),
-        verify(studentContext, signedPayment(two.orderId, secret)),
-      ]);
-      expect([a.status(), b.status()]).toEqual([200, 200]);
-      const subs = await subscriptionsOf(admin, student.id);
-      expect(subs).toHaveLength(2);
-      // The second one is counted from the end of the first, not from now.
-      const gap = Date.parse(subs[1].ends_at) - Date.parse(subs[0].ends_at);
-      expect(Math.abs(gap - plan.duration_days * 86_400_000)).toBeLessThan(
-        60_000,
+    test("six orders paid at the same moment all count, each after the one before", async () => {
+      const orders = await Promise.all(
+        Array.from({ length: 6 }, () => insertOrder(admin, student.id, plan)),
       );
+      const answers = await Promise.all(
+        orders.map((o) =>
+          verify(studentContext, signedPayment(o.orderId, secret)),
+        ),
+      );
+      expect(answers.map((a) => a.status())).toEqual([
+        200, 200, 200, 200, 200, 200,
+      ]);
+      const subs = await subscriptionsOf(admin, student.id);
+      expect(subs).toHaveLength(6);
+      // Each is counted from the end of the one before, not from now: the ends are one
+      // plan length apart.
+      for (let i = 1; i < subs.length; i += 1) {
+        const gap =
+          Date.parse(subs[i].ends_at) - Date.parse(subs[i - 1].ends_at);
+        expect(Math.abs(gap - plan.duration_days * 86_400_000)).toBeLessThan(
+          60_000,
+        );
+      }
     });
   });
 
