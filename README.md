@@ -90,6 +90,17 @@ Supabase's built-in email sender only delivers to members of your Supabase proje
 
 A task is done when lint, typecheck, build and tests all pass.
 
+## Browser tests
+
+`npm run test:e2e` drives a real browser (Playwright, Chromium) through sign-in, the single-device lock, practice mode and the timed tests, and checks the database behind them. It covers what the unit tests cannot: the two-device lock matrix, that no explanation or answer key reaches the page before it should, a dropped connection, two tabs, and a test that runs out of time.
+
+- **Development project only.** It creates and deletes real users with the secret key, so it needs `.env.local` (the same file `npm run dev` uses) and must never point at production. It is not part of CI.
+- **First time:** `npx playwright install chromium`.
+- **What it makes:** users `e2e-...@example.test`, and subjects, questions and tests named `E2E ...`, all deleted when it ends. If a run is killed, the next run sweeps what was left behind (only those names).
+- **How it runs:** it builds the app and starts it (or uses a server already on port 3000), then runs one test at a time. A full run takes about 5 minutes. Run it no more than once every few minutes: Supabase limits sign-ins per IP address, and a run signs in about 20 times.
+- **One spec:** `npx playwright test e2e/auth.spec.ts`. After a failure, `npx playwright show-trace test-results/<test>/trace.zip` shows what happened.
+- Credentials are generated per run, held in memory and never written to a file.
+
 ## Database
 
 - Change the database only with a new file in `supabase/migrations/` (`npx supabase migration new <name>`), then `npx supabase db push --linked`. Never edit a migration that has been applied.
