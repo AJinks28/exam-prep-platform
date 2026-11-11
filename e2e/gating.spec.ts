@@ -3,7 +3,7 @@ import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "../src/types/database";
 import { adminClient, type Admin } from "./helpers/admin";
-import { openSession } from "./helpers/app";
+import { collectResponses, markersIn, openSession } from "./helpers/app";
 import { bookmarkCount, resetActivity } from "./helpers/db";
 import {
   checkoutKeys,
@@ -75,6 +75,7 @@ test.describe("subscription gating", () => {
   let admin: Admin;
   let world: World;
   let testId: string;
+  let testTitle: string;
   let student: TestUser;
   let context: BrowserContext;
   let page: Page;
@@ -83,7 +84,9 @@ test.describe("subscription gating", () => {
   test.beforeAll(async ({ browser }) => {
     admin = adminClient();
     world = await createWorld(admin, 6);
-    testId = (await createTest(admin, world)).id;
+    const created = await createTest(admin, world);
+    testId = created.id;
+    testTitle = created.title;
     student = await createUser(admin, { plan: "none" });
     ({ context, page } = await openSession(browser, student));
     client = await signInClient(student);
@@ -155,18 +158,28 @@ test.describe("subscription gating", () => {
         // Question text, read as the student: all of it with an active plan, none of it
         // without. The answer key is closed to every student whatever the plan.
         const ids = world.questions.map((q) => q.id).sort();
-        const { data: questions } = await client
+        const { data: questions, error: questionsError } = await client
           .from("questions")
           .select("id")
           .in("id", ids);
+        // The read itself works (an error would also look like "no rows").
+        expect(questionsError).toBeNull();
         expect((questions ?? []).map((q) => q.id).sort()).toEqual(
           granted ? ids : [],
         );
-        const { data: key } = await client
+        const { data: key, error: keyError } = await client
           .from("question_solutions")
           .select("question_id")
           .in("question_id", ids);
+        // Closed to every student: refused outright, or no rows; never a row.
+        expect(keyError === null || keyError.code === "42501").toBe(true);
         expect(key ?? []).toEqual([]);
+        // The control: the key does exist for these questions (read as the admin).
+        const { data: keyForAdmin } = await admin
+          .from("question_solutions")
+          .select("question_id")
+          .in("question_id", ids);
+        expect(keyForAdmin).toHaveLength(ids.length);
       });
     }
   });
@@ -208,6 +221,9 @@ test.describe("subscription gating", () => {
       await page.goto("/practice");
       await expect(page.getByLabel("Subject", { exact: true })).toBeVisible();
       await expect(page.getByText(NO_PRACTICE)).toHaveCount(0);
+      await page.goto("/tests");
+      await expect(page.getByText(testTitle)).toBeVisible();
+      await expect(page.getByText(NO_TESTS)).toHaveCount(0);
       await page.goto(`/tests/${testId}`);
       await expect(
         page.getByRole("button", { name: "Start the test" }),
@@ -278,11 +294,14 @@ test.describe("subscription gating", () => {
         ).error,
       ).toBeNull();
 
+      const NOT_ACTIVE = /Your plan is not active/;
       const wording: Record<string, RegExp> = {
-        "no plan": /You do not have a plan yet|Your plan ended on/,
+        "no plan": /You do not have a plan yet/,
         "a plan that ended by its date (the flag still says active)":
           /Your plan ended on/,
-        "a cancelled plan that is still in date": /Your plan is not active/,
+        "a cancelled plan that is still in date": NOT_ACTIVE,
+        "a plan that has not started yet": NOT_ACTIVE,
+        "a plan whose flag says expired but is in date": NOT_ACTIVE,
       };
       for (const [name, text] of Object.entries(wording)) {
         await apply(DENIED[name]);
@@ -355,6 +374,7 @@ test.describe("subscription gating", () => {
         .from("attempt_questions")
         .select("selected_option")
         .eq("attempt_id", attemptId);
+      expect(stored).toHaveLength(2);
       expect(stored!.every((r) => r.selected_option === null)).toBe(true);
 
       // After renewing the same session carries on.
@@ -380,17 +400,124 @@ test.describe("subscription gating", () => {
     });
   });
 
+  test.describe("what no longer reaches a student whose plan ended (DEC-61)", () => {
+    test("a finished test keeps its counts but not its review: nothing of the questions or the key is sent, and it returns on renewal", async () => {
+      await apply(ACTIVE);
+      const started = await admin.rpc("start_test_attempt", {
+        p_user_id: student.id,
+        p_test_id: testId,
+      });
+      if (started.error || !started.data) throw new Error("starting a test");
+      const attemptId = started.data;
+      const submitted = await admin.rpc("submit_test_attempt", {
+        p_user_id: student.id,
+        p_attempt_id: attemptId,
+      });
+      expect(submitted.error).toBeNull();
+
+      // The control: with an active plan the review is there, and the explanations (each
+      // starts with the world's marker) reach the browser.
+      const whileActive = collectResponses(page);
+      await page.goto(`/results/${attemptId}`);
+      await expect(page.locator("main")).toContainText(world.marker);
+      const shown = markersIn(await whileActive.snapshot(), world.marker);
+      await whileActive.stop();
+      expect(shown.length).toBeGreaterThan(0);
+
+      await apply(
+        DENIED["a plan that ended by its date (the flag still says active)"],
+      );
+      const afterwards = collectResponses(page);
+      await page.goto(`/results/${attemptId}`);
+      const main = page.locator("main");
+      await expect(
+        page.getByText(
+          "Your plan has ended, so the review of the questions and their explanations is hidden",
+        ),
+      ).toBeVisible();
+      // The student's own numbers stay.
+      await expect(main).toContainText("of 3");
+      await expect(main).toContainText("Skipped");
+      await expect(
+        page.getByRole("link", { name: "See the plans" }),
+      ).toHaveAttribute("href", "/subscribe");
+      await expect(main).not.toContainText(world.marker);
+      const texts = await afterwards.stop();
+      expect(markersIn(texts, world.marker)).toEqual([]);
+      // Not the question text either: not on the page, not in anything it received.
+      for (const question of world.questions) {
+        await expect(page.getByText(question.stem)).toHaveCount(0);
+        expect(texts.some((text) => text.includes(question.stem))).toBe(false);
+      }
+
+      await apply(ACTIVE);
+      await page.goto(`/results/${attemptId}`);
+      await expect(main).toContainText(world.marker);
+    });
+
+    test("an open practice session sends no answer key once the plan has ended", async () => {
+      await apply(ACTIVE);
+      const started = await admin.rpc("start_practice_attempt", {
+        p_user_id: student.id,
+        p_count: 2,
+        p_subject_id: world.subjectId,
+      });
+      if (started.error || !started.data) throw new Error("starting a session");
+      const attemptId = started.data;
+      const { data: rows } = await admin
+        .from("attempt_questions")
+        .select("question_id")
+        .eq("attempt_id", attemptId)
+        .order("position");
+      const answeredId = rows![0].question_id;
+      const answeredNumber = world.questions.find(
+        (q) => q.id === answeredId,
+      )!.n;
+      expect(
+        (
+          await admin.rpc("record_practice_answer", {
+            p_user_id: student.id,
+            p_attempt_id: attemptId,
+            p_question_id: answeredId,
+            p_selected: "A",
+          })
+        ).error,
+      ).toBeNull();
+
+      // The control: with an active plan the answered question's explanation is in what
+      // the page receives (and only that one: the other is not answered).
+      const whileActive = collectResponses(page);
+      await page.goto(`/practice/${attemptId}`);
+      await expect(page.locator("main")).toContainText(world.tag);
+      expect(markersIn(await whileActive.snapshot(), world.marker)).toEqual([
+        answeredNumber,
+      ]);
+      await whileActive.stop();
+
+      await apply(
+        DENIED["a plan that ended by its date (the flag still says active)"],
+      );
+      const afterwards = collectResponses(page);
+      await page.goto(`/practice/${attemptId}`);
+      await expect(
+        page.getByText("These questions are not available right now."),
+      ).toBeVisible();
+      expect(markersIn(await afterwards.stop(), world.marker)).toEqual([]);
+    });
+  });
+
   test.describe("how access starts and ends", () => {
     test("access ends by the clock alone: the stored status is never changed", async () => {
-      // A plan with a few seconds left, status active.
+      // A plan with a little time left, status active. The margin covers a slow call to
+      // a database in another country and a clock a few seconds off the database's.
       await setSubscription(admin, student.id, {
         status: "active",
         startsInMs: -DAY,
-        endsInMs: 5_000,
+        endsInMs: 15_000,
       });
       expect(await hasPlanAsStudent()).toBe(true);
       await expect
-        .poll(hasPlanAsStudent, { timeout: 30_000, intervals: [500] })
+        .poll(hasPlanAsStudent, { timeout: 60_000, intervals: [500] })
         .toBe(false);
 
       // Nothing ran in between: the row is exactly as it was made.
@@ -407,12 +534,12 @@ test.describe("subscription gating", () => {
     test("a plan that starts later gives access when its date arrives, with no help", async () => {
       await setSubscription(admin, student.id, {
         status: "active",
-        startsInMs: 5_000,
+        startsInMs: 15_000,
         endsInMs: 30 * DAY,
       });
       expect(await hasPlanAsStudent()).toBe(false);
       await expect
-        .poll(hasPlanAsStudent, { timeout: 30_000, intervals: [500] })
+        .poll(hasPlanAsStudent, { timeout: 60_000, intervals: [500] })
         .toBe(true);
     });
 
