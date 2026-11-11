@@ -2,6 +2,7 @@ import { runAll } from "./helpers/cleanup";
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 import { adminClient, type Admin } from "./helpers/admin";
 import { openSession } from "./helpers/app";
+import { checkoutKeys } from "./helpers/payments";
 import {
   createUser,
   deleteUser,
@@ -10,7 +11,7 @@ import {
 } from "./helpers/users";
 
 // The plans page (W4-01): what each kind of visitor sees, and that nothing on it can
-// pay yet (the Buy button is disabled until W4-02). One student and one admin, one
+// pay without Razorpay keys (the Buy button is disabled then). One student and one admin, one
 // login each (the sign-in rate limit is per IP); the student's plan is switched
 // between tests.
 test.describe("plans page", () => {
@@ -64,7 +65,7 @@ test.describe("plans page", () => {
     }
   });
 
-  test("a student without a plan sees every active plan, with Buy disabled", async () => {
+  test("a student without a plan sees every active plan, each with its own Buy button", async () => {
     await setPlan(admin, student.id, "none");
     await page.goto("/subscribe");
     const main = page.locator("main");
@@ -76,16 +77,24 @@ test.describe("plans page", () => {
         `₹${(plan.price_paise / 100).toLocaleString("en-IN")}`,
       );
     }
-    await expect(main).toContainText("Payments are not open yet");
+    // Buy works only when the Razorpay keys are configured (W4-02); without them the
+    // buttons are disabled and the page says payments are not open. Either way each
+    // button names its plan, so a list of buttons is not four identical "Buy".
+    if (checkoutKeys()) {
+      await expect(main).not.toContainText("Payments are not open yet");
+    } else {
+      await expect(main).toContainText("Payments are not open yet");
+    }
     const buy = main.getByRole("button", { name: /^Buy / });
     await expect(buy).toHaveCount(plans.length);
-    // Each button names its plan, so a list of buttons is not four identical "Buy".
     for (const plan of plans) {
-      await expect(
-        main.getByRole("button", { name: `Buy ${plan.name}`, exact: true }),
-      ).toBeDisabled();
+      const button = main.getByRole("button", {
+        name: `Buy ${plan.name}`,
+        exact: true,
+      });
+      if (checkoutKeys()) await expect(button).toBeEnabled();
+      else await expect(button).toBeDisabled();
     }
-    for (const button of await buy.all()) await expect(button).toBeDisabled();
   });
 
   test("a student with an active plan sees when it ends", async () => {

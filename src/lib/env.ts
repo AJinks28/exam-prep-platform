@@ -7,8 +7,9 @@ const optionalString = z.preprocess(
   z.string().min(1).optional(),
 );
 
-// Razorpay values stay optional until payments are built (W4-02); make them
-// required then so a missing key fails at startup, not at the first payment.
+// The Razorpay values stay optional on purpose: a site without them still runs. The
+// plans page then keeps Buy disabled, and the payment routes answer 503 (razorpayConfig
+// in lib/payments/razorpay.ts is where they are required, W4-02).
 const schema = z.object({
   // Not used yet: the email templates build links from the Supabase Site URL. Kept
   // for when the app needs to build absolute URLs itself.
