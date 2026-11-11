@@ -311,6 +311,13 @@ Not covered: the walkthrough on the owner's own machine and browser (rehearse it
 | W4-01 | Two protections broken on purpose (the disabled Buy, the admin branch), each made the suite fail; the date rule in `summariseSubscription` broken twice (the status check, the start check), each made unit tests fail. Sources restored (no difference from `HEAD`) | Pass |
 | W4-01 | Independent review (one reviewer with four lenses: the rule against the SQL, data access, tests, UI and project rules; no builds or database): no blocking findings. Two minor findings, both confirmed and fixed: Node prints "Sept" for September, so the date patterns in the spec would have failed falsely that month (now three or four letters); the four Buy buttons had the same accessible name (each is now "Buy <plan name>", asserted per plan) | Pass |
 
+### Client question file through the bulk upload (2026-11-11, DEC-57)
+
+| Criterion | Check | Result |
+|---|---|---|
+| AC-ADM-04 | The client's first file, converted to the template's columns (the original is refused: no subject column, other header names), uploaded as `.xlsx` in the admin console in a real browser: 100 rows read, 100 ready, 0 problems; after confirming, 100 questions are stored in the new subject (20 hard, as in the file) and one question read back in the editor has the file's text, four options, correct option C and explanation | Pass |
+| AC-ADM-04 | Not shown by this check: a file saved from Excel itself (the client's file was generated, with no shared-strings part), and the importer with the client's own headers (OQ-21) | Open |
+
 Not covered by the suite: the admin console (subjects, chapters, questions, the upload, tests, reports), the dashboard beyond one check, registration with a real mailbox, Safari, a phone-sized screen, the real `.xlsx`.
 
 ## Not verified yet

@@ -28,7 +28,7 @@ npm run typecheck && npm run lint && npm test
 
 - If any identity line does not match, stop and tell the owner. Never repair it by editing global git config, the remote or the identity.
 - If `node_modules` is missing: `npm ci`. If `.env.local` is missing, the owner creates it from `.env.example` (README step 3).
-- **Baseline after Week 3 (`main` at `e1bbe1c`):** 10 migrations, 369 unit tests in 26 files (383 in 27 files, and a browser suite of 38 tests in 5 files, once W4-01 is merged), the RLS proof has 308 checks (`npm run test:rls`, development project only), the browser suite has 32 tests (`npm run test:e2e`, by hand, about 6 minutes), and lint, typecheck, format check and build pass. The development database is at its baseline: 18 questions, 3 subjects, 6 chapters, 3 plans, no users, no `E2E` subjects.
+- **Baseline after Week 3 (`main` at `e1bbe1c`):** 10 migrations, 369 unit tests in 26 files (383 in 27 files, and a browser suite of 38 tests in 5 files, once W4-01 is merged), the RLS proof has 308 checks (`npm run test:rls`, development project only), the browser suite has 32 tests (`npm run test:e2e`, by hand, about 6 minutes), and lint, typecheck, format check and build pass. The development database baseline changed on 2026-11-11 when the client's first file was imported (DEC-57): 118 questions (the 18 samples and 100 from the client), 4 subjects, 7 chapters, 3 plans, the three demo accounts of `scripts/demo-accounts.mjs`, no `E2E` subjects. The client's questions are not removed by `demo-accounts.mjs remove`.
 - Then branch from an up-to-date `main` for the first task: `git switch main && git pull --ff-only` is fine for syncing, merging into `main` is not.
 
 ## 3. Hard rules (the owner has stated these; do not relitigate)
@@ -243,7 +243,7 @@ Order: W4-01 to W4-06 in section 19 of the approach doc, one pull request per ta
 
 ## 11. Open items on the owner's side
 
-- The client's first MCQs and the final subject and chapter list (due Fri 6 Nov; not received): import them (`docs/DEMO.md`, "Content"), then run one real Excel `.xlsx` saved from Excel through the import and read some questions. If the owner sends the file, do this first.
+- The client's first file arrived on 2026-11-11 (100 questions, one chapter) and is imported (DEC-57, OQ-21). The final subject and chapter list is still open. It was not saved from Excel (it has no shared-strings part), so the check with a file saved from Excel itself is still open; do it when the client sends the next file.
 - OQ-02 plans and prices, and the live Razorpay keys (due Mon 16 Nov, OQ-16); OQ-13 refunds and OQ-14 GST invoices (decided as manual and not included unless the client says otherwise).
 - OQ-15 custom SMTP and the email templates (blocks real signup and reset emails). The hosted project's OTP expiry must stay at 1 hour or less, or `EMAIL_LINK_EXPIRY_MINUTES` in `stale-signup.ts` must rise with it; check the hosted project signs tokens with asymmetric keys.
 - OQ-17 (internal material and the GitHub account name in the repo and its history before handover), OQ-18 (mobile release, W4-05), OQ-19 and OQ-20 (defaults in use), brand assets and name (OQ-11), real homepage copy (OQ-12).
