@@ -9,6 +9,8 @@ export default defineConfig({
   },
   test: {
     environment: "node",
-    include: ["src/**/*.test.ts"],
+    // The browser suite's pure helpers (e2e/helpers) are tested here too; the specs
+    // (*.spec.ts) are Playwright's.
+    include: ["src/**/*.test.ts", "e2e/helpers/**/*.test.ts"],
   },
 });
