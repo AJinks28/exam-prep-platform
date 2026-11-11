@@ -497,6 +497,26 @@ test.describe("payments", () => {
       expect(await subscriptionsOf(admin, student.id)).toHaveLength(1);
     });
 
+    test("Buy cannot be started again from the keyboard while a payment is being activated", async () => {
+      const { requests } = await openWithOrder("pay");
+      await page.route("**/api/payments/verify", async (route) => {
+        await new Promise((resolve) => setTimeout(resolve, 1500));
+        await route.continue();
+      });
+      await buy().click();
+      await expect(
+        page.getByText("Payment received, activating your plan"),
+      ).toBeVisible();
+      // Focus stays on the button (aria-disabled, not disabled), so Enter reaches it.
+      await expect(buy()).toBeFocused();
+      await page.keyboard.press("Enter");
+      await expect(page.locator("main")).toContainText(
+        "Your plan is active until",
+      );
+      expect(requests).toHaveLength(1);
+      expect(await paymentsOf(admin, student.id)).toHaveLength(1);
+    });
+
     test("a payment that fails says so and activates nothing (AC-PAY-06)", async () => {
       const { order } = await openWithOrder("fail");
       await buy().click();
