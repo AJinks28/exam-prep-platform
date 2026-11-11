@@ -64,7 +64,7 @@ export default async function TestsPage() {
             Choose a plan to take timed tests and see your results.
           </p>
           <Button asChild className="max-md:h-11">
-            <Link href="/#pricing">See the plans</Link>
+            <Link href="/subscribe">See the plans</Link>
           </Button>
         </div>
       </div>

@@ -45,7 +45,7 @@ export default async function BookmarksPage() {
               : `Your ${total} saved question${total === 1 ? " is" : "s are"} kept and will show here again after you renew.`}
           </p>
           <Button asChild className="max-md:h-11">
-            <Link href="/#pricing">See the plans</Link>
+            <Link href="/subscribe">See the plans</Link>
           </Button>
         </div>
       </div>

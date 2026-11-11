@@ -1,0 +1,126 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { requireUser } from "@/lib/auth/require-user";
+import { subscriptionLine } from "@/lib/dashboard/rules";
+import { getActivePlans } from "@/lib/marketing/data";
+import { createClient } from "@/lib/supabase/server";
+import { planPriceText, summariseSubscription } from "@/lib/subscribe/rules";
+import { cn } from "@/lib/utils";
+
+export const metadata: Metadata = { title: "Plans" };
+
+// The plans page (section 12, W4-01). The plans are public data; the student's own
+// subscriptions are read through RLS, named by user id because RLS lets an admin read
+// everyone's. The Buy button is disabled until W4-02 adds the payment itself: nothing
+// here can charge or activate anything.
+export default async function SubscribePage() {
+  const user = await requireUser();
+
+  // Admins do not buy plans (section 14): send them back to the console.
+  if (user.role === "admin") {
+    return (
+      <div className="max-w-3xl space-y-4">
+        <h1 className="text-2xl font-semibold">Plans</h1>
+        <p className="text-sm">Admin accounts do not buy plans.</p>
+        <Button asChild className="max-md:h-11">
+          <Link href="/admin">Back to the admin console</Link>
+        </Button>
+      </div>
+    );
+  }
+
+  const supabase = await createClient();
+  const [{ plans, failed }, subscriptions] = await Promise.all([
+    getActivePlans(),
+    supabase
+      .from("subscriptions")
+      .select("status, starts_at, ends_at")
+      .eq("user_id", user.id),
+  ]);
+  if (subscriptions.error) {
+    throw new Error(`subscription lookup failed: ${subscriptions.error.code}`);
+  }
+
+  const current = subscriptionLine(
+    summariseSubscription(subscriptions.data ?? []),
+  );
+
+  return (
+    <div className="max-w-3xl space-y-8">
+      <div className="space-y-1">
+        <h1 className="text-2xl font-semibold">Plans</h1>
+        <p className="text-muted-foreground text-sm">
+          Choose the plan that fits your preparation.
+        </p>
+      </div>
+
+      <section
+        aria-labelledby="current-plan"
+        className="space-y-1 rounded-lg border p-4"
+      >
+        <h2 id="current-plan" className="text-sm font-medium">
+          Your subscription
+        </h2>
+        <p
+          className={cn(
+            "text-sm",
+            current.tone === "ended" && "text-muted-foreground",
+          )}
+        >
+          {current.text}
+        </p>
+      </section>
+
+      <section aria-labelledby="available-plans" className="space-y-3">
+        <h2 id="available-plans" className="text-lg font-semibold">
+          Available plans
+        </h2>
+        {failed ? (
+          <Alert variant="destructive">
+            <AlertDescription>
+              We could not load the plans right now. Please try again later.
+            </AlertDescription>
+          </Alert>
+        ) : plans.length === 0 ? (
+          <p className="text-sm">Pricing will be announced soon.</p>
+        ) : (
+          <>
+            <p role="status" className="text-sm">
+              Payments are not open yet. You will be able to buy a plan here
+              soon.
+            </p>
+            <ul className="grid gap-4 sm:grid-cols-2">
+              {plans.map((plan) => (
+                <li key={plan.id}>
+                  <Card className="h-full">
+                    <CardHeader>
+                      <CardTitle>{plan.name}</CardTitle>
+                      <p className="text-xl font-bold">{planPriceText(plan)}</p>
+                      {plan.description ? (
+                        <CardDescription>{plan.description}</CardDescription>
+                      ) : null}
+                    </CardHeader>
+                    <CardContent className="mt-auto">
+                      <Button disabled className="w-full max-md:h-11">
+                        Buy
+                      </Button>
+                    </CardContent>
+                  </Card>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+      </section>
+    </div>
+  );
+}

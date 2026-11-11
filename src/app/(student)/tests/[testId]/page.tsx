@@ -114,7 +114,7 @@ export default async function TestDetailsPage(
         <div className="space-y-3 rounded-lg border p-4">
           <p className="font-medium">Tests need an active subscription.</p>
           <Button asChild className="max-md:h-11">
-            <Link href="/#pricing">See the plans</Link>
+            <Link href="/subscribe">See the plans</Link>
           </Button>
         </div>
       ) : (
