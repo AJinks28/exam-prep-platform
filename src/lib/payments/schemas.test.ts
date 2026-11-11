@@ -64,8 +64,9 @@ describe("verifyPaymentSchema", () => {
       expect(
         verifyPaymentSchema.safeParse({ ...valid, [key]: "" }).success,
       ).toBe(false);
-      const { [key as keyof typeof valid]: _removed, ...rest } = valid;
-      expect(verifyPaymentSchema.safeParse(rest).success).toBe(false);
+      const without: Partial<typeof valid> = { ...valid };
+      delete without[key as keyof typeof valid];
+      expect(verifyPaymentSchema.safeParse(without).success).toBe(false);
     }
   });
 
