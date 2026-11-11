@@ -154,8 +154,8 @@ test.describe("single-device lock", () => {
     // Another device logs in while A still has the form open.
     const b = await openSession(browser, student);
     await start.click();
-    // The notice is shown, and the session is really gone. (The address bar is not
-    // checked: after an action it still says /auth/signout, see the fixme below.)
+    // Straight to the login page with the reason, at the right address, and signed out.
+    await expect(a.page).toHaveURL(/\/login\?reason=other-device$/);
     await expect(a.page.getByText(NOTICE)).toBeVisible();
     await a.page.goto("/dashboard");
     await expect(a.page).toHaveURL(/\/login/);
@@ -163,12 +163,10 @@ test.describe("single-device lock", () => {
     await b.context.close();
   });
 
-  // KNOWN BUG, found by this suite (docs/QA_CHECKLIST.md, W3-07; RISK-25). When requireUser()
-  // signs a device out inside a Server Action, the client follows the redirect to the
-  // /auth/signout route and shows the login page, but the address stays /auth/signout.
-  // A login form submitted from there posts to /auth/signout, which only answers GET (405):
-  // the student sees "Something went wrong" until they reload. Remove the fixme when fixed.
-  test.fixme("a student signed out by an action can log in again straight away", async ({
+  // Was a known bug (RISK-25): a Server Action that found the device replaced left the
+  // browser on /auth/signout, and a login from there was refused (405, "Something went
+  // wrong"). requireUser() now signs out in place and goes straight to /login.
+  test("a student signed out by an action can log in again straight away", async ({
     browser,
   }) => {
     const student = await makeUser();
@@ -177,12 +175,48 @@ test.describe("single-device lock", () => {
     const b = await openSession(browser, student);
     await a.page.getByRole("button", { name: /^Start/ }).click();
     await expect(a.page.getByText(NOTICE)).toBeVisible();
+    await expect(a.page).toHaveURL(/\/login\?reason=other-device$/);
 
+    // No reload: the form is used as it stands.
     await a.page.getByLabel("Email", { exact: true }).fill(student.email);
     await a.page.getByLabel("Password", { exact: true }).fill(student.password);
     await a.page.getByRole("button", { name: "Log in" }).click();
     await expect(a.page).toHaveURL(/\/dashboard$/);
+    await expect(a.page.getByRole("heading", { level: 1 })).toHaveText(
+      `Hello, ${student.name}`,
+    );
+
+    // And the lock still works: B, the device that was replaced by this login, is out.
+    await expectBounced(b.page);
     await a.context.close();
     await b.context.close();
+  });
+
+  test("a session whose account was deleted ends on the login page, from a page and from an action", async ({
+    browser,
+  }) => {
+    const student = await makeUser();
+    const a = await openSession(browser, student);
+    await a.page.goto("/practice");
+    await expect(a.page.getByRole("button", { name: /^Start/ })).toBeVisible();
+
+    // The account goes while the browser still holds a valid token.
+    await deleteUser(admin, student.id);
+    made.splice(made.indexOf(student.id), 1); // already gone: nothing to clean up
+
+    // From an action: a clean login page, no error page, and the form can be used.
+    await a.page.getByRole("button", { name: /^Start/ }).click();
+    await expect(a.page).toHaveURL(/\/login$/);
+    await expect(a.page.getByRole("button", { name: "Log in" })).toBeVisible();
+    await expect(a.page.getByText("Something went wrong")).toHaveCount(0);
+    // Whichever way it got here, no session or device cookie is left behind.
+    const left = (await a.context.cookies()).filter((c) =>
+      /^sb-|^dsid$/.test(c.name),
+    );
+    expect(left.map((c) => c.name)).toEqual([]);
+    // From a page: the same.
+    await a.page.goto("/dashboard");
+    await expect(a.page).toHaveURL(/\/login/);
+    await a.context.close();
   });
 });

@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+  brokenSessionKind,
   classifySession,
   guardRedirect,
+  loginUrlAfterCleanup,
   releaseLockIfOwner,
 } from "@/lib/auth/session-health";
 
@@ -81,5 +83,56 @@ describe("releaseLockIfOwner (logout)", () => {
         },
       }),
     ).rejects.toThrow("db down");
+  });
+});
+
+describe("brokenSessionKind (which sessions requireUser cleans up in a Server Action)", () => {
+  it("is a displaced device for a student whose device no longer matches", () => {
+    expect(brokenSessionKind({ kind: "user", role: "student" }, false)).toBe(
+      "other-device",
+    );
+  });
+
+  it("is a missing profile for an orphan session", () => {
+    expect(brokenSessionKind({ kind: "orphan" }, true)).toBe("no-profile");
+    expect(brokenSessionKind({ kind: "orphan" }, false)).toBe("no-profile");
+  });
+
+  it("is nothing for a healthy student, an admin (whatever the device says) or an anonymous visitor", () => {
+    expect(
+      brokenSessionKind({ kind: "user", role: "student" }, true),
+    ).toBeNull();
+    expect(
+      brokenSessionKind({ kind: "user", role: "admin" }, false),
+    ).toBeNull();
+    expect(brokenSessionKind({ kind: "anonymous" }, true)).toBeNull();
+  });
+
+  it("agrees with guardRedirect: exactly the sessions it sends to /auth/signout", () => {
+    const sessions = [
+      { kind: "anonymous" },
+      { kind: "orphan" },
+      { kind: "user", role: "student" },
+      { kind: "user", role: "admin" },
+    ] as const;
+    for (const session of sessions) {
+      for (const deviceMatches of [true, false]) {
+        expect(brokenSessionKind(session, deviceMatches) !== null).toBe(
+          guardRedirect(session, deviceMatches) === "/auth/signout",
+        );
+      }
+    }
+  });
+});
+
+describe("loginUrlAfterCleanup", () => {
+  it("tells a displaced device why it was signed out", () => {
+    expect(loginUrlAfterCleanup("other-device")).toBe(
+      "/login?reason=other-device",
+    );
+  });
+
+  it("says nothing to a session whose profile is gone", () => {
+    expect(loginUrlAfterCleanup("no-profile")).toBe("/login");
   });
 });
