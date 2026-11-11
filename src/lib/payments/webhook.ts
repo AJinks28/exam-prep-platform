@@ -9,14 +9,40 @@ import { razorpayId } from "@/lib/payments/schemas";
 export const MAX_WEBHOOK_BYTES = 256 * 1024;
 
 // A Content-Length over the limit is refused before reading; a header that is missing or
-// not a plain number says nothing (chunked bodies), so the read text is measured too.
+// not a plain number says nothing (chunked bodies), so the body is also read with a cap.
 export function declaredTooLarge(contentLength: string | null): boolean {
   if (contentLength === null || !/^\d{1,15}$/.test(contentLength)) return false;
   return Number(contentLength) > MAX_WEBHOOK_BYTES;
 }
 
-export function textTooLarge(text: string): boolean {
-  return Buffer.byteLength(text, "utf8") > MAX_WEBHOOK_BYTES;
+// Reads the body as text, but stops at the limit instead of buffering a body that goes on
+// (a chunked one has no Content-Length to refuse it by). Decoded like request.text(),
+// UTF-8; the signature is checked on this text before anything parses it.
+export async function readTextCapped(
+  request: Request,
+  maxBytes: number = MAX_WEBHOOK_BYTES,
+): Promise<{ ok: true; text: string } | { ok: false }> {
+  if (!request.body) return { ok: true, text: "" };
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > maxBytes) {
+      await reader.cancel().catch(() => undefined);
+      return { ok: false };
+    }
+    chunks.push(value);
+  }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return { ok: true, text: new TextDecoder("utf-8").decode(bytes) };
 }
 
 // The event id header (x-razorpay-event-id): the key that makes a repeated delivery
@@ -62,7 +88,9 @@ export type WebhookAction =
 const paymentEntity = z.object({
   id: razorpayId,
   order_id: razorpayId,
-  amount: z.number().int().positive(),
+  // Within the database's integer column: a larger value would make the SQL function
+  // raise on every delivery, and Razorpay would retry it for ever.
+  amount: z.number().int().positive().max(2_147_483_647),
   currency: z.string().min(1).max(10),
   status: z.string(),
   method: z.string().max(40).nullish(),
@@ -83,6 +111,19 @@ const envelope = z.object({
 });
 
 const IGNORE: WebhookAction = { kind: "ignore" };
+
+// The events that change an order. When one of them is ignored the route says so in the
+// log (its name only): that is the one place where a student who really paid could be
+// dropped, for example if Razorpay changed a field this code reads.
+const ACTED_ON = new Set(["payment.captured", "order.paid", "payment.failed"]);
+
+export function actedOnEventName(body: unknown): string | null {
+  if (typeof body !== "object" || body === null || Array.isArray(body)) {
+    return null;
+  }
+  const { event } = body as { event?: unknown };
+  return typeof event === "string" && ACTED_ON.has(event) ? event : null;
+}
 
 // Only a captured payment activates a plan: an authorised-but-not-captured payment, or a
 // payload that does not say, is ignored (fail closed). A failed attempt is only noted.
