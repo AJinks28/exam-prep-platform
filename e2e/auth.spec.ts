@@ -1,3 +1,4 @@
+import { runAll } from "./helpers/cleanup";
 import { expect, test } from "@playwright/test";
 import { adminClient, type Admin } from "./helpers/admin";
 import { loginAndLand, login, logout } from "./helpers/app";
@@ -29,7 +30,7 @@ test.describe("auth", () => {
   });
 
   test.afterAll(async () => {
-    for (const id of made) await deleteUser(admin, id);
+    await runAll(made.map((id) => () => deleteUser(admin, id)));
   });
 
   test("a student logs in, sees their dashboard and logs out", async ({
@@ -144,9 +145,7 @@ test.describe("auth", () => {
     await other.close();
   });
 
-  test("the registration form refuses bad input and creates nothing", async ({
-    page,
-  }) => {
+  test("the registration form refuses bad input", async ({ page }) => {
     await page.goto("/register");
     await page.getByLabel("Full name", { exact: true }).fill("A");
     await page.getByLabel("Email", { exact: true }).fill("not-an-email");

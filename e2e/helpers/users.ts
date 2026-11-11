@@ -29,8 +29,13 @@ function fail(
 // flow yet), dated so that has_active_subscription is true, or not. Replaces any
 // plan the user has.
 export async function setPlan(admin: Admin, userId: string, state: PlanState) {
-  await admin.from("subscriptions").delete().eq("user_id", userId);
-  await admin.from("payments").delete().eq("user_id", userId);
+  const dropped = await admin
+    .from("subscriptions")
+    .delete()
+    .eq("user_id", userId);
+  if (dropped.error) fail("clearing subscriptions", dropped.error);
+  const refunded = await admin.from("payments").delete().eq("user_id", userId);
+  if (refunded.error) fail("clearing payments", refunded.error);
   if (state === "none") return;
 
   const { data: plan, error: planError } = await admin
@@ -94,14 +99,20 @@ export async function createUser(
   });
   if (error) fail("creating a user", error);
   const id = data.user.id;
-  if (role === "admin") {
-    const promoted = await admin
-      .from("profiles")
-      .update({ role: "admin" })
-      .eq("id", id);
-    if (promoted.error) fail("making an admin", promoted.error);
-  } else {
-    await setPlan(admin, id, plan);
+  try {
+    if (role === "admin") {
+      const promoted = await admin
+        .from("profiles")
+        .update({ role: "admin" })
+        .eq("id", id);
+      if (promoted.error) fail("making an admin", promoted.error);
+    } else {
+      await setPlan(admin, id, plan);
+    }
+  } catch (error) {
+    // The caller never gets the id, so it could not delete the user.
+    await deleteUser(admin, id).catch(() => undefined);
+    throw error;
   }
   return { id, email, password, name, role };
 }
@@ -109,9 +120,10 @@ export async function createUser(
 // Payments and subscriptions do not cascade from the user (financial records): they go
 // first, or the user cannot be deleted.
 export async function deleteUser(admin: Admin, userId: string) {
-  await admin.from("attempts").delete().eq("user_id", userId);
-  await admin.from("subscriptions").delete().eq("user_id", userId);
-  await admin.from("payments").delete().eq("user_id", userId);
+  for (const table of ["attempts", "subscriptions", "payments"] as const) {
+    const cleared = await admin.from(table).delete().eq("user_id", userId);
+    if (cleared.error) fail(`clearing ${table}`, cleared.error);
+  }
   const { error } = await admin.auth.admin.deleteUser(userId);
   if (error) fail("deleting a user", error);
 }

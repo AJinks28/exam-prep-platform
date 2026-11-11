@@ -1,3 +1,4 @@
+import { runAll } from "./helpers/cleanup";
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 import { adminClient, type Admin } from "./helpers/admin";
 import {
@@ -45,9 +46,11 @@ test.describe("timed tests", () => {
   });
 
   test.afterAll(async () => {
-    await context?.close();
-    if (student) await deleteUser(admin, student.id);
-    if (world) await deleteWorld(admin, world.subjectId);
+    await runAll([
+      async () => void (await context?.close()),
+      async () => student && (await deleteUser(admin, student.id)),
+      async () => world && (await deleteWorld(admin, world.subjectId)),
+    ]);
   });
 
   test.beforeEach(async () => {
@@ -283,7 +286,9 @@ test.describe("timed tests", () => {
     await expect(saved(page)).toBeVisible();
     await submit();
 
-    // The other tab still shows the running test; its next answer finds it closed.
+    // The other tab still shows the running test. It answers ANOTHER question: its save
+    // finds the test closed, hands in what is saved, and lands on the same result.
+    await nav(other, 2).click();
     await chooseCorrect(other);
     await expect(other).toHaveURL(/\/results\/[0-9a-f-]{36}$/);
     await expect(other.getByText("Your test was submitted.")).toBeVisible();
@@ -291,10 +296,13 @@ test.describe("timed tests", () => {
     // page's content counts.
     await expect(other.locator("main").getByRole("alert")).toHaveCount(0);
 
-    // Only the first tab's answer was stored: the late one was not accepted.
+    // Only the first tab's answer is stored: the late answer of the other tab (to the
+    // second question) was not accepted.
     const attempt = await latestAttempt(admin, student.id);
     const rows = await attemptRows(admin, attempt!.id);
     expect(rows.filter((r) => r.selected_option !== null)).toHaveLength(1);
+    expect(rows[0].selected_option).not.toBeNull();
+    expect(rows[1].selected_option).toBeNull();
     await other.close();
   });
 
@@ -335,7 +343,7 @@ test.describe("timed tests", () => {
 
   test("when the time runs out the test is handed in by itself", async () => {
     await startTest();
-    const n = await chooseCorrect(page);
+    await chooseCorrect(page);
     await expect(saved(page)).toBeVisible();
     const id = await attemptId(page);
     // The deadline moves to ten seconds from now; the page loads it and counts down.
@@ -358,8 +366,9 @@ test.describe("timed tests", () => {
       incorrect_count: 0,
       skipped_count: QUESTIONS - 1,
     });
+    // Handed in by the page at zero ("submitted"), or finished by the server when the
+    // reload itself came after the grace period ("expired"): either way, judged.
     expect(["submitted", "expired"]).toContain(attempt!.status);
-    expect(n).toBeGreaterThan(0);
   });
 
   test("a test left open past its deadline is finished, judged on what was saved, when the student returns", async () => {

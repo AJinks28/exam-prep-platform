@@ -22,6 +22,9 @@ export type World = {
   questions: WorldQuestion[];
 };
 
+// The display order that marks a subject as the suite's (the real ones are 1, 2, 3 ...).
+export const WORLD_DISPLAY_ORDER = 1_000_000;
+
 const CORRECT = ["B", "C", "A", "D", "B", "C", "A", "D"] as const;
 const KEYS = ["A", "B", "C", "D"] as const;
 
@@ -32,12 +35,16 @@ function fail(
   throw new Error(`${what}: ${error?.code ?? error?.message ?? "failed"}`);
 }
 
-export async function createWorld(admin: Admin, count = 6): Promise<World> {
+async function buildWorld(admin: Admin, count: number): Promise<World> {
   const tag = randomBytes(3).toString("hex");
   const subjectName = `${NAME_PREFIX}${tag}`;
   const { data: subject, error: subjectError } = await admin
     .from("subjects")
-    .insert({ name: subjectName, slug: `e2e-${tag}`, display_order: 1_000_000 })
+    .insert({
+      name: subjectName,
+      slug: `e2e-${tag}`,
+      display_order: WORLD_DISPLAY_ORDER,
+    })
     .select("id")
     .single();
   if (subjectError) fail("creating the subject", subjectError);
@@ -92,6 +99,25 @@ export async function createWorld(admin: Admin, count = 6): Promise<World> {
     chapterId: chapter.id,
     questions,
   };
+}
+
+// A failure halfway (a question that cannot be created) must not leave the subject and
+// the questions made so far behind: the caller never gets the world to delete.
+export async function createWorld(admin: Admin, count = 6): Promise<World> {
+  try {
+    return await buildWorld(admin, count);
+  } catch (error) {
+    const { data } = await admin
+      .from("subjects")
+      .select("id")
+      .eq("display_order", WORLD_DISPLAY_ORDER)
+      .like("slug", "e2e-%")
+      .gte("created_at", new Date(Date.now() - 120_000).toISOString());
+    for (const subject of data ?? []) {
+      await deleteWorld(admin, subject.id).catch(() => undefined);
+    }
+    throw error;
+  }
 }
 
 // A published subject test on the world's subject.

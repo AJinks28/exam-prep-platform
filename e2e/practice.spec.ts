@@ -1,3 +1,4 @@
+import { runAll } from "./helpers/cleanup";
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 import { adminClient, type Admin } from "./helpers/admin";
 import {
@@ -39,9 +40,11 @@ test.describe("practice", () => {
   });
 
   test.afterAll(async () => {
-    await context?.close();
-    if (student) await deleteUser(admin, student.id);
-    if (world) await deleteWorld(admin, world.subjectId);
+    await runAll([
+      async () => void (await context?.close()),
+      async () => student && (await deleteUser(admin, student.id)),
+      async () => world && (await deleteWorld(admin, world.subjectId)),
+    ]);
   });
 
   test.beforeEach(async () => {

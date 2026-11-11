@@ -1,3 +1,4 @@
+import { runAll } from "./helpers/cleanup";
 import { expect, test, type Page } from "@playwright/test";
 import { adminClient, type Admin } from "./helpers/admin";
 import { loginAndLand, logout, openSession } from "./helpers/app";
@@ -38,7 +39,7 @@ test.describe("single-device lock", () => {
   });
 
   test.afterAll(async () => {
-    for (const id of made) await deleteUser(admin, id);
+    await runAll(made.map((id) => () => deleteUser(admin, id)));
   });
 
   test("a second login signs the first device out on its next page; the second keeps working", async ({
