@@ -1,6 +1,6 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "../../src/types/database";
-import { requireEnv } from "./env";
+import { assertProjectGuard, requireEnv } from "./env";
 
 export type Admin = SupabaseClient<Database>;
 
@@ -8,6 +8,7 @@ export type Admin = SupabaseClient<Database>;
 // student cannot. Only for setup, clean-up and checking the database; the pages are
 // always driven as a real user.
 export function adminClient(): Admin {
+  assertProjectGuard();
   return createClient<Database>(
     requireEnv("NEXT_PUBLIC_SUPABASE_URL"),
     requireEnv("SUPABASE_SECRET_KEY"),

@@ -318,6 +318,13 @@ Not covered: the walkthrough on the owner's own machine and browser (rehearse it
 | AC-ADM-04 | The client's first file, converted to the template's columns (the original is refused: no subject column, other header names), uploaded as `.xlsx` in the admin console in a real browser: 100 rows read, 100 ready, 0 problems; after confirming, 100 questions are stored in the new subject (20 hard, as in the file) and one question read back in the editor has the file's text, four options, correct option C and explanation | Pass |
 | AC-ADM-04 | Not shown by this check: a file saved from Excel itself (the client's file was generated, with no shared-strings part), and the importer with the client's own headers (OQ-21) | Open |
 
+### Production guard for the browser suite (2026-11-11, DEC-58)
+
+| Criterion | Check | Result |
+|---|---|---|
+| DEC-58 | 10 unit tests on the check (unset, blank, the right project, other projects, names that only start or end alike, hosts that merely contain the name, userinfo, local and custom addresses, a missing or invalid address, a full address in place of the reference, no value repeated in the message). Against the real suite: a wrong `E2E_PROJECT_REF` stops `npx playwright test` at once with no build; the right one and none list the same 32 tests in 4 files | Pass |
+| DEC-58 | Broken on purpose: the host pattern's end anchor, whole-label equality, the guard switched off (unit tests fail); both wiring calls removed (a wrong reference is no longer refused). Sources restored. Independent review: no blocking findings; documented limits: a server already on port 3000 is not checked, and a blank or misspelled name turns the guard off | Pass |
+
 Not covered by the suite: the admin console (subjects, chapters, questions, the upload, tests, reports), the dashboard beyond one check, registration with a real mailbox, Safari, a phone-sized screen, the real `.xlsx`.
 
 ## Not verified yet
