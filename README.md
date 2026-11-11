@@ -39,7 +39,7 @@ The project reference (scope, data model, security rules, decisions, task list a
    | `NEXT_PUBLIC_SUPABASE_URL`             | Project URL, `https://<project-id>.supabase.co`                |
    | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Publishable key, `sb_publishable_...`                          |
    | `SUPABASE_SECRET_KEY`                  | Secret key, `sb_secret_...` (server only, never expose it)     |
-   | `NEXT_PUBLIC_RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` | Leave empty until payments are built |
+   | `NEXT_PUBLIC_RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` | Razorpay **test-mode** keys (the webhook secret is for the webhook route, W4-03). Leave them empty and the plans page keeps Buy disabled and the payment routes answer 503. Never use live keys here or with the browser suite |
 
    `.env.local` is git-ignored. Never commit real values. These variables are needed for `npm run dev`, `npm run build` and `npm start`. If a required one is missing, the app (or the build) stops with an error that names it.
 
@@ -96,6 +96,7 @@ A task is done when lint, typecheck, build and tests all pass.
 
 - **Development project only.** It creates and deletes real users with the secret key, so it needs `.env.local` (the same file `npm run dev` uses) and must never point at production. It is not part of CI. **Optional guard:** add `E2E_PROJECT_REF=<the development project's reference>` (the first part of its `<ref>.supabase.co` address) to `.env.local`, and the suite refuses to start unless `NEXT_PUBLIC_SUPABASE_URL` is exactly that project. Unset, empty or misspelled means no check, so confirm it works once with a wrong value (the run stops at once). It cannot see a server already running on port 3000 (below). Do this before the suite is ever used with a second project.
 - **First time:** `npx playwright install chromium`.
+- **Payment tests:** `e2e/payments.spec.ts` needs `NEXT_PUBLIC_RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET` set in the environment the app runs in (made-up values are enough: Checkout is replaced by a stand-in and orders are made in the database). One test asks the app to create a real order at Razorpay and is skipped, visibly, unless the key is a real `rzp_test_` key. The suite refuses `rzp_live_` keys.
 - **What it makes:** users `e2e-...@example.test`, and subjects, questions and tests named `E2E ...`, all deleted when it ends. If a run is killed, the next run sweeps what was left behind (only those names).
 - **How it runs:** it builds the app and starts it, then runs one test at a time. If a server is already on port 3000 it is used as it is: make sure that server points at the same Supabase project as `.env.local`, or the app and the test helpers will talk to different databases. A full run takes about 5 minutes. Run it no more than once every few minutes: Supabase limits sign-ins per IP address (about 30 per 5 minutes), and a run makes about 23 sign-in attempts.
 - **The clocks:** the "time runs out" tests move a deadline to a few seconds from now, so the computer's clock must be within a few seconds of the database's (any computer that syncs its time is).
