@@ -9,9 +9,11 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { BuyButton } from "@/components/subscribe/buy-button";
 import { requireUser } from "@/lib/auth/require-user";
 import { subscriptionLine } from "@/lib/dashboard/rules";
 import { getActivePlans } from "@/lib/marketing/data";
+import { razorpayConfig } from "@/lib/payments/razorpay";
 import { createClient } from "@/lib/supabase/server";
 import { planPriceText, summariseSubscription } from "@/lib/subscribe/rules";
 import { cn } from "@/lib/utils";
@@ -20,8 +22,9 @@ export const metadata: Metadata = { title: "Plans" };
 
 // The plans page (section 12, W4-01). The plans are public data; the student's own
 // subscriptions are read through RLS, named by user id because RLS lets an admin read
-// everyone's. The Buy button is disabled until W4-02 adds the payment itself: nothing
-// here can charge or activate anything.
+// everyone's. Buy works only when the Razorpay keys are configured (W4-02); without
+// them the buttons stay disabled and the page says payments are not open, so a site
+// without keys can never look as if it takes payment.
 export default async function SubscribePage() {
   const user = await requireUser();
 
@@ -50,6 +53,7 @@ export default async function SubscribePage() {
     throw new Error(`subscription lookup failed: ${subscriptions.error.code}`);
   }
 
+  const paymentsOpen = razorpayConfig() !== null;
   const current = subscriptionLine(
     summariseSubscription(subscriptions.data ?? []),
   );
@@ -94,10 +98,17 @@ export default async function SubscribePage() {
           <p className="text-sm">Pricing will be announced soon.</p>
         ) : (
           <>
-            <p role="status" className="text-sm">
-              Payments are not open yet. You will be able to buy a plan here
-              soon.
-            </p>
+            {paymentsOpen ? (
+              <p className="text-sm">
+                Buying a plan while you have one adds its length to the end of
+                your current plan.
+              </p>
+            ) : (
+              <p role="status" className="text-sm">
+                Payments are not open yet. You will be able to buy a plan here
+                soon.
+              </p>
+            )}
             <ul className="grid gap-4 sm:grid-cols-2">
               {plans.map((plan) => (
                 <li key={plan.id}>
@@ -110,13 +121,17 @@ export default async function SubscribePage() {
                       ) : null}
                     </CardHeader>
                     <CardContent className="mt-auto">
-                      <Button
-                        disabled
-                        aria-label={`Buy ${plan.name}`}
-                        className="w-full max-md:h-11"
-                      >
-                        Buy
-                      </Button>
+                      {paymentsOpen ? (
+                        <BuyButton planId={plan.id} planName={plan.name} />
+                      ) : (
+                        <Button
+                          disabled
+                          aria-label={`Buy ${plan.name}`}
+                          className="w-full max-md:h-11"
+                        >
+                          Buy
+                        </Button>
+                      )}
                     </CardContent>
                   </Card>
                 </li>
