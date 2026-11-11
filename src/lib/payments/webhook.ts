@@ -4,6 +4,21 @@ import { razorpayId } from "@/lib/payments/schemas";
 // What a Razorpay webhook delivery means for us (section 12). Pure: the route verifies
 // the signature first, parses the body, and hands the result here.
 
+// The webhook is public and its body is read before the signature can be checked, so its
+// size is capped first. A real delivery is a few kilobytes.
+export const MAX_WEBHOOK_BYTES = 256 * 1024;
+
+// A Content-Length over the limit is refused before reading; a header that is missing or
+// not a plain number says nothing (chunked bodies), so the read text is measured too.
+export function declaredTooLarge(contentLength: string | null): boolean {
+  if (contentLength === null || !/^\d{1,15}$/.test(contentLength)) return false;
+  return Number(contentLength) > MAX_WEBHOOK_BYTES;
+}
+
+export function textTooLarge(text: string): boolean {
+  return Buffer.byteLength(text, "utf8") > MAX_WEBHOOK_BYTES;
+}
+
 // The event id header (x-razorpay-event-id): the key that makes a repeated delivery
 // harmless. Anything that is not a plain token is refused.
 export function parseEventId(header: string | null): string | null {
@@ -125,4 +140,41 @@ export function routeWebhookEvent(body: unknown): WebhookAction {
   }
 
   return IGNORE;
+}
+
+const NORMAL_RESULTS = new Set([
+  "activated",
+  "already_active",
+  "duplicate_event",
+  "marked_failed",
+  "ignored",
+]);
+// Cannot succeed on a retry, but a person should look at it.
+const ATTENTION_RESULTS = new Set([
+  "unknown_order",
+  "amount_mismatch",
+  "not_payable",
+]);
+
+// What the route answers for what the SQL function returned. Razorpay retries any answer
+// that is not 2xx, so every result that a retry cannot change is a 200; only a result that
+// is not understood is a 5xx.
+export function webhookOutcome(value: unknown): {
+  status: 200 | 500;
+  result: string;
+  attention: boolean;
+} {
+  const result =
+    typeof value === "object" && value !== null && !Array.isArray(value)
+      ? (value as { result?: unknown }).result
+      : undefined;
+  if (typeof result === "string") {
+    if (NORMAL_RESULTS.has(result)) {
+      return { status: 200, result, attention: false };
+    }
+    if (ATTENTION_RESULTS.has(result)) {
+      return { status: 200, result, attention: true };
+    }
+  }
+  return { status: 500, result: "unknown", attention: true };
 }
