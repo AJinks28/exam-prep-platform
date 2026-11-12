@@ -209,6 +209,10 @@ test.describe("admin dashboard", () => {
       expect(s.active_students).toBe(d.activeStudents);
       expect(s.revenue_paise).toBe(d.revenue);
       expect(s.questions_attempted).toBe(d.attempted);
+      // Every test the function lists has a card on the page, none more, none fewer.
+      await expect(
+        adminPage.locator('section[aria-labelledby="tests"] > ul > li'),
+      ).toHaveCount(s.tests.length);
     });
   });
 
@@ -227,17 +231,22 @@ test.describe("admin dashboard", () => {
 
       // A student with a paid payment and a running plan.
       await setPlan(admin, taker.id, "active");
+      // A student with a paid payment whose plan has ended: a paid user, not an active one
+      // (so the two figures differ and cannot be swapped unnoticed), and more revenue.
+      await setPlan(admin, outsider.id, "expired");
       // Payments that are not revenue: one created, one refunded.
       await insertOrder(admin, runner.id, plan, "created");
       await insertOrder(admin, runner.id, plan, "refunded");
 
       const after = await stats();
-      // Only the taker's plan is new here: the users were made (and counted as registered)
-      // in beforeAll, the runner's created and refunded payments are not revenue and make
-      // no paid user.
-      expect(after.paid_students - before.paid_students).toBe(1);
+      // Only the taker's and the outsider's paid payments are new here: the users were made
+      // (and counted as registered) in beforeAll, the runner's created and refunded
+      // payments are not revenue and make no paid user.
+      expect(after.paid_students - before.paid_students).toBe(2);
       expect(after.active_students - before.active_students).toBe(1);
-      expect(after.revenue_paise - before.revenue_paise).toBe(plan.price_paise);
+      expect(after.revenue_paise - before.revenue_paise).toBe(
+        2 * plan.price_paise,
+      );
 
       await adminPage.goto("/admin");
       await expect(figure("Revenue")).toHaveText(rupees(after.revenue_paise));
