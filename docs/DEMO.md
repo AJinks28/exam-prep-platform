@@ -37,7 +37,7 @@ What exists is the student side (register, log in, practice, take timed tests, s
 
    It prints three accounts with passwords, once. Copy them somewhere private. It also creates two published tests ("Demo: Subject sprint" and "Demo: Mixed mock"), a few finished sessions and one finished test for the first student, two bookmarks, and one open report. Running it again resets everything and prints new passwords. **If you rehearse the walkthrough, run `create` again afterwards**: the rehearsal's import would otherwise leave the five questions behind, and the live upload would not show "5 ready to import".
 
-5. **Two browser windows**, one for the student and one for the admin (a private window or a second profile, so the logins do not interfere). Log the admin in now. Leave the student window logged out: it starts on the home page and logs in at step 2. Set the zoom so the back row can read it.
+5. **Two browser windows**, one for the student and one for the admin (a private window or a second profile, so the logins do not interfere). Log the admin in now (it opens the admin console; an admin has no student dashboard). Leave the student window logged out: it starts on the home page and logs in at step 2. Set the zoom so the back row can read it.
 
 **Rules of the room**
 

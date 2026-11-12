@@ -25,7 +25,10 @@ export default async function StudentLayout({ children }: LayoutProps<"/">) {
           >
             {brand.name}
           </Link>
-          <nav aria-label="Student" className="flex items-center gap-1 text-sm">
+          <nav
+            aria-label="Student"
+            className="flex flex-wrap items-center gap-1 text-sm"
+          >
             {user?.role === "admin" ? (
               // An admin who opens a student page needs a way back (they have no student
               // dashboard, no plan and nothing to buy).
@@ -35,13 +38,14 @@ export default async function StudentLayout({ children }: LayoutProps<"/">) {
               >
                 Admin console
               </Link>
-            ) : null}
-            <Link
-              href="/dashboard"
-              className="text-muted-foreground hover:text-foreground rounded px-2 py-2.5 max-md:inline-flex max-md:min-h-11 max-md:items-center"
-            >
-              Dashboard
-            </Link>
+            ) : (
+              <Link
+                href="/dashboard"
+                className="text-muted-foreground hover:text-foreground rounded px-2 py-2.5 max-md:inline-flex max-md:min-h-11 max-md:items-center"
+              >
+                Dashboard
+              </Link>
+            )}
             <Link
               href="/practice"
               className="text-muted-foreground hover:text-foreground rounded px-2 py-2.5 max-md:inline-flex max-md:min-h-11 max-md:items-center"

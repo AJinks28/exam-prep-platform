@@ -8,6 +8,8 @@ import { createUser, deleteUser, type TestUser } from "./helpers/users";
 // student dashboard (no plan, no numbers), so login and /dashboard lead to the console and
 // the student pages they may open show a way back; a student can reach the plans page
 // while a plan is still running, which is how a renewal starts (AC-PAY-07).
+// The tests run in order and share the two logins (the sign-in limit is per IP): run the
+// whole file, not one test of it.
 test.describe("landing and header", () => {
   let admin: Admin;
   let student: TestUser;
@@ -88,6 +90,24 @@ test.describe("landing and header", () => {
     await expect(
       studentPage.getByRole("heading", { name: "Available plans" }),
     ).toBeVisible();
+  });
+
+  test("the header fits a phone: nothing makes the page scroll sideways", async () => {
+    for (const [who, page] of [
+      ["student", studentPage],
+      ["admin", adminPage],
+    ] as const) {
+      for (const width of [320, 360, 375, 390]) {
+        await page.setViewportSize({ width, height: 800 });
+        await page.goto("/practice");
+        await page.getByRole("navigation", { name: "Student" }).waitFor();
+        const overflow = await page.evaluate(
+          () => document.documentElement.scrollWidth - window.innerWidth,
+        );
+        expect(overflow, `${who} at ${width}px`).toBeLessThanOrEqual(0);
+      }
+      await page.setViewportSize({ width: 1280, height: 720 });
+    }
   });
 
   test("a destination the visitor was heading for still wins over the home page", async ({
