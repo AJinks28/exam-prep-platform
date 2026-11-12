@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { PAGE_SIZE } from "@/lib/admin/question-list";
 import { formatDateIst } from "@/lib/format";
 import { mobileSchema } from "@/lib/validation/auth";
@@ -89,3 +90,39 @@ export function mobileChange(input: string | undefined): MobileChange {
     ? { kind: "set", mobile: parsed.data }
     : { kind: "invalid" };
 }
+
+// What the two list functions return (migration 14), checked on arrival: a function that
+// changed shape is an error to fix, not a page that silently shows nothing.
+export const studentPageSchema = z.object({
+  total: z.number().int().min(0),
+  rows: z.array(
+    z.object({
+      id: z.uuid(),
+      full_name: z.string(),
+      email: z.string(),
+      mobile: z.string().nullable(),
+      joined: z.string(),
+      state: z.enum(["active", "ended", "none"]),
+      ends_at: z.string().nullable(),
+    }),
+  ),
+});
+
+export const subscriptionPageSchema = z.object({
+  total: z.number().int().min(0),
+  rows: z.array(
+    z.object({
+      id: z.uuid(),
+      student_id: z.uuid(),
+      full_name: z.string(),
+      email: z.string(),
+      plan_name: z.string(),
+      status: z.enum(["active", "expired", "cancelled"]),
+      starts_at: z.string(),
+      ends_at: z.string(),
+      is_active: z.boolean(),
+      order_id: z.string(),
+      payment_id: z.string().nullable(),
+    }),
+  ),
+});

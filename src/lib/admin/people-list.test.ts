@@ -3,7 +3,9 @@ import {
   mobileChange,
   parseStudentParams,
   parseSubscriptionParams,
+  studentPageSchema,
   studentsHref,
+  subscriptionPageSchema,
   subscriptionStateText,
   subscriptionsHref,
 } from "@/lib/admin/people-list";
@@ -135,5 +137,91 @@ describe("mobileChange", () => {
     ]) {
       expect(mobileChange(typed).kind, typed).toBe("invalid");
     }
+  });
+});
+
+const ID = "3f2b8c1e-5d4a-4c7b-9e1f-0a1b2c3d4e5f";
+
+describe("studentPageSchema", () => {
+  const row = {
+    id: ID,
+    full_name: "Asha Rao",
+    email: "asha@example.test",
+    mobile: "+919876543210",
+    joined: "2026-11-01T10:00:00+00:00",
+    state: "active",
+    ends_at: "2027-01-10T10:00:00+00:00",
+  };
+
+  it("accepts what the database returns, with and without a mobile or an end date", () => {
+    expect(
+      studentPageSchema.parse({ total: 1, rows: [row] }).rows[0].email,
+    ).toBe("asha@example.test");
+    expect(
+      studentPageSchema.safeParse({
+        total: 1,
+        rows: [{ ...row, mobile: null, ends_at: null, state: "none" }],
+      }).success,
+    ).toBe(true);
+    expect(studentPageSchema.safeParse({ total: 0, rows: [] }).success).toBe(
+      true,
+    );
+  });
+
+  it("refuses a shape it does not know, so a changed function is an error, not a blank page", () => {
+    for (const bad of [
+      null,
+      {},
+      { total: "1", rows: [] },
+      { total: 1, rows: [{ ...row, state: "expired" }] },
+      { total: 1, rows: [{ ...row, id: "not-a-uuid" }] },
+      { total: 1, rows: [{ ...row, email: undefined }] },
+      { total: -1, rows: [] },
+    ]) {
+      expect(studentPageSchema.safeParse(bad).success).toBe(false);
+    }
+  });
+});
+
+describe("subscriptionPageSchema", () => {
+  const row = {
+    id: ID,
+    student_id: ID,
+    full_name: "Asha Rao",
+    email: "asha@example.test",
+    plan_name: "1 Month",
+    status: "active",
+    starts_at: "2026-11-01T10:00:00+00:00",
+    ends_at: "2026-12-01T10:00:00+00:00",
+    is_active: true,
+    order_id: "order_abc",
+    payment_id: "pay_abc",
+  };
+
+  it("accepts a row, with or without a payment id", () => {
+    expect(
+      subscriptionPageSchema.safeParse({ total: 1, rows: [row] }).success,
+    ).toBe(true);
+    expect(
+      subscriptionPageSchema.safeParse({
+        total: 1,
+        rows: [{ ...row, payment_id: null }],
+      }).success,
+    ).toBe(true);
+  });
+
+  it("refuses an unknown status and a missing flag", () => {
+    expect(
+      subscriptionPageSchema.safeParse({
+        total: 1,
+        rows: [{ ...row, status: "paused" }],
+      }).success,
+    ).toBe(false);
+    expect(
+      subscriptionPageSchema.safeParse({
+        total: 1,
+        rows: [{ ...row, is_active: undefined }],
+      }).success,
+    ).toBe(false);
   });
 });

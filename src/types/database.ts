@@ -738,6 +738,14 @@ export type Database = {
         Args: { p_created_by: string; p_rows: Json };
         Returns: number;
       };
+      admin_list_students: {
+        Args: { p_limit?: number; p_offset?: number; p_search?: string };
+        Returns: Json;
+      };
+      admin_list_subscriptions: {
+        Args: { p_filter?: string; p_limit?: number; p_offset?: number };
+        Returns: Json;
+      };
       admin_save_question: {
         Args: {
           p_chapter_id: string;
@@ -752,6 +760,10 @@ export type Database = {
           p_subject_id: string;
         };
         Returns: string;
+      };
+      admin_set_mobile: {
+        Args: { p_mobile: string; p_user_id: string };
+        Returns: Json;
       };
       close_test_attempt: {
         Args: {
