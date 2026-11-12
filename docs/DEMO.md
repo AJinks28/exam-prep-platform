@@ -75,6 +75,7 @@ Times are a guide. The bold line is the point to make.
 - **Questions:** the list with filters and search; open one; add a new question (the form needs one correct option and an explanation).
 - **Bulk upload:** Questions, Import from file. Choose `docs/demo-import.csv`, Check file. The preview says "5 ready to import, 1 row with problems" and names the bad row (a chapter that does not exist). **Nothing is stored until you confirm.** Import the five, then open them in the list (search for "[Demo]").
 - **Tests:** New test, type "Subject test", choose a subject and 15 minutes. The page shows live how many published questions match. Ask for more questions than match (with the sample data, 10 is already more than any subject has) and try to publish: it is refused with the numbers. Lower the count to what matches and publish. Back on the student window the test is now listed.
+- **Students and Subscriptions:** the students list shows each student's plan ("Active until ..." or why not), with a search box; the subscriptions list has Active and Not active filters and shows the payment each plan came from. Each student has a form to change or release their mobile number: it changes real data, so show it on a student you can put back.
 - **Reports:** the student's report is there with the reason, who sent it and when. Open the question, change something, come back and Resolve (or Dismiss). **Students help keep the questions right.**
 
 **7. Optional: one device at a time (2 min).** Log the first student in on a second browser. The first browser is signed out with a message the next time it loads a page, so reload it. **An account cannot be shared between several people at once.**
@@ -97,7 +98,7 @@ Say these before they are noticed:
 - **Emails.** Sign-up verification and password-reset emails are not working until an email sending account is set up. A new account cannot be completed by email.
 - **Terms, Privacy, Refund and Cancellation, Disclaimer, Contact and Copyright pages.** The footer links show "page not found".
 - **Home page text and brand.** Testimonials, FAQ, tips and the platform name and logo are placeholders until the client supplies them.
-- **Admin figures and lists.** The admin overview has no figures yet, and the lists of students and subscriptions come with payments.
+- **Admin figures.** The admin overview has no figures yet (they come next); the lists of students and subscriptions exist.
 - **Hardening before launch.** Sign-up abuse protection, a full test pass and a security review are planned before the live release.
 
 ## If something goes wrong

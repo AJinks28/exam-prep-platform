@@ -17,7 +17,7 @@ const password = z
 
 // Indian mobile: 10 digits starting 6-9, optionally typed with +91 or 91 and
 // spaces or dashes. Stored as +91XXXXXXXXXX (section 8).
-const mobile = z
+export const mobileSchema = z
   .string()
   .trim()
   .transform((value) => value.replace(/[\s-]/g, ""))
@@ -47,7 +47,7 @@ export const registerSchema = z
       .min(2, "Enter your full name.")
       .max(100, "Use at most 100 characters."),
     email,
-    mobile,
+    mobile: mobileSchema,
     password,
     confirmPassword: z.string(),
     referralCode,
