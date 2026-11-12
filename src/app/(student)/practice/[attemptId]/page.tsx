@@ -94,8 +94,14 @@ export default async function PracticeSessionPage(
 
   // The key of the questions this student has ANSWERED, and only those (AC-TEST-07).
   // Read with the admin client, after the ownership check above.
+  // Only those the student can read as a question: without an active plan RLS returns no
+  // question rows, and the key must not travel in the page's data for questions that are
+  // not shown (the client component keeps whatever it is given).
   const answeredIds = rows
-    .filter((row) => row.selected_option !== null)
+    .filter(
+      (row) =>
+        row.selected_option !== null && questionById.has(row.question_id),
+    )
     .map((row) => row.question_id);
   const reveals: Record<string, Reveal> = {};
   if (answeredIds.length > 0) {

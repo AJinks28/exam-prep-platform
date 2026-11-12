@@ -69,7 +69,7 @@ export function PracticeSummary({
 
       <div className="flex flex-wrap gap-3">
         <Button asChild className="max-md:h-11">
-          <Link href="/practice">Practise again</Link>
+          <Link href="/practice">Practice again</Link>
         </Button>
       </div>
 

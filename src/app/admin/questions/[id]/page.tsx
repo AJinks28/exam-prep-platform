@@ -98,7 +98,7 @@ export default async function EditQuestionPage(
           Delete question
         </h2>
         <p className="text-muted-foreground text-sm">
-          Not possible once students have practised it. Set it to draft instead,
+          Not possible once students have practiced it. Set it to draft instead,
           which hides it from students.
         </p>
         <RowAction

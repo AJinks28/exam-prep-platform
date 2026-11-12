@@ -9,7 +9,7 @@ export const brand = {
 };
 
 export const hero = {
-  title: "Practise smarter. Walk into the exam ready.",
+  title: "Practice smarter. Walk into the exam ready.",
   subtitle:
     "Subject-wise MCQ practice, timed mock tests and clear explanations for every answer, all in one place.",
   primaryCta: "Start Preparing",
@@ -17,12 +17,12 @@ export const hero = {
 };
 
 export const about = {
-  title: "Everything you need to practise",
+  title: "Everything you need to practice",
   description:
     "A focused practice platform for exam students. Pick a subject, work through questions at your own pace, then test yourself under exam conditions.",
   features: [
     {
-      title: "Practise your way",
+      title: "Practice your way",
       text: "Choose a subject, a chapter, or a random mix, and filter by difficulty.",
     },
     {
@@ -44,7 +44,7 @@ export const prepTips = {
   title: "Preparation tips",
   tips: [
     {
-      title: "Practise a little every day",
+      title: "Practice a little every day",
       text: "Short daily sessions beat last-minute cramming.",
     },
     {
@@ -64,7 +64,7 @@ export const prepTips = {
 
 export const subjectsSection = {
   title: "Subjects",
-  description: "Choose a subject and start practising.",
+  description: "Choose a subject and start practicing.",
   empty: "Subjects will appear here soon.",
   error: "We could not load the subjects right now. Please try again later.",
 };
@@ -81,7 +81,7 @@ export const howItWorks = {
       text: "Pick a plan and pay securely with UPI, card or net banking.",
     },
     {
-      title: "Practise and test",
+      title: "Practice and test",
       text: "Work through questions, then take timed mock tests.",
     },
     {
@@ -159,7 +159,7 @@ export const faq = {
 
 export const finalCta = {
   title: "Ready to start preparing?",
-  text: "Create your account and begin practising today.",
+  text: "Create your account and begin practicing today.",
 };
 
 export const footer = {
