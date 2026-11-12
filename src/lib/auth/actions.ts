@@ -9,7 +9,7 @@ import {
   revokeDeviceSessions,
   startDeviceSession,
 } from "@/lib/auth/device";
-import { safeNextPath } from "@/lib/auth/redirect";
+import { homePath, safeNextPath } from "@/lib/auth/redirect";
 import { releaseLockIfOwner } from "@/lib/auth/session-health";
 import {
   classifyExistingSignup,
@@ -224,7 +224,8 @@ export async function login(
     await supabase.auth.signOut({ scope: "others" });
   }
 
-  redirect(safeNextPath(fields.next));
+  // Where they were heading, else their own home: an admin has no student dashboard.
+  redirect(safeNextPath(fields.next, homePath(profile.role)));
 }
 
 export async function logout(): Promise<void> {

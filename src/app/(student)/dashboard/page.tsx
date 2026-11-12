@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { ProgressBar } from "@/components/dashboard/progress-bar";
 import { Button } from "@/components/ui/button";
 import { requireUser } from "@/lib/auth/require-user";
@@ -30,6 +31,8 @@ const attemptColumns =
 // named by user id because RLS lets an admin read everyone's.
 export default async function DashboardPage() {
   const user = await requireUser();
+  // The student's own numbers and plan: an admin has neither, their home is the console.
+  if (user.role === "admin") redirect("/admin");
   const supabase = await createClient();
 
   // A test whose time ran out in a closed browser is finished now: only finished
