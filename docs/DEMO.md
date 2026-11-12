@@ -2,7 +2,7 @@
 
 A walkthrough for presenting the platform to the client: how to prepare, what to show and in which order, and what is not built yet. It takes about 25 minutes. Rehearse it once the day before.
 
-What exists is the student side (register, log in, practise, take timed tests, see results, a dashboard, bookmarks, reporting a question) and the admin side (subjects, chapters, questions, bulk upload, tests, reported questions). Payments, the email sender, the static pages and the admin figures are the next phase: see "Not built yet" at the end and say so plainly when it comes up.
+What exists is the student side (register, log in, practice, take timed tests, see results, a dashboard, bookmarks, reporting a question) and the admin side (subjects, chapters, questions, bulk upload, tests, reported questions). Payments, the email sender, the static pages and the admin figures are the next phase: see "Not built yet" at the end and say so plainly when it comes up.
 
 ## Before the demo
 

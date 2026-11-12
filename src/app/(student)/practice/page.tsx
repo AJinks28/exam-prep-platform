@@ -30,7 +30,7 @@ export default async function PracticePage() {
         <div className="space-y-3 rounded-lg border p-4">
           <p className="font-medium">Practice needs an active subscription.</p>
           <p className="text-muted-foreground text-sm">
-            Choose a plan to practise questions by subject and chapter and see
+            Choose a plan to practice questions by subject and chapter and see
             the explanation for each one.
           </p>
           <Button asChild className="max-md:h-11">
@@ -79,7 +79,7 @@ export default async function PracticePage() {
       <div className="space-y-1">
         <h1 className="text-2xl font-semibold">Practice</h1>
         <p className="text-muted-foreground text-sm">
-          Pick what to practise. After each answer you see the right option and
+          Pick what to practice. After each answer you see the right option and
           the explanation.
         </p>
       </div>

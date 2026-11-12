@@ -329,7 +329,7 @@ export function PracticeSession({
               onClick={() => setConfirmingFinish(false)}
               className="max-md:h-11"
             >
-              Keep practising
+              Keep practicing
             </Button>
           </div>
         </div>

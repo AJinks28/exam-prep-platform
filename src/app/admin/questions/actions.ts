@@ -87,7 +87,7 @@ export async function updateQuestion(
 }
 
 // Students' attempts keep a reference to the questions they were given
-// (attempt_questions has no cascade), so a question that has been practised
+// (attempt_questions has no cascade), so a question that has been practiced
 // cannot be deleted: set it to draft instead. Bookmarks, reports and the answer
 // key go with the question.
 export async function deleteQuestion(
@@ -105,7 +105,7 @@ export async function deleteQuestion(
       return {
         ok: false,
         error:
-          "Students have already practised this question, so it cannot be deleted. Set it to draft instead.",
+          "Students have already practiced this question, so it cannot be deleted. Set it to draft instead.",
       };
     }
     return fail("question-delete", error);

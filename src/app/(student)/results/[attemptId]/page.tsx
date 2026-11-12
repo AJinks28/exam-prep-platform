@@ -45,8 +45,33 @@ export default async function ResultsPage(
   // leaves the database only after the test has ended (AC-TEST-07).
   if (attempt.status === "in_progress") redirect(`/attempts/${attempt.id}`);
 
+  // The review (question text, the student's answers, the key and the explanations) needs
+  // an active plan, like practice and bookmarks (DEC-61). The counts are the student's own
+  // numbers and stay. Decided before anything of the review is read with the admin client.
+  const { data: subscribed, error: subscribedError } = await supabase.rpc(
+    "current_user_has_active_subscription",
+  );
+  if (subscribedError) {
+    throw new Error(`subscription lookup failed: ${subscribedError.code}`);
+  }
+  if (!subscribed) {
+    return (
+      <TestResults
+        title={attempt.tests?.title ?? "Test"}
+        expired={attempt.status === "expired"}
+        total={attempt.total_questions}
+        correct={attempt.correct_count}
+        incorrect={attempt.incorrect_count}
+        skipped={attempt.skipped_count}
+        items={[]}
+        unavailable={0}
+        reviewHidden
+      />
+    );
+  }
+
   // The student's judged answers and the answer key are not readable by students:
-  // the admin client, after the ownership and status checks above.
+  // the admin client, after the ownership, status and subscription checks above.
   const admin = createAdminClient();
   const { data: rows, error: rowsError } = await admin
     .from("attempt_questions")
