@@ -2572,11 +2572,12 @@ begin
   -- ===== The admin dashboard figures (migration 15) =====
   -- The figures are measured before and after known fixtures, so the change must be exact
   -- whatever else the database holds, and every figure is compared with a direct query
-  -- written another way (AC-ADM-07). Fixtures: four students and the admin's own payment of
-  -- nothing; s1 renews (two overlapping plans, two paid payments), s2 has an ended plan and
-  -- a refunded payment, s3 a created and a failed payment, s4 nothing. One test with two
-  -- handed-in attempts, one that timed out and one still running; a second test nobody took;
-  -- a finished practice session.
+  -- written another way (AC-ADM-07). Fixtures: four students and a plan held by the admin
+  -- (which must not be counted as a student's); s1 renews (two overlapping plans, two paid
+  -- payments), s2 has an ended plan and a refunded payment, s3 a created and a failed
+  -- payment, s4 nothing. One test with two handed-in attempts, one that timed out and one
+  -- still running; a test nobody took; a finished practice session; and two tests for the
+  -- 99.9 cap (one attempt missing a single question of 2000, one with everything right).
   declare
     dh_tag text := replace(gen_random_uuid()::text, '-', '');
     dh_s1 uuid := gen_random_uuid();
@@ -2585,6 +2586,8 @@ begin
     dh_s4 uuid := gen_random_uuid();
     dh_t1 uuid := gen_random_uuid();
     dh_t2 uuid := gen_random_uuid();
+    dh_t3 uuid := gen_random_uuid();       -- one attempt that missed 1 of 2000: 99.95 must not show as 100
+    dh_t4 uuid := gen_random_uuid();       -- one perfect attempt: 100
     dh_q uuid[] := array[gen_random_uuid(), gen_random_uuid(), gen_random_uuid()];
     dh_a uuid;
     dh_pay uuid;
@@ -2659,13 +2662,28 @@ begin
       (dh_s3, p, 'order_dh_3a_' || dh_tag, 300, 'created'),
       (dh_s3, p, 'order_dh_3b_' || dh_tag, 400, 'failed');
 
+    -- The admin holds an active plan (their payment is only created, so it is no revenue):
+    -- neither a paid user nor an active student, because neither is a student.
+    insert into public.payments (user_id, plan_id, razorpay_order_id, amount_paise, status)
+      values (adm, p, 'order_dh_adm_' || dh_tag, 100, 'created') returning id into dh_pay;
+    insert into public.subscriptions (user_id, plan_id, payment_id, status, starts_at, ends_at)
+      values (adm, p, dh_pay, 'active', now() - interval '1 day', now() + interval '20 days');
+    insert into public.payments (user_id, plan_id, razorpay_order_id, razorpay_payment_id, amount_paise, status, paid_at)
+      values (adm, p, 'order_dh_adm2_' || dh_tag, 'pay_dh_adm2_' || dh_tag, 100, 'paid', now()) returning id into dh_pay;
+
     -- Questions and tests.
     insert into public.questions (id, subject_id, chapter_id, stem, options, difficulty, status)
       select qid, s, c, 'Dash question ' || i, '[{"key":"A","text":"x"},{"key":"B","text":"y"}]', 'easy', 'published'
       from unnest(dh_q) with ordinality t(qid, i);
     insert into public.tests (id, title, test_type, subject_id, duration_minutes, question_count, is_published) values
       (dh_t1, 'Dash test ' || dh_tag, 'subject', s, 10, 3, true),
-      (dh_t2, 'Dash untaken ' || dh_tag, 'subject', s, 10, 3, false);
+      (dh_t2, 'Dash untaken ' || dh_tag, 'subject', s, 10, 3, false),
+      (dh_t3, 'Dash almost ' || dh_tag, 'subject', s, 10, 3, true),
+      (dh_t4, 'Dash perfect ' || dh_tag, 'subject', s, 10, 3, true);
+    -- One attempt each (no answers needed: only the stored counts are averaged).
+    insert into public.attempts (user_id, mode, test_id, status, total_questions, correct_count, incorrect_count, skipped_count, started_at, deadline_at, submitted_at) values
+      (dh_s4, 'test', dh_t3, 'submitted', 2000, 1999, 1, 0, now() - interval '3 hours', now() - interval '2 hours', now() - interval '170 minutes'),
+      (dh_s2, 'test', dh_t4, 'submitted', 3, 3, 0, 0, now() - interval '3 hours', now() - interval '2 hours', now() - interval '170 minutes');
 
     -- a1 (s1): handed in, 2 of 3 right, 1 wrong; took 600 seconds.
     insert into public.attempts (user_id, mode, test_id, status, total_questions, correct_count, incorrect_count, skipped_count, started_at, deadline_at, submitted_at)
@@ -2700,13 +2718,14 @@ begin
 
     -- The change is exactly what the fixtures hold: 4 students; 2 paid users (s1, s2; the
     -- created and failed payments of s3 do not make one); 1 active student (s1, who has two
-    -- plans running; s2's ended); revenue 500 + 500 + 1200 (the refunded 700, the created
-    -- 300 and the failed 400 are not); 9 answered questions in finished attempts (3 + 2 + 2
+    -- plans running; s2's ended; the admin's plan is not a student's); revenue 500 + 500 +
+    -- 1200 + 100 (the admin's paid payment is money received; the refunded 700, the created
+    -- 300 and 100 and the failed 400 are not); 9 answered questions in finished attempts (3 + 2 + 2
     -- + 2; the running attempt's two do not count), 4 right and 5 wrong.
     foreach dh_k in array array['registered_students', 'paid_students', 'active_students', 'revenue_paise', 'questions_attempted', 'correct', 'incorrect'] loop
       dh_n := (dh_after->>dh_k)::bigint - (dh_before->>dh_k)::bigint;
       dh_expect := case dh_k when 'registered_students' then 4 when 'paid_students' then 2 when 'active_students' then 1
-                             when 'revenue_paise' then 2200 when 'questions_attempted' then 9 when 'correct' then 4 else 5 end;
+                             when 'revenue_paise' then 2300 when 'questions_attempted' then 9 when 'correct' then 4 else 5 end;
       if dh_n <> dh_expect then
         raise exception 'FAIL: % changed by %, expected % for the fixtures', dh_k, dh_n, dh_expect;
       end if;
@@ -2715,7 +2734,7 @@ begin
 
     -- Every figure equals a direct query written another way (AC-ADM-07).
     if (dh_after->>'registered_students')::bigint <> (select count(*) from public.profiles pr where pr.role::text = 'student')
-       or (dh_after->>'paid_students')::bigint <> (select count(*) from (select pay.user_id from public.payments pay where pay.status = 'paid' group by pay.user_id) g)
+       or (dh_after->>'paid_students')::bigint <> (select count(*) from (select pay.user_id from public.payments pay join public.profiles pr on pr.id = pay.user_id where pay.status = 'paid' and pr.role::text = 'student' group by pay.user_id) g)
        or (dh_after->>'active_students')::bigint <> (select count(*) from public.profiles pr where pr.role::text = 'student' and public.has_active_subscription(pr.id))
        or (dh_after->>'revenue_paise')::bigint <> (select coalesce(sum(pay.amount_paise), 0) from public.payments pay where pay.status::text = 'paid')
        or (dh_after->>'questions_attempted')::bigint <> (select count(*) from public.attempt_questions aq where aq.selected_option is not null and exists (select 1 from public.attempts at where at.id = aq.attempt_id and at.status::text in ('submitted', 'expired')))
@@ -2746,10 +2765,18 @@ begin
       raise exception 'FAIL: the tests are not ordered by attempts, most first';
     end if;
     n := n + 2;
-    -- The practice session is in "questions attempted" (the +9 above) and in no test's row.
+    -- The practice session is in "questions attempted" (the +9 above) and in no test's row:
+    -- the tests' attempts grew by the five finished test attempts (three here, one each on
+    -- the two cap tests), and not by the running one or the practice session.
     if (select coalesce(sum((el->>'attempts')::int), 0) from jsonb_array_elements(dh_after->'tests') el)
-       <> (select coalesce(sum((el->>'attempts')::int), 0) from jsonb_array_elements(dh_before->'tests') el) + 3 then
-      raise exception 'FAIL: the attempts per test changed by something other than the three finished test attempts';
+       <> (select coalesce(sum((el->>'attempts')::int), 0) from jsonb_array_elements(dh_before->'tests') el) + 5 then
+      raise exception 'FAIL: the attempts per test changed by something other than the five finished test attempts';
+    end if;
+    n := n + 1;
+    -- 1999 of 2000 right is 99.95 and must not show as 100; a perfect attempt is 100.
+    if (select (el->>'avg_score_percent')::numeric from jsonb_array_elements(dh_after->'tests') el where (el->>'id')::uuid = dh_t3) <> 99.9
+       or (select (el->>'avg_score_percent')::numeric from jsonb_array_elements(dh_after->'tests') el where (el->>'id')::uuid = dh_t4) <> 100 then
+      raise exception 'FAIL: the average score near and at 100 is wrong (99.9 and 100 expected)';
     end if;
     n := n + 1;
     -- Exactly these fields, no more.

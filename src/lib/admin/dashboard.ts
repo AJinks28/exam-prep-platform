@@ -16,7 +16,8 @@ export const adminDashboardSchema = z.object({
   incorrect: count,
   tests: z.array(
     z.object({
-      id: z.uuid(),
+      // Any uuid the database holds, not only random (version 4) ones.
+      id: z.guid(),
       title: z.string(),
       is_published: z.boolean(),
       attempts: count,
@@ -58,4 +59,14 @@ export function attemptsText(attempts: number, timedOut: number): string {
   return timedOut > 0
     ? `${base} (${timedOut.toLocaleString("en-IN")} timed out)`
     : base;
+}
+
+// The most tests the function returns (the ones with the most attempts first). Said on the
+// page when it is reached, so a missing test is not a mystery.
+export const TEST_LIMIT = 200;
+
+export function testsCapNote(listed: number): string | null {
+  return listed >= TEST_LIMIT
+    ? `Showing the ${TEST_LIMIT} tests with the most attempts.`
+    : null;
 }

@@ -4,6 +4,8 @@ import {
   attemptsText,
   formatSeconds,
   percentText,
+  TEST_LIMIT,
+  testsCapNote,
 } from "@/lib/admin/dashboard";
 
 const ID = "3f2b8c1e-5d4a-4c7b-9e1f-0a1b2c3d4e5f";
@@ -93,6 +95,17 @@ describe("adminDashboardSchema", () => {
     ).toBe(true);
   });
 
+  // An id the database holds is an id, whatever its version: a hand-seeded
+  // "a0000000-0000-0000-0000-000000000001" must not turn the overview into an error page.
+  it("accepts a test id that is not a random (version 4) uuid", () => {
+    expect(
+      adminDashboardSchema.safeParse({
+        ...stats,
+        tests: [{ ...test, id: "a0000000-0000-0000-0000-000000000001" }],
+      }).success,
+    ).toBe(true);
+  });
+
   it("refuses a shape it does not know, so a changed function is an error, not a page of zeros", () => {
     for (const bad of [
       null,
@@ -125,5 +138,19 @@ describe("attemptsText", () => {
   it("groups thousands the Indian way", () => {
     expect(attemptsText(12345, 100)).toBe("12,345 attempts (100 timed out)");
     expect(attemptsText(123456, 0)).toBe("1,23,456 attempts");
+  });
+});
+
+describe("testsCapNote", () => {
+  it("says nothing while every test is listed", () => {
+    expect(testsCapNote(0)).toBeNull();
+    expect(testsCapNote(TEST_LIMIT - 1)).toBeNull();
+  });
+
+  it("says that the list is cut once it reaches the limit", () => {
+    expect(TEST_LIMIT).toBe(200);
+    expect(testsCapNote(TEST_LIMIT)).toBe(
+      "Showing the 200 tests with the most attempts.",
+    );
   });
 });
