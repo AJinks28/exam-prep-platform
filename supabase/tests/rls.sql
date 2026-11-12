@@ -2204,6 +2204,360 @@ begin
     reset role;
   end;
 
+  -- ===== The admin lists and the mobile change (migration 14) =====
+  -- Five students in every state of a plan (active, ended by date, cancelled in date, not
+  -- started, none) and an admin, all with the fixture tag in their name and email so a
+  -- search isolates them from whatever else is in the database. Created newest first in
+  -- that order of states: none, future, cancelled, ended, active.
+  declare
+    ad_tag text := replace(gen_random_uuid()::text, '-', '');
+    ad_act uuid := gen_random_uuid();
+    ad_end uuid := gen_random_uuid();
+    ad_can uuid := gen_random_uuid();
+    ad_fut uuid := gen_random_uuid();
+    ad_non uuid := gen_random_uuid();
+    ad_adm uuid := gen_random_uuid();
+    ad_order uuid[];
+    ad_ids uuid[];
+    ad_r jsonb;
+    ad_r2 jsonb;
+    ad_row jsonb;
+    ad_n bigint;
+    ad_state text;
+    ad_pay uuid;
+    ad_total bigint;
+    ad_base bigint;
+    ad_expect integer;
+    ad_act_rows jsonb;
+    ad_end_rows jsonb;
+    ad_pct bigint;                 -- students that really contain a % or an _ (measured as the owner)
+    ad_und bigint;
+  begin
+    insert into auth.users (id, email, raw_user_meta_data) values
+      (ad_act, 'rls-ad-' || ad_tag || '-1@example.test', jsonb_build_object('full_name', 'Zed ' || ad_tag || ' Active', 'mobile', '+919330000101')),
+      (ad_end, 'rls-ad-' || ad_tag || '-2@example.test', jsonb_build_object('full_name', 'Zed ' || ad_tag || ' Ended', 'mobile', '+919330000102')),
+      (ad_can, 'rls-ad-' || ad_tag || '-3@example.test', jsonb_build_object('full_name', 'Zed ' || ad_tag || ' Cancelled', 'mobile', '+919330000103')),
+      (ad_fut, 'rls-ad-' || ad_tag || '-4@example.test', jsonb_build_object('full_name', 'Zed ' || ad_tag || ' Future', 'mobile', '+919330000104')),
+      (ad_non, 'rls-ad-' || ad_tag || '-5@example.test', jsonb_build_object('full_name', 'Zed ' || ad_tag || ' None', 'mobile', '+919330000105')),
+      (ad_adm, 'rls-ad-' || ad_tag || '-6@example.test', jsonb_build_object('full_name', 'Zed ' || ad_tag || ' Admin', 'mobile', '+919330000106'));
+    update public.profiles set role = 'admin' where id = ad_adm;
+    -- Newest first: none, future, cancelled, ended, active.
+    update public.profiles set created_at = now() - interval '5 hours' where id = ad_act;
+    update public.profiles set created_at = now() - interval '4 hours' where id = ad_end;
+    update public.profiles set created_at = now() - interval '3 hours' where id = ad_can;
+    update public.profiles set created_at = now() - interval '2 hours' where id = ad_fut;
+    update public.profiles set created_at = now() - interval '1 hours' where id = ad_non;
+    ad_order := array[ad_non, ad_fut, ad_can, ad_end, ad_act];
+
+    -- Plans: active has an old ended one as well as its current one.
+    insert into public.payments (user_id, plan_id, razorpay_order_id, razorpay_payment_id, amount_paise, status, paid_at)
+      values (ad_act, p, 'order_ad_act_' || ad_tag, 'pay_ad_act_' || ad_tag, 100, 'paid', now()) returning id into ad_pay;
+    insert into public.subscriptions (user_id, plan_id, payment_id, status, starts_at, ends_at)
+      values (ad_act, p, ad_pay, 'active', now() - interval '1 day', now() + interval '20 days');
+    insert into public.payments (user_id, plan_id, razorpay_order_id, razorpay_payment_id, amount_paise, status, paid_at)
+      values (ad_act, p, 'order_ad_old_' || ad_tag, 'pay_ad_old_' || ad_tag, 100, 'paid', now() - interval '90 days') returning id into ad_pay;
+    insert into public.subscriptions (user_id, plan_id, payment_id, status, starts_at, ends_at)
+      values (ad_act, p, ad_pay, 'active', now() - interval '120 days', now() - interval '90 days');
+    insert into public.payments (user_id, plan_id, razorpay_order_id, razorpay_payment_id, amount_paise, status, paid_at)
+      values (ad_end, p, 'order_ad_end_' || ad_tag, 'pay_ad_end_' || ad_tag, 100, 'paid', now() - interval '40 days') returning id into ad_pay;
+    insert into public.subscriptions (user_id, plan_id, payment_id, status, starts_at, ends_at)
+      values (ad_end, p, ad_pay, 'active', now() - interval '40 days', now() - interval '3 days');
+    insert into public.payments (user_id, plan_id, razorpay_order_id, razorpay_payment_id, amount_paise, status, paid_at)
+      values (ad_can, p, 'order_ad_can_' || ad_tag, 'pay_ad_can_' || ad_tag, 100, 'paid', now() - interval '1 day') returning id into ad_pay;
+    insert into public.subscriptions (user_id, plan_id, payment_id, status, starts_at, ends_at)
+      values (ad_can, p, ad_pay, 'cancelled', now() - interval '1 day', now() + interval '30 days');
+    insert into public.payments (user_id, plan_id, razorpay_order_id, razorpay_payment_id, amount_paise, status, paid_at)
+      values (ad_fut, p, 'order_ad_fut_' || ad_tag, 'pay_ad_fut_' || ad_tag, 100, 'paid', now()) returning id into ad_pay;
+    insert into public.subscriptions (user_id, plan_id, payment_id, status, starts_at, ends_at)
+      values (ad_fut, p, ad_pay, 'active', now() + interval '2 days', now() + interval '32 days');
+
+    -- What a search for a wildcard character must find: only people who really have one.
+    select count(*) into ad_pct from public.profiles p join auth.users u on u.id = p.id
+      where p.role = 'student' and (strpos(lower(p.full_name), '%') > 0 or strpos(lower(u.email::text), '%') > 0 or strpos(coalesce(p.mobile, ''), '%') > 0);
+    select count(*) into ad_und from public.profiles p join auth.users u on u.id = p.id
+      where p.role = 'student' and (strpos(lower(p.full_name), '_') > 0 or strpos(lower(u.email::text), '_') > 0 or strpos(coalesce(p.mobile, ''), '_') > 0);
+
+    -- Closed to users: the grants, and a call as a signed-in student, an admin and a visitor.
+    foreach ad_state in array array[
+      'public.admin_list_students(text, integer, integer)',
+      'public.admin_list_subscriptions(text, integer, integer)',
+      'public.admin_set_mobile(uuid, text)'] loop
+      if has_function_privilege('authenticated', ad_state, 'execute')
+         or has_function_privilege('anon', ad_state, 'execute') then
+        raise exception 'FAIL: % is executable by signed-in or anonymous users', ad_state;
+      end if;
+      if not has_function_privilege('service_role', ad_state, 'execute') then
+        raise exception 'FAIL: service_role cannot execute %', ad_state;
+      end if;
+    end loop;
+    n := n + 3;
+    foreach ad_state in array array['student', 'admin', 'visitor'] loop
+      if ad_state = 'student' then
+        perform set_config('request.jwt.claims', json_build_object('sub', ad_act::text, 'role', 'authenticated')::text, true);
+        set local role authenticated;
+      elsif ad_state = 'admin' then
+        perform set_config('request.jwt.claims', json_build_object('sub', adm::text, 'role', 'authenticated')::text, true);
+        set local role authenticated;
+      else
+        perform set_config('request.jwt.claims', '{"role":"anon"}', true);
+        set local role anon;
+      end if;
+      ok := false;
+      begin
+        perform public.admin_list_students(null, 5, 0);
+      exception when insufficient_privilege then ok := true;
+      end;
+      if not ok then reset role; raise exception 'FAIL: a % can list students', ad_state; end if;
+      ok := false;
+      begin
+        perform public.admin_list_subscriptions('all', 5, 0);
+      exception when insufficient_privilege then ok := true;
+      end;
+      if not ok then reset role; raise exception 'FAIL: a % can list subscriptions', ad_state; end if;
+      ok := false;
+      begin
+        perform public.admin_set_mobile(ad_non, null);
+      exception when insufficient_privilege then ok := true;
+      end;
+      reset role;
+      if not ok then raise exception 'FAIL: a % can change a mobile number', ad_state; end if;
+    end loop;
+    n := n + 3;
+
+    perform set_config('request.jwt.claims', '{"role":"service_role"}', true);
+    set local role service_role;
+
+    -- The students of this fixture, found by their tag: five (the admin is not a student),
+    -- newest first, each in the right state with an email and a mobile number.
+    ad_r := public.admin_list_students(ad_tag, 25, 0);
+    if (ad_r->>'total')::int <> 5 or jsonb_array_length(ad_r->'rows') <> 5 then
+      raise exception 'FAIL: the search for the fixture tag gave total % and % rows, expected 5', ad_r->>'total', jsonb_array_length(ad_r->'rows');
+    end if;
+    select array_agg((el->>'id')::uuid order by ord) into ad_ids from jsonb_array_elements(ad_r->'rows') with ordinality t(el, ord);
+    if ad_ids <> ad_order then raise exception 'FAIL: the students are not newest first'; end if;
+    if exists (select 1 from jsonb_array_elements(ad_r->'rows') el where (el->>'id')::uuid = ad_adm) then
+      raise exception 'FAIL: an admin is listed among the students';
+    end if;
+    n := n + 3;
+    for i in 1..5 loop
+      ad_row := ad_r->'rows'->(i - 1);
+      if ad_row->>'state' <> (array['none', 'ended', 'ended', 'ended', 'active'])[i] then
+        raise exception 'FAIL: student % is in state %, expected %', i, ad_row->>'state', (array['none', 'ended', 'ended', 'ended', 'active'])[i];
+      end if;
+      if ad_row->>'email' not like 'rls-ad-' || ad_tag || '-%@example.test' or ad_row->>'mobile' is null or ad_row->>'full_name' is null or (ad_row->>'joined') is null then
+        raise exception 'FAIL: student % is missing a field: %', i, ad_row;
+      end if;
+    end loop;
+    n := n + 5;
+    -- The end date shown: the active plan's own end, the last end for the others, null for none.
+    if (ad_r->'rows'->4->>'ends_at')::timestamptz <> (select max(ends_at) from public.subscriptions where user_id = ad_act and starts_at <= now() and ends_at > now())
+       or (ad_r->'rows'->3->>'ends_at')::timestamptz <> (select max(ends_at) from public.subscriptions where user_id = ad_end)
+       or (ad_r->'rows'->2->>'ends_at')::timestamptz <> (select max(ends_at) from public.subscriptions where user_id = ad_can)
+       or (ad_r->'rows'->1->>'ends_at')::timestamptz <> (select max(ends_at) from public.subscriptions where user_id = ad_fut)
+       or ad_r->'rows'->0->'ends_at' <> 'null'::jsonb then
+      raise exception 'FAIL: the end dates of the students are wrong: %', ad_r->'rows';
+    end if;
+    n := n + 1;
+
+    -- Paging: pages of 2 give 2, 2 and 1 rows of the same five, and a page past the end is
+    -- empty with the same total.
+    ad_ids := array[]::uuid[];
+    for i in 0..2 loop
+      ad_r2 := public.admin_list_students(ad_tag, 2, i * 2);
+      ad_expect := case when i = 2 then 1 else 2 end;
+      if (ad_r2->>'total')::int <> 5 or jsonb_array_length(ad_r2->'rows') <> ad_expect then
+        raise exception 'FAIL: page % has % rows of total %', i, jsonb_array_length(ad_r2->'rows'), ad_r2->>'total';
+      end if;
+      ad_ids := ad_ids || (select array_agg((el->>'id')::uuid order by ord) from jsonb_array_elements(ad_r2->'rows') with ordinality t(el, ord));
+    end loop;
+    if ad_ids <> ad_order then raise exception 'FAIL: the pages do not add up to the same list in the same order'; end if;
+    ad_r2 := public.admin_list_students(ad_tag, 2, 10);
+    if (ad_r2->>'total')::int <> 5 or jsonb_array_length(ad_r2->'rows') <> 0 then
+      raise exception 'FAIL: a page past the end is not empty with the total';
+    end if;
+    n := n + 3;
+
+    -- Search: by name (case-insensitive), by email, by mobile however typed; no search and a
+    -- blank search list everyone; a wildcard is a plain character.
+    if (public.admin_list_students('zED ' || upper(ad_tag) || ' active', 25, 0)->>'total')::int <> 1
+       or (public.admin_list_students('rls-ad-' || ad_tag || '-3@', 25, 0)->>'total')::int <> 1
+       or (public.admin_list_students('9330000103', 25, 0)->>'total')::int <> 1
+       or (public.admin_list_students('93300 00103', 25, 0)->>'total')::int <> 1
+       or (public.admin_list_students('+91 93300-00103', 25, 0)->>'total')::int <> 1 then
+      raise exception 'FAIL: a search by name, email or mobile did not find exactly its student';
+    end if;
+    n := n + 5;
+    select count(*) into ad_base from public.profiles where role = 'student';
+    if (public.admin_list_students(null, 1, 0)->>'total')::bigint <> ad_base
+       or (public.admin_list_students('', 1, 0)->>'total')::bigint <> ad_base
+       or (public.admin_list_students('   ', 1, 0)->>'total')::bigint <> ad_base then
+      raise exception 'FAIL: no search, an empty one and a blank one do not list every student (%)', ad_base;
+    end if;
+    n := n + 1;
+    if (public.admin_list_students('%', 1, 0)->>'total')::bigint <> ad_pct
+       or (public.admin_list_students('_', 1, 0)->>'total')::bigint <> ad_und then
+      raise exception 'FAIL: % or _ in a search is treated as a wildcard', '%';
+    end if;
+    n := n + 1;
+
+    -- Bad arguments are refused with 22023 and return nothing.
+    foreach ad_state in array array['limit 0', 'limit 101', 'limit null', 'offset -1', 'search 201'] loop
+      ok := false;
+      sqlstate_seen := null;
+      begin
+        if ad_state = 'limit 0' then perform public.admin_list_students(null, 0, 0);
+        elsif ad_state = 'limit 101' then perform public.admin_list_students(null, 101, 0);
+        elsif ad_state = 'limit null' then perform public.admin_list_students(null, null, 0);
+        elsif ad_state = 'offset -1' then perform public.admin_list_students(null, 5, -1);
+        else perform public.admin_list_students(repeat('x', 201), 5, 0);
+        end if;
+      exception when others then ok := true; sqlstate_seen := sqlstate;
+      end;
+      if not ok or sqlstate_seen <> '22023' then
+        raise exception 'FAIL: admin_list_students (%) gave SQLSTATE %, expected 22023', ad_state, sqlstate_seen;
+      end if;
+    end loop;
+    n := n + 5;
+
+    -- Subscriptions: the totals are what a direct query counts, for each filter.
+    select count(*) into ad_base from public.subscriptions;
+    select count(*) into ad_total from public.subscriptions where status = 'active' and starts_at <= now() and ends_at > now();
+    if (public.admin_list_subscriptions('all', 1, 0)->>'total')::bigint <> ad_base
+       or (public.admin_list_subscriptions('active', 1, 0)->>'total')::bigint <> ad_total
+       or (public.admin_list_subscriptions('ended', 1, 0)->>'total')::bigint <> ad_base - ad_total then
+      raise exception 'FAIL: the subscription totals (all, active, ended) do not match a direct count (% / % active)', ad_base, ad_total;
+    end if;
+    n := n + 3;
+
+    -- The fixture's rows: every page of the active list and of the ended list is read (the
+    -- database may hold more than one page of plans), so nothing here depends on its size.
+    ad_act_rows := '[]'::jsonb;
+    ad_end_rows := '[]'::jsonb;
+    for k in 0..((public.admin_list_subscriptions('active', 1, 0)->>'total')::int / 100) loop
+      ad_act_rows := ad_act_rows || (public.admin_list_subscriptions('active', 100, k * 100)->'rows');
+    end loop;
+    for k in 0..((public.admin_list_subscriptions('ended', 1, 0)->>'total')::int / 100) loop
+      ad_end_rows := ad_end_rows || (public.admin_list_subscriptions('ended', 100, k * 100)->'rows');
+    end loop;
+    if jsonb_array_length(ad_act_rows) <> (public.admin_list_subscriptions('active', 1, 0)->>'total')::int
+       or jsonb_array_length(ad_end_rows) <> (public.admin_list_subscriptions('ended', 1, 0)->>'total')::int then
+      raise exception 'FAIL: the pages of the active or ended list do not add up to their totals';
+    end if;
+    select el into ad_row from jsonb_array_elements(ad_act_rows) el where el->>'order_id' = 'order_ad_act_' || ad_tag;
+    if ad_row is null or (ad_row->>'student_id')::uuid <> ad_act or ad_row->>'is_active' <> 'true' or ad_row->>'status' <> 'active'
+       or ad_row->>'payment_id' <> 'pay_ad_act_' || ad_tag or ad_row->>'plan_name' <> 'RLS test plan'
+       or ad_row->>'email' <> 'rls-ad-' || ad_tag || '-1@example.test' or ad_row->>'full_name' <> 'Zed ' || ad_tag || ' Active' then
+      raise exception 'FAIL: the active fixture plan is wrong or missing from the active list: %', ad_row;
+    end if;
+    n := n + 2;
+    -- The active list holds the one active plan of the fixture and none of the other four;
+    -- the ended list holds those four (ended by date, cancelled in date, not started, and
+    -- the old one of the active student) and each says it is not active.
+    select count(*) into ad_n from jsonb_array_elements(ad_act_rows) el where el->>'order_id' like '%\_ad\_%' || ad_tag;
+    select count(*) into ad_total from jsonb_array_elements(ad_end_rows) el where el->>'order_id' like '%\_ad\_%' || ad_tag and el->>'is_active' = 'false';
+    if ad_n <> 1 then raise exception 'FAIL: the active list has % plans of the fixture, expected 1', ad_n; end if;
+    if ad_total <> 4 then raise exception 'FAIL: the ended list has % plans of the fixture, expected 4', ad_total; end if;
+    n := n + 2;
+    if not exists (select 1 from jsonb_array_elements(ad_end_rows) el where el->>'order_id' = 'order_ad_can_' || ad_tag and el->>'status' = 'cancelled')
+       or not exists (select 1 from jsonb_array_elements(ad_end_rows) el where el->>'order_id' = 'order_ad_fut_' || ad_tag and el->>'status' = 'active' and el->>'is_active' = 'false') then
+      raise exception 'FAIL: a cancelled plan in date or one not started yet is not in the ended list';
+    end if;
+    n := n + 1;
+
+    -- Order: latest end first, and the pages are consecutive slices of one list.
+    ad_r  := public.admin_list_subscriptions('all', 3, 0);
+    ad_r2 := public.admin_list_subscriptions('all', 3, 3);
+    select array_agg((el->>'id')::uuid order by ord) into ad_ids from (
+      select el, ord from jsonb_array_elements(ad_r->'rows') with ordinality t(el, ord)
+      union all
+      select el, ord + 3 from jsonb_array_elements(ad_r2->'rows') with ordinality t(el, ord)
+    ) x;
+    if ad_ids is distinct from (
+      select array_agg(id order by ends_at desc, id) from (
+        select s.id, s.ends_at from public.subscriptions s order by s.ends_at desc, s.id limit 6) y
+    ) then
+      raise exception 'FAIL: the subscription pages are not consecutive slices of the list ordered by latest end';
+    end if;
+    n := n + 1;
+    -- Bad arguments.
+    foreach ad_state in array array['filter expired', 'filter null', 'limit 0', 'limit 101', 'offset -1'] loop
+      ok := false;
+      sqlstate_seen := null;
+      begin
+        if ad_state = 'filter expired' then perform public.admin_list_subscriptions('expired', 5, 0);
+        elsif ad_state = 'filter null' then perform public.admin_list_subscriptions(null, 5, 0);
+        elsif ad_state = 'limit 0' then perform public.admin_list_subscriptions('all', 0, 0);
+        elsif ad_state = 'limit 101' then perform public.admin_list_subscriptions('all', 101, 0);
+        else perform public.admin_list_subscriptions('all', 5, -1);
+        end if;
+      exception when others then ok := true; sqlstate_seen := sqlstate;
+      end;
+      if not ok or sqlstate_seen <> '22023' then
+        raise exception 'FAIL: admin_list_subscriptions (%) gave SQLSTATE %, expected 22023', ad_state, sqlstate_seen;
+      end if;
+    end loop;
+    n := n + 5;
+
+    -- The mobile change: a new number, then released; only that student's mobile changes.
+    ad_r := public.admin_set_mobile(ad_act, '+919330000199');
+    if ad_r->>'result' <> 'updated'
+       or (select mobile from public.profiles where id = ad_act) <> '+919330000199'
+       or (select full_name from public.profiles where id = ad_act) <> 'Zed ' || ad_tag || ' Active'
+       or (select mobile from public.profiles where id = ad_end) <> '+919330000102' then
+      raise exception 'FAIL: changing a mobile number gave % or changed something else', ad_r;
+    end if;
+    ad_r := public.admin_set_mobile(ad_act, null);
+    if ad_r->>'result' <> 'released' or (select mobile from public.profiles where id = ad_act) is not null then
+      raise exception 'FAIL: releasing a mobile number gave %', ad_r;
+    end if;
+    n := n + 2;
+    -- A released number can be taken by another student at once; a number another account
+    -- holds is refused (23505), a malformed one is refused (23514), and nothing changes.
+    perform public.admin_set_mobile(ad_end, null);
+    perform public.admin_set_mobile(ad_non, '+919330000102');
+    if (select mobile from public.profiles where id = ad_non) <> '+919330000102' then
+      raise exception 'FAIL: a released number could not be given to another student';
+    end if;
+    n := n + 1;
+    foreach ad_state in array array['taken', 'short', 'prefix', 'letters'] loop
+      ok := false;
+      sqlstate_seen := null;
+      begin
+        if ad_state = 'taken' then perform public.admin_set_mobile(ad_fut, '+919330000102');
+        elsif ad_state = 'short' then perform public.admin_set_mobile(ad_fut, '12345');
+        elsif ad_state = 'prefix' then perform public.admin_set_mobile(ad_fut, '+915330000199');
+        else perform public.admin_set_mobile(ad_fut, '+91abcdefghij');
+        end if;
+      exception when others then ok := true; sqlstate_seen := sqlstate;
+      end;
+      if not ok or sqlstate_seen is distinct from (case when ad_state = 'taken' then '23505' else '23514' end)::text then
+        raise exception 'FAIL: admin_set_mobile (%) gave SQLSTATE %', ad_state, sqlstate_seen;
+      end if;
+    end loop;
+    if (select mobile from public.profiles where id = ad_fut) <> '+919330000104' then
+      raise exception 'FAIL: a refused change altered the mobile number';
+    end if;
+    n := n + 5;
+    -- Only a student's row: an admin's, and an id nobody has, are P0002 and untouched.
+    foreach ad_state in array array['admin', 'nobody'] loop
+      ok := false;
+      sqlstate_seen := null;
+      begin
+        perform public.admin_set_mobile(case ad_state when 'admin' then ad_adm else gen_random_uuid() end, null);
+      exception when others then ok := true; sqlstate_seen := sqlstate;
+      end;
+      if not ok or sqlstate_seen <> 'P0002' then
+        raise exception 'FAIL: admin_set_mobile for % gave SQLSTATE %, expected P0002', ad_state, sqlstate_seen;
+      end if;
+    end loop;
+    if (select mobile from public.profiles where id = ad_adm) <> '+919330000106' then
+      raise exception 'FAIL: the mobile number of an admin was changed through admin_set_mobile';
+    end if;
+    n := n + 3;
+
+    reset role;
+  end;
+
   raise exception 'PASS: % RLS checks passed (transaction rolled back, no data kept)', n;
 end;
 $$;
