@@ -4,22 +4,18 @@ import {
   attemptsText,
   formatSeconds,
   percentText,
+  testsCapNote,
 } from "@/lib/admin/dashboard";
 import { loadAdminDashboard } from "@/lib/admin/load-dashboard";
+import { adminNavItems } from "@/lib/admin/nav";
 import { requireAdmin } from "@/lib/auth/require-user";
 import { formatRupees } from "@/lib/format";
 import { accuracyPercent } from "@/lib/practice/rules";
 
 export const metadata: Metadata = { title: "Admin" };
 
-const TOOLS = [
-  { href: "/admin/subjects", label: "Subjects and chapters" },
-  { href: "/admin/questions", label: "Questions" },
-  { href: "/admin/tests", label: "Tests" },
-  { href: "/admin/students", label: "Students" },
-  { href: "/admin/subscriptions", label: "Subscriptions" },
-  { href: "/admin/reports", label: "Reported questions" },
-] as const;
+// The menu's own list, without the overview itself, so the two cannot drift apart.
+const TOOLS = adminNavItems.filter((item) => item.href !== "/admin");
 
 // The overview (W4-06, AC-ADM-07, AC-PAY-08): the figures of the whole platform, each
 // defined in DEC-65 and computed by one SQL function, and how each test is doing. Nothing
@@ -31,13 +27,14 @@ export default async function AdminPage() {
   const answered = stats.correct + stats.incorrect;
   const figures = [
     {
-      label: "Registered students",
+      label: "Registered users",
       value: stats.registered_students.toLocaleString("en-IN"),
+      note: "students; admins are not counted",
     },
     {
-      label: "Paid students",
+      label: "Paid users",
       value: stats.paid_students.toLocaleString("en-IN"),
-      note: "at least one payment",
+      note: "students with at least one paid payment",
     },
     {
       label: "Active subscriptions",
@@ -57,7 +54,7 @@ export default async function AdminPage() {
     {
       label: "Average accuracy",
       value: `${accuracyPercent(stats.correct, stats.incorrect)}%`,
-      note: `of ${answered.toLocaleString("en-IN")} judged answers`,
+      note: `${answered.toLocaleString("en-IN")} answers, right or wrong`,
     },
   ];
 
@@ -73,12 +70,16 @@ export default async function AdminPage() {
           {figures.map((figure) => (
             <div key={figure.label} className="rounded-lg border p-3">
               <dt className="text-muted-foreground text-xs">{figure.label}</dt>
-              <dd className="text-2xl font-semibold break-words">
-                {figure.value}
+              <dd>
+                <span className="block text-2xl font-semibold break-words">
+                  {figure.value}
+                </span>
+                {figure.note ? (
+                  <span className="text-muted-foreground block text-xs">
+                    {figure.note}
+                  </span>
+                ) : null}
               </dd>
-              {figure.note ? (
-                <p className="text-muted-foreground text-xs">{figure.note}</p>
-              ) : null}
             </div>
           ))}
         </dl>
@@ -127,8 +128,15 @@ export default async function AdminPage() {
         <p className="text-muted-foreground text-xs">
           Attempts are finished ones (handed in or timed out). The average score
           is each attempt&apos;s correct answers as a share of the test&apos;s
-          questions; the average time counts the attempts that were handed in.
+          questions; the average time counts the attempts that were handed in. A
+          test left open past its time counts as timed out once its student next
+          opens the site, so the newest few may be missing.
         </p>
+        {testsCapNote(stats.tests.length) ? (
+          <p className="text-muted-foreground text-xs">
+            {testsCapNote(stats.tests.length)}
+          </p>
+        ) : null}
       </section>
 
       <section aria-labelledby="tools" className="space-y-2">

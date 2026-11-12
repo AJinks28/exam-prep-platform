@@ -101,11 +101,11 @@ test.describe("admin dashboard", () => {
     return data as unknown as Stats;
   }
 
-  // The number under a label on the page.
+  // The number under a label on the page (the first span; the note under it is the second).
   const figure = (label: string) =>
     adminPage
       .locator("dt", { hasText: label })
-      .locator("xpath=following-sibling::dd[1]");
+      .locator("xpath=following-sibling::dd[1]/span[1]");
 
   // Every row of a table, a thousand at a time (PostgREST stops at a page).
   async function all<T>(
@@ -128,6 +128,7 @@ test.describe("admin dashboard", () => {
       .from("profiles")
       .select("id", { count: "exact", head: true })
       .eq("role", "student");
+    // Revenue is every paid payment; paid users and active students are students only.
     const paid = await all((a, b) =>
       admin
         .from("payments")
@@ -135,12 +136,21 @@ test.describe("admin dashboard", () => {
         .eq("status", "paid")
         .range(a, b),
     );
+    const paidByStudents = await all((a, b) =>
+      admin
+        .from("payments")
+        .select("user_id, profiles!inner(role)")
+        .eq("status", "paid")
+        .eq("profiles.role", "student")
+        .range(a, b),
+    );
     const nowIso = new Date().toISOString();
     const active = await all((a, b) =>
       admin
         .from("subscriptions")
-        .select("user_id")
+        .select("user_id, profiles!inner(role)")
         .eq("status", "active")
+        .eq("profiles.role", "student")
         .lte("starts_at", nowIso)
         .gt("ends_at", nowIso)
         .range(a, b),
@@ -163,7 +173,7 @@ test.describe("admin dashboard", () => {
     const wrong = await answered((q) => q.eq("is_correct", false));
     return {
       registered: students.count ?? 0,
-      paidUsers: new Set(paid.map((p) => p.user_id)).size,
+      paidUsers: new Set(paidByStudents.map((p) => p.user_id)).size,
       activeStudents: new Set(active.map((s) => s.user_id)).size,
       revenue: paid.reduce((sum, p) => sum + p.amount_paise, 0),
       attempted: attempted.count ?? 0,
@@ -176,10 +186,10 @@ test.describe("admin dashboard", () => {
     test("each figure on the page equals a query written another way", async () => {
       await adminPage.goto("/admin");
       const d = await direct();
-      await expect(figure("Registered students")).toHaveText(
+      await expect(figure("Registered users")).toHaveText(
         d.registered.toLocaleString("en-IN"),
       );
-      await expect(figure("Paid students")).toHaveText(
+      await expect(figure("Paid users")).toHaveText(
         d.paidUsers.toLocaleString("en-IN"),
       );
       await expect(figure("Active subscriptions")).toHaveText(
@@ -195,6 +205,8 @@ test.describe("admin dashboard", () => {
       // The function and the page say the same thing.
       const s = await stats();
       expect(s.registered_students).toBe(d.registered);
+      expect(s.paid_students).toBe(d.paidUsers);
+      expect(s.active_students).toBe(d.activeStudents);
       expect(s.revenue_paise).toBe(d.revenue);
       expect(s.questions_attempted).toBe(d.attempted);
     });
@@ -220,15 +232,16 @@ test.describe("admin dashboard", () => {
       await insertOrder(admin, runner.id, plan, "refunded");
 
       const after = await stats();
-      // +3 students (taker, runner, outsider all exist already: only taker's plan changed
-      // the paid and active figures); the new users were counted when they were made.
+      // Only the taker's plan is new here: the users were made (and counted as registered)
+      // in beforeAll, the runner's created and refunded payments are not revenue and make
+      // no paid user.
       expect(after.paid_students - before.paid_students).toBe(1);
       expect(after.active_students - before.active_students).toBe(1);
       expect(after.revenue_paise - before.revenue_paise).toBe(plan.price_paise);
 
       await adminPage.goto("/admin");
       await expect(figure("Revenue")).toHaveText(rupees(after.revenue_paise));
-      await expect(figure("Paid students")).toHaveText(
+      await expect(figure("Paid users")).toHaveText(
         after.paid_students.toLocaleString("en-IN"),
       );
       await expect(figure("Active subscriptions")).toHaveText(
@@ -237,6 +250,9 @@ test.describe("admin dashboard", () => {
     });
 
     test("a finished test moves attempted, correct and incorrect by its answers, and a running one by nothing", async () => {
+      // Starting a test needs a running plan: set up here, so this test does not depend on
+      // the one before it (the two still share the world and the test they make).
+      await setPlan(admin, taker.id, "active");
       await setPlan(admin, runner.id, "active");
       const before = await stats();
 
@@ -324,7 +340,9 @@ test.describe("admin dashboard", () => {
       expect(call.error?.code).toBe("42501");
       expect(call.data).toBeNull();
     });
+  });
 
+  test.describe("layout", () => {
     test("the page fits a phone", async () => {
       await adminPage.setViewportSize({ width: 360, height: 800 });
       try {
