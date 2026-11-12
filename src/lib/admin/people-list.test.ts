@@ -1,0 +1,139 @@
+import { describe, expect, it } from "vitest";
+import {
+  mobileChange,
+  parseStudentParams,
+  parseSubscriptionParams,
+  studentsHref,
+  subscriptionStateText,
+  subscriptionsHref,
+} from "@/lib/admin/people-list";
+
+describe("parseStudentParams", () => {
+  it("defaults to page 1 and no search", () => {
+    expect(parseStudentParams({})).toEqual({ q: undefined, page: 1 });
+  });
+
+  it("trims the search, drops an empty one and cuts a long one", () => {
+    expect(parseStudentParams({ q: "  asha  " }).q).toBe("asha");
+    expect(parseStudentParams({ q: "   " }).q).toBeUndefined();
+    expect(parseStudentParams({ q: "x".repeat(300) }).q).toHaveLength(100);
+  });
+
+  it("takes the first of repeated parameters", () => {
+    expect(parseStudentParams({ q: ["a", "b"], page: ["3", "4"] })).toEqual({
+      q: "a",
+      page: 3,
+    });
+  });
+
+  it("falls back to page 1 for anything that is not a whole page number", () => {
+    for (const page of [
+      "0",
+      "-2",
+      "1.5",
+      "abc",
+      "",
+      "1e3",
+      "NaN",
+      "9".repeat(20),
+    ]) {
+      expect(parseStudentParams({ page }).page, page).toBe(1);
+    }
+    expect(parseStudentParams({ page: "7" }).page).toBe(7);
+  });
+});
+
+describe("parseSubscriptionParams", () => {
+  it("accepts the three filters and defaults to all", () => {
+    expect(parseSubscriptionParams({}).filter).toBe("all");
+    expect(parseSubscriptionParams({ filter: "active" }).filter).toBe("active");
+    expect(parseSubscriptionParams({ filter: "ended" }).filter).toBe("ended");
+    expect(parseSubscriptionParams({ filter: "all" }).filter).toBe("all");
+  });
+
+  it("ignores a filter it does not know instead of failing", () => {
+    for (const filter of ["expired", "ACTIVE", "", "active; drop table", "1"]) {
+      expect(parseSubscriptionParams({ filter }).filter, filter).toBe("all");
+    }
+  });
+
+  it("parses the page like the students list", () => {
+    expect(parseSubscriptionParams({ page: "2" }).page).toBe(2);
+    expect(parseSubscriptionParams({ page: "x" }).page).toBe(1);
+  });
+});
+
+describe("hrefs", () => {
+  it("leave out defaults", () => {
+    expect(studentsHref({})).toBe("/admin/students");
+    expect(studentsHref({ page: 1 })).toBe("/admin/students");
+    expect(subscriptionsHref({ filter: "all", page: 1 })).toBe(
+      "/admin/subscriptions",
+    );
+  });
+
+  it("carry the search and the page, encoded", () => {
+    expect(studentsHref({ q: "a&b c", page: 3 })).toBe(
+      "/admin/students?q=a%26b+c&page=3",
+    );
+    expect(subscriptionsHref({ filter: "active", page: 2 })).toBe(
+      "/admin/subscriptions?filter=active&page=2",
+    );
+  });
+});
+
+describe("subscriptionStateText", () => {
+  it("says what an admin needs: active until, ended on, or no plan", () => {
+    expect(subscriptionStateText("active", "2027-01-10T10:00:00Z")).toBe(
+      "Active until 10 Jan 2027",
+    );
+    expect(subscriptionStateText("ended", "2026-11-01T10:00:00Z")).toBe(
+      "Not active (last ended 1 Nov 2026)",
+    );
+    expect(subscriptionStateText("none", null)).toBe("No plan");
+  });
+
+  it("does not invent a date it was not given", () => {
+    expect(subscriptionStateText("active", null)).toBe("Active");
+    expect(subscriptionStateText("ended", null)).toBe("Not active");
+  });
+});
+
+describe("mobileChange", () => {
+  it("an empty entry releases the number", () => {
+    expect(mobileChange("")).toEqual({ kind: "release" });
+    expect(mobileChange("   ")).toEqual({ kind: "release" });
+    expect(mobileChange(undefined)).toEqual({ kind: "release" });
+  });
+
+  it("a valid entry is stored as +91 and ten digits, however it was typed", () => {
+    for (const typed of [
+      "9876543210",
+      "98765 43210",
+      "98765-43210",
+      "+91 98765 43210",
+      "919876543210",
+      " +919876543210 ",
+    ]) {
+      expect(mobileChange(typed), typed).toEqual({
+        kind: "set",
+        mobile: "+919876543210",
+      });
+    }
+  });
+
+  it("refuses what is not an Indian mobile number", () => {
+    for (const typed of [
+      "12345",
+      "5987654321",
+      "98765432101",
+      "98765 4321",
+      "abcdefghij",
+      "+1 9876543210",
+      "9876543210; drop table",
+      "९८७६५४३२१०",
+    ]) {
+      expect(mobileChange(typed).kind, typed).toBe("invalid");
+    }
+  });
+});
