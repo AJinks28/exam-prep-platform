@@ -2569,6 +2569,199 @@ begin
     reset role;
   end;
 
+  -- ===== The admin dashboard figures (migration 15) =====
+  -- The figures are measured before and after known fixtures, so the change must be exact
+  -- whatever else the database holds, and every figure is compared with a direct query
+  -- written another way (AC-ADM-07). Fixtures: four students and the admin's own payment of
+  -- nothing; s1 renews (two overlapping plans, two paid payments), s2 has an ended plan and
+  -- a refunded payment, s3 a created and a failed payment, s4 nothing. One test with two
+  -- handed-in attempts, one that timed out and one still running; a second test nobody took;
+  -- a finished practice session.
+  declare
+    dh_tag text := replace(gen_random_uuid()::text, '-', '');
+    dh_s1 uuid := gen_random_uuid();
+    dh_s2 uuid := gen_random_uuid();
+    dh_s3 uuid := gen_random_uuid();
+    dh_s4 uuid := gen_random_uuid();
+    dh_t1 uuid := gen_random_uuid();
+    dh_t2 uuid := gen_random_uuid();
+    dh_q uuid[] := array[gen_random_uuid(), gen_random_uuid(), gen_random_uuid()];
+    dh_a uuid;
+    dh_pay uuid;
+    dh_before jsonb;
+    dh_after jsonb;
+    dh_row jsonb;
+    dh_n bigint;
+    dh_state text;
+    dh_k text;
+    dh_expect bigint;
+  begin
+    -- Closed to users: the grant, and a call as a signed-in student, an admin and a visitor.
+    if has_function_privilege('authenticated', 'public.admin_dashboard_stats()', 'execute')
+       or has_function_privilege('anon', 'public.admin_dashboard_stats()', 'execute') then
+      raise exception 'FAIL: admin_dashboard_stats is executable by signed-in or anonymous users';
+    end if;
+    if not has_function_privilege('service_role', 'public.admin_dashboard_stats()', 'execute') then
+      raise exception 'FAIL: service_role cannot execute admin_dashboard_stats';
+    end if;
+    n := n + 2;
+    foreach dh_state in array array['student', 'admin', 'visitor'] loop
+      if dh_state = 'student' then
+        perform set_config('request.jwt.claims', json_build_object('sub', a::text, 'role', 'authenticated')::text, true);
+        set local role authenticated;
+      elsif dh_state = 'admin' then
+        perform set_config('request.jwt.claims', json_build_object('sub', adm::text, 'role', 'authenticated')::text, true);
+        set local role authenticated;
+      else
+        perform set_config('request.jwt.claims', '{"role":"anon"}', true);
+        set local role anon;
+      end if;
+      ok := false;
+      begin
+        perform public.admin_dashboard_stats();
+      exception when insufficient_privilege then ok := true;
+      end;
+      reset role;
+      if not ok then raise exception 'FAIL: a % can read the admin dashboard figures', dh_state; end if;
+    end loop;
+    n := n + 3;
+
+    -- The figures before the fixtures.
+    perform set_config('request.jwt.claims', '{"role":"service_role"}', true);
+    set local role service_role;
+    dh_before := public.admin_dashboard_stats();
+    reset role;
+
+    -- Fixtures.
+    insert into auth.users (id, email, raw_user_meta_data) values
+      (dh_s1, 'rls-dh1-' || dh_tag || '@example.test', jsonb_build_object('full_name', 'Dash S1', 'mobile', '+919400000011')),
+      (dh_s2, 'rls-dh2-' || dh_tag || '@example.test', jsonb_build_object('full_name', 'Dash S2', 'mobile', '+919400000012')),
+      (dh_s3, 'rls-dh3-' || dh_tag || '@example.test', jsonb_build_object('full_name', 'Dash S3', 'mobile', '+919400000013')),
+      (dh_s4, 'rls-dh4-' || dh_tag || '@example.test', jsonb_build_object('full_name', 'Dash S4', 'mobile', '+919400000014'));
+    -- s1 renews: two paid payments (500 each) and two plans running at once.
+    insert into public.payments (user_id, plan_id, razorpay_order_id, razorpay_payment_id, amount_paise, status, paid_at)
+      values (dh_s1, p, 'order_dh_1a_' || dh_tag, 'pay_dh_1a_' || dh_tag, 500, 'paid', now()) returning id into dh_pay;
+    insert into public.subscriptions (user_id, plan_id, payment_id, status, starts_at, ends_at)
+      values (dh_s1, p, dh_pay, 'active', now() - interval '1 day', now() + interval '20 days');
+    insert into public.payments (user_id, plan_id, razorpay_order_id, razorpay_payment_id, amount_paise, status, paid_at)
+      values (dh_s1, p, 'order_dh_1b_' || dh_tag, 'pay_dh_1b_' || dh_tag, 500, 'paid', now()) returning id into dh_pay;
+    insert into public.subscriptions (user_id, plan_id, payment_id, status, starts_at, ends_at)
+      values (dh_s1, p, dh_pay, 'active', now() - interval '1 day', now() + interval '50 days');
+    -- s2: a paid payment (1200) whose plan ended, and a refunded one (700): not revenue.
+    insert into public.payments (user_id, plan_id, razorpay_order_id, razorpay_payment_id, amount_paise, status, paid_at)
+      values (dh_s2, p, 'order_dh_2a_' || dh_tag, 'pay_dh_2a_' || dh_tag, 1200, 'paid', now() - interval '40 days') returning id into dh_pay;
+    insert into public.subscriptions (user_id, plan_id, payment_id, status, starts_at, ends_at)
+      values (dh_s2, p, dh_pay, 'active', now() - interval '40 days', now() - interval '3 days');
+    insert into public.payments (user_id, plan_id, razorpay_order_id, amount_paise, status)
+      values (dh_s2, p, 'order_dh_2b_' || dh_tag, 700, 'refunded');
+    -- s3: a created and a failed payment: neither is revenue, neither makes a paid user.
+    insert into public.payments (user_id, plan_id, razorpay_order_id, amount_paise, status) values
+      (dh_s3, p, 'order_dh_3a_' || dh_tag, 300, 'created'),
+      (dh_s3, p, 'order_dh_3b_' || dh_tag, 400, 'failed');
+
+    -- Questions and tests.
+    insert into public.questions (id, subject_id, chapter_id, stem, options, difficulty, status)
+      select qid, s, c, 'Dash question ' || i, '[{"key":"A","text":"x"},{"key":"B","text":"y"}]', 'easy', 'published'
+      from unnest(dh_q) with ordinality t(qid, i);
+    insert into public.tests (id, title, test_type, subject_id, duration_minutes, question_count, is_published) values
+      (dh_t1, 'Dash test ' || dh_tag, 'subject', s, 10, 3, true),
+      (dh_t2, 'Dash untaken ' || dh_tag, 'subject', s, 10, 3, false);
+
+    -- a1 (s1): handed in, 2 of 3 right, 1 wrong; took 600 seconds.
+    insert into public.attempts (user_id, mode, test_id, status, total_questions, correct_count, incorrect_count, skipped_count, started_at, deadline_at, submitted_at)
+      values (dh_s1, 'test', dh_t1, 'submitted', 3, 2, 1, 0, now() - interval '40 minutes', now() - interval '30 minutes', now() - interval '30 minutes') returning id into dh_a;
+    insert into public.attempt_questions (attempt_id, question_id, position, selected_option, is_correct) values
+      (dh_a, dh_q[1], 1, 'A', true), (dh_a, dh_q[2], 2, 'A', true), (dh_a, dh_q[3], 3, 'B', false);
+    -- a2 (s2): handed in, 1 right, 1 wrong, 1 skipped; took 180 seconds.
+    insert into public.attempts (user_id, mode, test_id, status, total_questions, correct_count, incorrect_count, skipped_count, started_at, deadline_at, submitted_at)
+      values (dh_s2, 'test', dh_t1, 'submitted', 3, 1, 1, 1, now() - interval '20 minutes', now() - interval '10 minutes', now() - interval '17 minutes') returning id into dh_a;
+    insert into public.attempt_questions (attempt_id, question_id, position, selected_option, is_correct) values
+      (dh_a, dh_q[1], 1, 'A', true), (dh_a, dh_q[2], 2, 'B', false), (dh_a, dh_q[3], 3, null, null);
+    -- a3 (s3): timed out, 0 right, 2 wrong, 1 skipped.
+    insert into public.attempts (user_id, mode, test_id, status, total_questions, correct_count, incorrect_count, skipped_count, started_at, deadline_at, submitted_at)
+      values (dh_s3, 'test', dh_t1, 'expired', 3, 0, 2, 1, now() - interval '2 hours', now() - interval '110 minutes', now() - interval '110 minutes') returning id into dh_a;
+    insert into public.attempt_questions (attempt_id, question_id, position, selected_option, is_correct) values
+      (dh_a, dh_q[1], 1, 'B', false), (dh_a, dh_q[2], 2, 'B', false), (dh_a, dh_q[3], 3, null, null);
+    -- a4 (s4): still running with two answers: counted nowhere.
+    insert into public.attempts (user_id, mode, test_id, status, total_questions, started_at, deadline_at)
+      values (dh_s4, 'test', dh_t1, 'in_progress', 3, now() - interval '1 minute', now() + interval '9 minutes') returning id into dh_a;
+    insert into public.attempt_questions (attempt_id, question_id, position, selected_option, is_correct) values
+      (dh_a, dh_q[1], 1, 'A', null), (dh_a, dh_q[2], 2, 'A', null);
+    -- A finished practice session of s1: two answers, one right: counts as attempted, not as a test.
+    insert into public.attempts (user_id, mode, status, total_questions, correct_count, incorrect_count, skipped_count, submitted_at)
+      values (dh_s1, 'practice', 'submitted', 2, 1, 1, 0, now()) returning id into dh_a;
+    insert into public.attempt_questions (attempt_id, question_id, position, selected_option, is_correct) values
+      (dh_a, dh_q[1], 1, 'A', true), (dh_a, dh_q[2], 2, 'B', false);
+
+    perform set_config('request.jwt.claims', '{"role":"service_role"}', true);
+    set local role service_role;
+    dh_after := public.admin_dashboard_stats();
+    reset role;
+
+    -- The change is exactly what the fixtures hold: 4 students; 2 paid users (s1, s2; the
+    -- created and failed payments of s3 do not make one); 1 active student (s1, who has two
+    -- plans running; s2's ended); revenue 500 + 500 + 1200 (the refunded 700, the created
+    -- 300 and the failed 400 are not); 9 answered questions in finished attempts (3 + 2 + 2
+    -- + 2; the running attempt's two do not count), 4 right and 5 wrong.
+    foreach dh_k in array array['registered_students', 'paid_students', 'active_students', 'revenue_paise', 'questions_attempted', 'correct', 'incorrect'] loop
+      dh_n := (dh_after->>dh_k)::bigint - (dh_before->>dh_k)::bigint;
+      dh_expect := case dh_k when 'registered_students' then 4 when 'paid_students' then 2 when 'active_students' then 1
+                             when 'revenue_paise' then 2200 when 'questions_attempted' then 9 when 'correct' then 4 else 5 end;
+      if dh_n <> dh_expect then
+        raise exception 'FAIL: % changed by %, expected % for the fixtures', dh_k, dh_n, dh_expect;
+      end if;
+    end loop;
+    n := n + 7;
+
+    -- Every figure equals a direct query written another way (AC-ADM-07).
+    if (dh_after->>'registered_students')::bigint <> (select count(*) from public.profiles pr where pr.role::text = 'student')
+       or (dh_after->>'paid_students')::bigint <> (select count(*) from (select pay.user_id from public.payments pay where pay.status = 'paid' group by pay.user_id) g)
+       or (dh_after->>'active_students')::bigint <> (select count(*) from public.profiles pr where pr.role::text = 'student' and public.has_active_subscription(pr.id))
+       or (dh_after->>'revenue_paise')::bigint <> (select coalesce(sum(pay.amount_paise), 0) from public.payments pay where pay.status::text = 'paid')
+       or (dh_after->>'questions_attempted')::bigint <> (select count(*) from public.attempt_questions aq where aq.selected_option is not null and exists (select 1 from public.attempts at where at.id = aq.attempt_id and at.status::text in ('submitted', 'expired')))
+       or (dh_after->>'correct')::bigint <> (select count(*) from public.attempt_questions aq where aq.is_correct and exists (select 1 from public.attempts at where at.id = aq.attempt_id and at.status::text in ('submitted', 'expired')))
+       or (dh_after->>'incorrect')::bigint <> (select count(*) from public.attempt_questions aq where aq.is_correct = false and exists (select 1 from public.attempts at where at.id = aq.attempt_id and at.status::text in ('submitted', 'expired'))) then
+      raise exception 'FAIL: a dashboard figure does not match a direct query: %', dh_after - 'tests';
+    end if;
+    n := n + 1;
+
+    -- The test with attempts: 3 finished (the running one is not), 1 timed out, the mean of
+    -- 66.7, 33.3 and 0 percent, and 390 seconds (600 and 180 of the two handed in).
+    select el into dh_row from jsonb_array_elements(dh_after->'tests') el where (el->>'id')::uuid = dh_t1;
+    if dh_row is null or (dh_row->>'attempts')::int <> 3 or (dh_row->>'timed_out')::int <> 1
+       or (dh_row->>'avg_score_percent')::numeric <> 33.3 or (dh_row->>'avg_seconds')::numeric <> 390
+       or dh_row->>'title' <> 'Dash test ' || dh_tag or (dh_row->>'is_published')::boolean is not true then
+      raise exception 'FAIL: the figures of the test with attempts are %', dh_row;
+    end if;
+    n := n + 1;
+    -- The test nobody took has no averages, and is listed after the one that was taken.
+    select el into dh_row from jsonb_array_elements(dh_after->'tests') el where (el->>'id')::uuid = dh_t2;
+    if dh_row is null or (dh_row->>'attempts')::int <> 0 or (dh_row->>'timed_out')::int <> 0
+       or dh_row->'avg_score_percent' <> 'null'::jsonb or dh_row->'avg_seconds' <> 'null'::jsonb
+       or (dh_row->>'is_published')::boolean is not false then
+      raise exception 'FAIL: the figures of the untaken test are %', dh_row;
+    end if;
+    if (select ord from jsonb_array_elements(dh_after->'tests') with ordinality t(el, ord) where (el->>'id')::uuid = dh_t1)
+       >= (select ord from jsonb_array_elements(dh_after->'tests') with ordinality t(el, ord) where (el->>'id')::uuid = dh_t2) then
+      raise exception 'FAIL: the tests are not ordered by attempts, most first';
+    end if;
+    n := n + 2;
+    -- The practice session is in "questions attempted" (the +9 above) and in no test's row.
+    if (select coalesce(sum((el->>'attempts')::int), 0) from jsonb_array_elements(dh_after->'tests') el)
+       <> (select coalesce(sum((el->>'attempts')::int), 0) from jsonb_array_elements(dh_before->'tests') el) + 3 then
+      raise exception 'FAIL: the attempts per test changed by something other than the three finished test attempts';
+    end if;
+    n := n + 1;
+    -- Exactly these fields, no more.
+    if (select array_agg(k order by k) from jsonb_object_keys(dh_after) k)
+       is distinct from array['active_students', 'correct', 'incorrect', 'paid_students', 'questions_attempted', 'registered_students', 'revenue_paise', 'tests']
+       or (select array_agg(k order by k) from jsonb_object_keys(dh_row) k)
+       is distinct from array['attempts', 'avg_score_percent', 'avg_seconds', 'id', 'is_published', 'timed_out', 'title'] then
+      raise exception 'FAIL: the dashboard has other fields than expected';
+    end if;
+    n := n + 1;
+  end;
+
   raise exception 'PASS: % RLS checks passed (transaction rolled back, no data kept)', n;
 end;
 $$;
