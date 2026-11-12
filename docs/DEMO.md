@@ -71,6 +71,8 @@ Times are a guide. The bold line is the point to make.
 
 **6. The admin console (8 min).** Switch to the admin window.
 
+- **Overview:** the figures at the top (registered users, paid users, active subscriptions, revenue in rupees, questions attempted, average accuracy) and below them every test with its attempts, average score and average time. Take a test as the demo student first and refresh: the numbers move.
+
 - **Subjects and chapters:** add a chapter, move one up, deactivate and activate again. A subject that still has questions cannot be deleted.
 - **Questions:** the list with filters and search; open one; add a new question (the form needs one correct option and an explanation).
 - **Bulk upload:** Questions, Import from file. Choose `docs/demo-import.csv`, Check file. The preview says "5 ready to import, 1 row with problems" and names the bad row (a chapter that does not exist). **Nothing is stored until you confirm.** Import the five, then open them in the list (search for "[Demo]").
@@ -98,7 +100,7 @@ Say these before they are noticed:
 - **Emails.** Sign-up verification and password-reset emails are not working until an email sending account is set up. A new account cannot be completed by email.
 - **Terms, Privacy, Refund and Cancellation, Disclaimer, Contact and Copyright pages.** The footer links show "page not found".
 - **Home page text and brand.** Testimonials, FAQ, tips and the platform name and logo are placeholders until the client supplies them.
-- **Admin figures.** The admin overview has no figures yet (they come next); the lists of students and subscriptions exist.
+- **Admin figures.** The overview shows the platform's figures and each test's results. They are computed from the database on every load, and a test a student walked away from counts as timed out only when that student next opens the site (the page says so).
 - **Hardening before launch.** Sign-up abuse protection, a full test pass and a security review are planned before the live release.
 
 ## If something goes wrong
