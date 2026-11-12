@@ -56,7 +56,7 @@ This document is the shared reference for everyone working on this repo, includi
 **Known gaps (expected at this point)**
 
 - Real verification and reset emails are untested. They need custom SMTP first (OQ-15, needed by 9 Nov), then the email templates in §15.
-- Footer links 404 until W5-01; `/subscribe` exists (W4-01) but its Buy buttons stay disabled until W4-02. `/dashboard` is a placeholder (W3-05).
+- (Footer links 404: fixed by W5-01.) `/subscribe` exists (W4-01) but its Buy buttons stay disabled until W4-02. `/dashboard` is a placeholder (W3-05).
 - `npm audit` reports 22 findings (2 low, 20 moderate), all in development tooling (eslint and its plugins, the shadcn CLI, `minimatch`, `deepmerge`); `npm audit --omit=dev` finds none. Checked on 2026-11-02, unchanged by the Week 2 dependencies. The suggested fix is a breaking downgrade. Review in W5-04.
 - Registration reveals whether a mobile number is registered (DEC-28, RISK-13); add rate limiting before launch.
 
@@ -94,7 +94,11 @@ This document is the shared reference for everyone working on this repo, includi
 
 **W4-06 admin dashboard and test-performance view: done on branch `feat/admin-dashboard` (from `main` after PR 21, not pushed), independently reviewed (3 lenses; confirmed findings fixed), DEC-65, DEC-66, RISK-30.** Migrations 15 and 16 (applied to the dev project: `admin_dashboard_stats`, then its review fixes), 506 unit tests, the RLS proof has 437 checks (12 variants of the function mutation-checked on migration 15), the browser suite has 129 tests in 11 files (`e2e/admin-dashboard.spec.ts`: 6). `/admin` shows registered users, paid users, active subscriptions, revenue (rupees, from paid payments), questions attempted and average accuracy, then every test with its finished attempts, how many timed out, the average score and the average time of the attempts handed in. One server-only SQL function computes everything in one statement; AC-ADM-07 is met (each figure is checked against a query written another way, in the RLS proof and in the browser) and AC-PAY-08 is met (a paid payment is revenue; a created and a refunded one are not). **Known limits (RISK-30):** a test left open past its time counts as timed out only when its student next opens the site, so the newest few can be missing; the figures are computed on every load with no cache.
 
-**Next action:** Week 5: static pages (W5-01), the QA pass, the security review, the production Supabase project and the deployment. The plan, with design points and pitfalls, is section 10 of `docs/SESSION_HANDOFF.md`. Before the demo (Fri 13 Nov, which can move: an error-free service comes first) the owner rehearses `docs/DEMO.md` the day before.
+**Baseline at the start of Week 5 (2026-11-12, `main` at `2667454`):** the whole browser suite, against the owner's dev server without the webhook spec, passed 108 of 108 in 13.0 minutes (129 tests are listed; the 21 of `e2e/webhook.spec.ts` were not run). `admin-people.spec.ts:118`, which failed once at the end of Week 4, passed; the earlier failure was not reproduced and its cause is still unknown.
+
+**W5-01 static pages: done on branch `feat/static-pages` (from `main` after PR 22, not pushed), DEC-67.** `/terms`, `/privacy`, `/refund-policy`, `/disclaimer`, `/contact` and `/copyright` exist under `(marketing)`, so a visitor, a student and an admin all open them with the usual header and footer. The text is in `src/content/legal.ts` (template text: every page shows a visible notice that it is for review by the client and their legal adviser and is not reviewed legal advice; contact details and every business or legal decision are placeholders for the client, OQ-11). Each statement about the product was checked against the code first (list in DEC-67). No migration, no new library; 513 unit tests (7 new, in `src/content/legal.test.ts`); the browser suite has 8 new tests in `e2e/static-pages.spec.ts` (137 listed in 12 files). Mutation-checked: 7 breaks (a footer link, the notice, a real email, a refund timeline, page overflow, a missing heading, a renamed title) each failed a test. **Open for the owner:** OQ-23 (which support channel `buy-button.tsx` names), and the client's real text and contact details (OQ-11).
+
+**Next action:** Week 5: the QA pass, the security review, the production Supabase project and the deployment. The plan, with design points and pitfalls, is section 10 of `docs/SESSION_HANDOFF.md`. Before the demo (Fri 13 Nov, which can move: an error-free service comes first) the owner rehearses `docs/DEMO.md` the day before.
 
 ---
 
@@ -738,7 +742,7 @@ Legend: `[ ]` to do · `[~]` in progress · `[x]` done. *Agents: tick items and 
 
 **Week 5 — 23 to 29 Nov**
 
-- [ ] W5-01 Static pages
+- [x] W5-01 (2026-11-12) Static pages (template text, DEC-67)
 - [ ] W5-02 Full QA pass against §18
 - [ ] W5-03 Bug fixes and the one included revision round
 - [ ] W5-04 Security review: RLS audit, secrets, headers, dependency check, and abuse protection (RISK-13, RISK-18): per-IP throttling of register, forwarding visitor IPs to Supabase Auth, a CAPTCHA, rate limits sized for exam-day traffic
@@ -926,3 +930,4 @@ Defaults apply until answered. "Owner" means the developer/repo owner; "Client" 
 | 1.19 | 2026-11-12 | Admin landing and student header changes (DEC-63): admins land on the console, students get a Plans link |
 | 1.20 | 2026-11-12 | W4-05 admin students and subscriptions and the mobile-number action done and reviewed (DEC-64, RISK-29, OQ-25, migration 14, section 8 function list), section 1 and 19 updated |
 | 1.21 | 2026-11-12 | W4-06 admin dashboard and test-performance view done and reviewed (DEC-65 amended, DEC-66, RISK-30, migrations 15 and 16, section 8 function list), section 1 and 19 updated |
+| 1.22 | 2026-11-12 | W5-01 static pages done (DEC-67: the page set and the template-text rule), Week 5 baseline numbers, section 1 and 19 updated |
