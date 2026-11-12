@@ -1,42 +1,153 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import {
+  attemptsText,
+  formatSeconds,
+  percentText,
+} from "@/lib/admin/dashboard";
+import { loadAdminDashboard } from "@/lib/admin/load-dashboard";
 import { requireAdmin } from "@/lib/auth/require-user";
+import { formatRupees } from "@/lib/format";
+import { accuracyPercent } from "@/lib/practice/rules";
 
 export const metadata: Metadata = { title: "Admin" };
 
-// Placeholder overview: links are added as each admin page lands, and the real
-// figures come with W4-06. The shell around it is in layout.tsx.
+const TOOLS = [
+  { href: "/admin/subjects", label: "Subjects and chapters" },
+  { href: "/admin/questions", label: "Questions" },
+  { href: "/admin/tests", label: "Tests" },
+  { href: "/admin/students", label: "Students" },
+  { href: "/admin/subscriptions", label: "Subscriptions" },
+  { href: "/admin/reports", label: "Reported questions" },
+] as const;
+
+// The overview (W4-06, AC-ADM-07, AC-PAY-08): the figures of the whole platform, each
+// defined in DEC-65 and computed by one SQL function, and how each test is doing. Nothing
+// is cached: the numbers are the database's now.
 export default async function AdminPage() {
   await requireAdmin();
+  const stats = await loadAdminDashboard();
+
+  const answered = stats.correct + stats.incorrect;
+  const figures = [
+    {
+      label: "Registered students",
+      value: stats.registered_students.toLocaleString("en-IN"),
+    },
+    {
+      label: "Paid students",
+      value: stats.paid_students.toLocaleString("en-IN"),
+      note: "at least one payment",
+    },
+    {
+      label: "Active subscriptions",
+      value: stats.active_students.toLocaleString("en-IN"),
+      note: "students with a plan running now",
+    },
+    {
+      label: "Revenue",
+      value: formatRupees(stats.revenue_paise),
+      note: "paid payments only",
+    },
+    {
+      label: "Questions attempted",
+      value: stats.questions_attempted.toLocaleString("en-IN"),
+      note: "answered, in finished sessions and tests",
+    },
+    {
+      label: "Average accuracy",
+      value: `${accuracyPercent(stats.correct, stats.incorrect)}%`,
+      note: `of ${answered.toLocaleString("en-IN")} judged answers`,
+    },
+  ];
 
   return (
-    <div className="max-w-2xl space-y-4">
+    <div className="max-w-4xl space-y-8">
       <h1 className="text-2xl font-semibold">Admin console</h1>
-      <ul className="space-y-1 text-sm">
-        <li>
-          <Link href="/admin/subjects" className="underline">
-            Subjects and chapters
-          </Link>
-        </li>
-        <li>
-          <Link href="/admin/questions" className="underline">
-            Questions
-          </Link>
-        </li>
-        <li>
-          <Link href="/admin/tests" className="underline">
-            Tests
-          </Link>
-        </li>
-        <li>
-          <Link href="/admin/reports" className="underline">
-            Reported questions
-          </Link>
-        </li>
-      </ul>
-      <p className="text-muted-foreground text-sm">
-        The other tools will appear here and in the menu as they are built.
-      </p>
+
+      <section aria-labelledby="figures" className="space-y-3">
+        <h2 id="figures" className="text-lg font-semibold">
+          The platform
+        </h2>
+        <dl className="grid grid-cols-2 gap-3 lg:grid-cols-3">
+          {figures.map((figure) => (
+            <div key={figure.label} className="rounded-lg border p-3">
+              <dt className="text-muted-foreground text-xs">{figure.label}</dt>
+              <dd className="text-2xl font-semibold break-words">
+                {figure.value}
+              </dd>
+              {figure.note ? (
+                <p className="text-muted-foreground text-xs">{figure.note}</p>
+              ) : null}
+            </div>
+          ))}
+        </dl>
+      </section>
+
+      <section aria-labelledby="tests" className="space-y-3">
+        <h2 id="tests" className="text-lg font-semibold">
+          Tests
+        </h2>
+        {stats.tests.length === 0 ? (
+          <p className="text-sm">
+            No tests yet.{" "}
+            <Link href="/admin/tests" className="underline">
+              Create one
+            </Link>
+          </p>
+        ) : (
+          <ul className="space-y-3">
+            {stats.tests.map((test) => (
+              <li key={test.id} className="space-y-1 rounded-lg border p-3">
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <span className="font-medium break-words">{test.title}</span>
+                  {test.is_published ? null : (
+                    <span className="bg-muted rounded px-1.5 py-0.5 text-xs">
+                      Not published
+                    </span>
+                  )}
+                </div>
+                <p className="text-muted-foreground flex flex-wrap gap-x-4 gap-y-1 text-sm">
+                  <span>{attemptsText(test.attempts, test.timed_out)}</span>
+                  {test.attempts > 0 ? (
+                    <>
+                      <span>
+                        Average score {percentText(test.avg_score_percent)}
+                      </span>
+                      <span>
+                        Average time {formatSeconds(test.avg_seconds)}
+                      </span>
+                    </>
+                  ) : null}
+                </p>
+              </li>
+            ))}
+          </ul>
+        )}
+        <p className="text-muted-foreground text-xs">
+          Attempts are finished ones (handed in or timed out). The average score
+          is each attempt&apos;s correct answers as a share of the test&apos;s
+          questions; the average time counts the attempts that were handed in.
+        </p>
+      </section>
+
+      <section aria-labelledby="tools" className="space-y-2">
+        <h2 id="tools" className="text-lg font-semibold">
+          Tools
+        </h2>
+        <ul className="flex flex-wrap gap-x-6 gap-y-1 text-sm">
+          {TOOLS.map((tool) => (
+            <li key={tool.href}>
+              <Link
+                href={tool.href}
+                className="inline-block py-2 underline max-md:min-h-11"
+              >
+                {tool.label}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </section>
     </div>
   );
 }

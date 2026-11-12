@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   adminDashboardSchema,
+  attemptsText,
   formatSeconds,
   percentText,
 } from "@/lib/admin/dashboard";
@@ -106,5 +107,23 @@ describe("adminDashboardSchema", () => {
     ]) {
       expect(adminDashboardSchema.safeParse(bad).success).toBe(false);
     }
+  });
+});
+
+describe("attemptsText", () => {
+  it("counts the finished attempts and says how many timed out", () => {
+    expect(attemptsText(3, 1)).toBe("3 attempts (1 timed out)");
+    expect(attemptsText(12, 0)).toBe("12 attempts");
+    expect(attemptsText(1, 0)).toBe("1 attempt");
+    expect(attemptsText(1, 1)).toBe("1 attempt (1 timed out)");
+  });
+
+  it("says so plainly when nobody has taken the test", () => {
+    expect(attemptsText(0, 0)).toBe("No attempts yet");
+  });
+
+  it("groups thousands the Indian way", () => {
+    expect(attemptsText(12345, 100)).toBe("12,345 attempts (100 timed out)");
+    expect(attemptsText(123456, 0)).toBe("1,23,456 attempts");
   });
 });

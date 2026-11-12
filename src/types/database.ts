@@ -734,6 +734,7 @@ export type Database = {
         };
         Returns: Json;
       };
+      admin_dashboard_stats: { Args: never; Returns: Json };
       admin_import_questions: {
         Args: { p_created_by: string; p_rows: Json };
         Returns: number;

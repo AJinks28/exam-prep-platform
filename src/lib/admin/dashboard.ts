@@ -50,3 +50,12 @@ export function percentText(percent: number | null): string {
   if (percent === null || !Number.isFinite(percent)) return "-";
   return `${Math.round(percent * 10) / 10}%`;
 }
+
+// "3 attempts (1 timed out)", "1 attempt", "No attempts yet".
+export function attemptsText(attempts: number, timedOut: number): string {
+  if (attempts === 0) return "No attempts yet";
+  const base = `${attempts.toLocaleString("en-IN")} attempt${attempts === 1 ? "" : "s"}`;
+  return timedOut > 0
+    ? `${base} (${timedOut.toLocaleString("en-IN")} timed out)`
+    : base;
+}
