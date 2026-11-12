@@ -205,11 +205,11 @@ test.describe("admin students and subscriptions", () => {
 
     test("the admin menu leads to both lists", async () => {
       await adminPage.goto("/admin");
-      await adminPage
-        .getByRole("link", { name: "Students", exact: true })
-        .click();
+      // The menu itself: the overview lists the same links again under "Tools".
+      const menu = adminPage.getByRole("navigation", { name: "Admin" });
+      await menu.getByRole("link", { name: "Students", exact: true }).click();
       await expect(adminPage).toHaveURL(/\/admin\/students$/);
-      await adminPage
+      await menu
         .getByRole("link", { name: "Subscriptions", exact: true })
         .click();
       await expect(adminPage).toHaveURL(/\/admin\/subscriptions$/);
