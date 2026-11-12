@@ -780,6 +780,15 @@ export type Database = {
         Args: { p_correct: string; p_options: Json };
         Returns: boolean;
       };
+      record_payment_failure: {
+        Args: {
+          p_event_id: string;
+          p_event_type: string;
+          p_order_id: string;
+          p_payload: Json;
+        };
+        Returns: Json;
+      };
       record_practice_answer: {
         Args: {
           p_attempt_id: string;

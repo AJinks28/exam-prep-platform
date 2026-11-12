@@ -3,6 +3,8 @@ import {
   checkoutSignature,
   signaturesMatch,
   verifyCheckoutSignature,
+  verifyWebhookSignature,
+  webhookSignature,
 } from "@/lib/payments/signature";
 
 // Computed outside this code base:
@@ -137,5 +139,88 @@ describe("signaturesMatch", () => {
   it("compares bytes, so a multi-byte character of the same length differs", () => {
     // Same number of characters, different number of bytes.
     expect(signaturesMatch("abc", "abé")).toBe(false);
+  });
+});
+
+// Computed outside this code base:
+//   printf '%s' '{"event":"payment.captured","payload":{}}' | openssl dgst -sha256 -hmac 'whsec_test_value'
+const WEBHOOK = {
+  body: '{"event":"payment.captured","payload":{}}',
+  // The same JSON with spaces added: a different byte string, a different signature.
+  spaced: '{ "event": "payment.captured", "payload": {} }',
+  secret: "whsec_test_value",
+  signature: "60d1cd144fda5e40ec55bb6d49e63b385dfba142254288919c96e4fa74a547ad",
+  spacedSignature:
+    "17ed9b63e77e568e97154b17b7ef0620b5827e6625dd0febfbee118dc586a61a",
+};
+
+describe("webhookSignature", () => {
+  it("is the HMAC-SHA256 hex of the raw body with the webhook secret", () => {
+    expect(webhookSignature(WEBHOOK.body, WEBHOOK.secret)).toBe(
+      WEBHOOK.signature,
+    );
+    expect(webhookSignature(WEBHOOK.spaced, WEBHOOK.secret)).toBe(
+      WEBHOOK.spacedSignature,
+    );
+  });
+});
+
+describe("verifyWebhookSignature", () => {
+  it("accepts the signature of exactly these bytes", () => {
+    expect(
+      verifyWebhookSignature(WEBHOOK.body, WEBHOOK.signature, WEBHOOK.secret),
+    ).toBe(true);
+  });
+
+  // The signature covers the raw bytes: JSON that means the same thing but was
+  // re-serialised (or reformatted) does not verify, which is why the route reads the raw
+  // body before anything parses it.
+  it("rejects the same JSON written with other whitespace", () => {
+    expect(
+      verifyWebhookSignature(WEBHOOK.spaced, WEBHOOK.signature, WEBHOOK.secret),
+    ).toBe(false);
+    expect(
+      verifyWebhookSignature(
+        WEBHOOK.body,
+        WEBHOOK.spacedSignature,
+        WEBHOOK.secret,
+      ),
+    ).toBe(false);
+  });
+
+  it("rejects another secret, a changed body and a changed signature", () => {
+    expect(
+      verifyWebhookSignature(WEBHOOK.body, WEBHOOK.signature, "other"),
+    ).toBe(false);
+    expect(
+      verifyWebhookSignature(
+        `${WEBHOOK.body} `,
+        WEBHOOK.signature,
+        WEBHOOK.secret,
+      ),
+    ).toBe(false);
+    const flipped = `${WEBHOOK.signature.slice(0, 63)}${WEBHOOK.signature[63] === "0" ? "1" : "0"}`;
+    expect(verifyWebhookSignature(WEBHOOK.body, flipped, WEBHOOK.secret)).toBe(
+      false,
+    );
+  });
+
+  it("rejects a missing, wrong-length or upper-case signature without throwing", () => {
+    for (const signature of [
+      "",
+      "abc",
+      WEBHOOK.signature.slice(1),
+      `${WEBHOOK.signature}0`,
+      WEBHOOK.signature.toUpperCase(),
+    ]) {
+      expect(
+        verifyWebhookSignature(WEBHOOK.body, signature, WEBHOOK.secret),
+      ).toBe(false);
+    }
+  });
+
+  it("never verifies with an empty secret, even for a signature made with it", () => {
+    const forged = webhookSignature(WEBHOOK.body, "");
+    expect(verifyWebhookSignature(WEBHOOK.body, forged, "")).toBe(false);
   });
 });

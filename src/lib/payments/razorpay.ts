@@ -14,6 +14,12 @@ export function razorpayConfig(): RazorpayConfig | null {
   return keyId && keySecret ? { keyId, keySecret } : null;
 }
 
+// The secret that signs webhook deliveries: set in the Razorpay dashboard when the webhook
+// is created, and different from the API key secret.
+export function webhookSecret(): string | null {
+  return env.RAZORPAY_WEBHOOK_SECRET ?? null;
+}
+
 // A failure to reach Razorpay or an answer that cannot be used. The message carries a
 // code only: the response body is never read into a log (it can echo what was sent).
 // `rejected`: Razorpay answered with a 4xx (a wrong key, an amount it refuses): retrying
