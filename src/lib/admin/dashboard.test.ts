@@ -1,0 +1,110 @@
+import { describe, expect, it } from "vitest";
+import {
+  adminDashboardSchema,
+  formatSeconds,
+  percentText,
+} from "@/lib/admin/dashboard";
+
+const ID = "3f2b8c1e-5d4a-4c7b-9e1f-0a1b2c3d4e5f";
+
+describe("formatSeconds", () => {
+  it("says seconds, minutes and hours the way a person reads a duration", () => {
+    expect(formatSeconds(0)).toBe("0 s");
+    expect(formatSeconds(45)).toBe("45 s");
+    expect(formatSeconds(60)).toBe("1 min");
+    expect(formatSeconds(750)).toBe("12 min 30 s");
+    expect(formatSeconds(3600)).toBe("1 h");
+    expect(formatSeconds(3900)).toBe("1 h 5 min");
+    expect(formatSeconds(7325)).toBe("2 h 2 min");
+  });
+
+  it("rounds to whole seconds", () => {
+    expect(formatSeconds(59.6)).toBe("1 min");
+    expect(formatSeconds(0.4)).toBe("0 s");
+  });
+
+  it("shows a dash when there is nothing to average", () => {
+    expect(formatSeconds(null)).toBe("-");
+  });
+
+  it("does not show a negative or broken duration", () => {
+    expect(formatSeconds(-5)).toBe("-");
+    expect(formatSeconds(Number.NaN)).toBe("-");
+    expect(formatSeconds(Number.POSITIVE_INFINITY)).toBe("-");
+  });
+});
+
+describe("percentText", () => {
+  it("shows one decimal and drops a trailing .0", () => {
+    expect(percentText(66.7)).toBe("66.7%");
+    expect(percentText(75)).toBe("75%");
+    expect(percentText(75.0)).toBe("75%");
+    expect(percentText(0)).toBe("0%");
+    expect(percentText(100)).toBe("100%");
+    expect(percentText(33.333333)).toBe("33.3%");
+  });
+
+  it("shows a dash when there is nothing to average", () => {
+    expect(percentText(null)).toBe("-");
+    expect(percentText(Number.NaN)).toBe("-");
+  });
+});
+
+describe("adminDashboardSchema", () => {
+  const test = {
+    id: ID,
+    title: "Subject sprint",
+    is_published: true,
+    attempts: 4,
+    timed_out: 1,
+    avg_score_percent: 66.7,
+    avg_seconds: 750,
+  };
+  const stats = {
+    registered_students: 120,
+    paid_students: 80,
+    active_students: 64,
+    revenue_paise: 2_394_000,
+    questions_attempted: 5400,
+    correct: 3800,
+    incorrect: 1400,
+    tests: [test],
+  };
+
+  it("accepts what the database returns, with and without averages", () => {
+    expect(adminDashboardSchema.parse(stats).revenue_paise).toBe(2_394_000);
+    expect(
+      adminDashboardSchema.safeParse({
+        ...stats,
+        tests: [
+          {
+            ...test,
+            attempts: 0,
+            timed_out: 0,
+            avg_score_percent: null,
+            avg_seconds: null,
+          },
+        ],
+      }).success,
+    ).toBe(true);
+    expect(
+      adminDashboardSchema.safeParse({ ...stats, tests: [] }).success,
+    ).toBe(true);
+  });
+
+  it("refuses a shape it does not know, so a changed function is an error, not a page of zeros", () => {
+    for (const bad of [
+      null,
+      {},
+      { ...stats, revenue_paise: "2394000" },
+      { ...stats, registered_students: -1 },
+      { ...stats, correct: 1.5 },
+      { ...stats, tests: [{ ...test, id: "x" }] },
+      { ...stats, tests: [{ ...test, attempts: undefined }] },
+      { ...stats, tests: [{ ...test, avg_seconds: "750" }] },
+      { ...stats, paid_students: undefined },
+    ]) {
+      expect(adminDashboardSchema.safeParse(bad).success).toBe(false);
+    }
+  });
+});
