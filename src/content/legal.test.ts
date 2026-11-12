@@ -1,4 +1,11 @@
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import {
+  DEVICE_COOKIE_MAX_AGE_SECONDS,
+  deviceCookieOptions,
+} from "@/lib/auth/device-token";
+import { authCookieOptions } from "@/lib/supabase/cookie-options";
 import { footer } from "@/content/home";
 import {
   legalPages,
@@ -65,12 +72,22 @@ describe("the template-text rule (DEC-67)", () => {
     for (const slug of slugs) {
       const text = textOf(legalPages[slug]);
       expect(text, slug).not.toMatch(/[\w.+-]+@[\w-]+\.[a-z]{2,}/i);
-      expect(text, slug).not.toMatch(/(\+?\d[\s-]?){10,}/);
+      // A run of digits with the usual separators, counted by its digits, so
+      // "(022) 1234.5678" and "98765 4321" are caught as well as "9876543210".
+      for (const run of text.match(/\d[\d\s().+-]{6,}\d/g) ?? []) {
+        expect(run.replace(/\D/g, "").length, `${slug}: "${run}"`).toBeLessThan(
+          8,
+        );
+      }
       expect(text, slug).not.toMatch(/https?:\/\//i);
+      expect(text, slug).not.toMatch(/\bwww\./i);
+      expect(text, slug).not.toMatch(
+        /\b[a-z0-9-]+\.(com|in|org|net|co|io|edu|gov|info)\b/i,
+      );
     }
   });
 
-  it("leaves the contact details of the client as placeholders", () => {
+  it("leaves the contact details of the client as placeholders, and no placeholder inside another", () => {
     const details = legalPages.contact.blocks.flatMap(
       (block) => block.details ?? [],
     );
@@ -80,8 +97,12 @@ describe("the template-text rule (DEC-67)", () => {
       "Address",
       "Hours",
     ]);
+    // Exactly the placeholder: a real value followed by one would not pass.
     for (const detail of details) {
-      expect(detail.value).toContain(placeholder);
+      expect(detail.value).toBe(placeholder);
+    }
+    for (const slug of slugs) {
+      expect(textOf(legalPages[slug]), slug).not.toMatch(/\[[^\]]*\[/);
     }
   });
 
@@ -102,9 +123,13 @@ describe("the template-text rule (DEC-67)", () => {
     // A plan is a one-time payment, not a subscription that renews (DEC-59).
     expect(refund).toMatch(/does not renew|Nothing renews/i);
     expect(textOf(legalPages.terms)).toMatch(/does not renew by itself/i);
+    // The payment number is not shown after a successful payment (buy-button.tsx).
+    expect(textOf(legalPages.contact) + refund).not.toMatch(
+      /shown (on the screen )?after (you )?pa(y|id|ying)/i,
+    );
   });
 
-  it("states the facts the code establishes, so a change to them is noticed", () => {
+  it("keeps the wording of the facts DEC-67 lists (the wording only: the next test checks the code)", () => {
     const terms = textOf(legalPages.terms);
     expect(terms).toMatch(/one device at a time/i);
     expect(terms).toMatch(/Razorpay/);
@@ -130,5 +155,75 @@ describe("the template-text rule (DEC-67)", () => {
       /\b(stored|kept|held) in (india|mumbai|the eu)\b/i,
     );
     expect(privacy).not.toMatch(/\b(kept|retained|stored) for \d+/i);
+  });
+});
+
+function sourceFiles(dir: string): string[] {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const path = join(dir, entry.name);
+    if (entry.isDirectory()) return sourceFiles(path);
+    return /\.(ts|tsx)$/.test(entry.name) && !/\.test\.tsx?$/.test(entry.name)
+      ? [path]
+      : [];
+  });
+}
+
+describe("the pages still match the code they describe (DEC-67)", () => {
+  it("has a page file for every static page, showing its own content", () => {
+    for (const slug of slugs) {
+      const file = join(process.cwd(), "src/app/(marketing)", slug, "page.tsx");
+      expect(existsSync(file), file).toBe(true);
+      expect(readFileSync(file, "utf8"), slug).toContain(
+        `legalPages["${slug}"]`,
+      );
+    }
+  });
+
+  it("has no analytics, advertising or browser-storage code, which the privacy page says", () => {
+    const packageJson = JSON.parse(
+      readFileSync(join(process.cwd(), "package.json"), "utf8"),
+    ) as { dependencies?: object; devDependencies?: object };
+    const names = Object.keys({
+      ...packageJson.dependencies,
+      ...packageJson.devDependencies,
+    });
+    expect(
+      names.filter((name) =>
+        /analytics|gtag|segment|posthog|hotjar|mixpanel|sentry|fullstory|plausible|amplitude|clarity|pixel/i.test(
+          name,
+        ),
+      ),
+    ).toEqual([]);
+
+    const offenders: string[] = [];
+    const hosts = new Set<string>();
+    for (const file of sourceFiles(join(process.cwd(), "src"))) {
+      const code = readFileSync(file, "utf8");
+      if (
+        /localStorage|sessionStorage|document\.cookie|googletagmanager|google-analytics|gtag\(/.test(
+          code,
+        )
+      ) {
+        offenders.push(file);
+      }
+      for (const match of code.matchAll(/https?:\/\/([a-z0-9.-]+)/gi)) {
+        hosts.add(match[1].toLowerCase());
+      }
+    }
+    expect(offenders).toEqual([]);
+    // The only outside services the code talks to by a fixed address: Razorpay.
+    expect(
+      [...hosts].filter((host) => !/^localhost$|razorpay\.com$/.test(host)),
+    ).toEqual([]);
+  });
+
+  it("sets the cookies the privacy page describes: httpOnly, and the device cookie for about 13 months", () => {
+    expect(authCookieOptions.httpOnly).toBe(true);
+    expect(authCookieOptions.sameSite).toBe("lax");
+    expect(deviceCookieOptions.httpOnly).toBe(true);
+    expect(deviceCookieOptions.sameSite).toBe("lax");
+    const months = DEVICE_COOKIE_MAX_AGE_SECONDS / (60 * 60 * 24 * 30.44);
+    expect(months).toBeGreaterThan(12);
+    expect(months).toBeLessThan(14);
   });
 });

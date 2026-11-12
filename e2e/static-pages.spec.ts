@@ -40,36 +40,8 @@ async function expectStaticPage(
   await expect(page.locator("main h2").first(), label).toBeVisible();
 }
 
-test.describe("static pages", () => {
-  let admin: Admin;
-  let student: TestUser;
-  let adminUser: TestUser;
-  const closers: (() => Promise<void>)[] = [];
-  let studentPage: Page;
-  let adminPage: Page;
-
-  test.beforeAll(async ({ browser }) => {
-    admin = adminClient();
-    student = await createUser(admin, { plan: "none" });
-    adminUser = await createUser(admin, { role: "admin" });
-    const s = await openSession(browser, student);
-    const a = await openSession(browser, adminUser);
-    studentPage = s.page;
-    adminPage = a.page;
-    closers.push(
-      async () => void (await s.context.close()),
-      async () => void (await a.context.close()),
-    );
-  });
-
-  test.afterAll(async () => {
-    await runAll([
-      ...closers,
-      async () => student && (await deleteUser(admin, student.id)),
-      async () => adminUser && (await deleteUser(admin, adminUser.id)),
-    ]);
-  });
-
+// These need no login: they run even when the sign-in limit is used up (RISK-18).
+test.describe("static pages: a visitor", () => {
   test("every footer link of the homepage leads to its page, as a visitor", async ({
     page,
   }) => {
@@ -95,34 +67,6 @@ test.describe("static pages", () => {
       .click();
     await expectStaticPage(page, PAGES[1], "visitor from /terms");
   });
-
-  test("a signed-in student opens every page and stays signed in", async () => {
-    for (const entry of PAGES) {
-      await studentPage.goto(entry.path);
-      await expectStaticPage(studentPage, entry, "student");
-      // Positive control: the header knows who is signed in.
-      await expect(
-        studentPage.getByRole("banner").getByRole("link", {
-          name: "Dashboard",
-        }),
-        entry.path,
-      ).toBeVisible();
-    }
-  });
-
-  test("a signed-in admin opens every page and is not sent to the console", async () => {
-    for (const entry of PAGES) {
-      await adminPage.goto(entry.path);
-      await expectStaticPage(adminPage, entry, "admin");
-      await expect(
-        adminPage
-          .getByRole("banner")
-          .getByRole("link", { name: "Admin", exact: true }),
-        entry.path,
-      ).toBeVisible();
-    }
-  });
-
   test("the contact details are placeholders, not a real address", async ({
     page,
   }) => {
@@ -136,7 +80,7 @@ test.describe("static pages", () => {
     await expect(
       main.locator('a[href^="mailto:"], a[href^="tel:"]'),
     ).toHaveCount(0);
-    await expect(main).not.toContainText(/@/);
+    await expect(main).not.toContainText(/@|www\.|https?:\/\//i);
   });
 
   test("the refund page promises no timeline and no automatic refund", async ({
@@ -172,5 +116,63 @@ test.describe("static pages", () => {
     const response = await page.goto("/no-such-static-page");
     expect(response?.status()).toBe(404);
     await expect(page.getByRole("note")).toHaveCount(0);
+  });
+});
+
+test.describe("static pages: signed in", () => {
+  let admin: Admin;
+  let student: TestUser;
+  let adminUser: TestUser;
+  const closers: (() => Promise<void>)[] = [];
+  let studentPage: Page;
+  let adminPage: Page;
+
+  test.beforeAll(async ({ browser }) => {
+    admin = adminClient();
+    student = await createUser(admin, { plan: "none" });
+    adminUser = await createUser(admin, { role: "admin" });
+    const s = await openSession(browser, student);
+    const a = await openSession(browser, adminUser);
+    studentPage = s.page;
+    adminPage = a.page;
+    closers.push(
+      async () => void (await s.context.close()),
+      async () => void (await a.context.close()),
+    );
+  });
+
+  test.afterAll(async () => {
+    await runAll([
+      ...closers,
+      async () => student && (await deleteUser(admin, student.id)),
+      async () => adminUser && (await deleteUser(admin, adminUser.id)),
+    ]);
+  });
+
+  test("a signed-in student opens every page and stays signed in", async () => {
+    for (const entry of PAGES) {
+      await studentPage.goto(entry.path);
+      await expectStaticPage(studentPage, entry, "student");
+      // Positive control: the header knows who is signed in.
+      await expect(
+        studentPage.getByRole("banner").getByRole("link", {
+          name: "Dashboard",
+        }),
+        entry.path,
+      ).toBeVisible();
+    }
+  });
+
+  test("a signed-in admin opens every page and is not sent to the console", async () => {
+    for (const entry of PAGES) {
+      await adminPage.goto(entry.path);
+      await expectStaticPage(adminPage, entry, "admin");
+      await expect(
+        adminPage
+          .getByRole("banner")
+          .getByRole("link", { name: "Admin", exact: true }),
+        entry.path,
+      ).toBeVisible();
+    }
   });
 });

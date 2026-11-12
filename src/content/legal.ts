@@ -10,7 +10,7 @@ import { brand } from "@/content/home";
 export const placeholder = "[to be provided]";
 
 export const reviewNotice =
-  "Template text. This page is a draft for review by the platform owner and their legal adviser. It is not reviewed legal advice and may change before launch.";
+  "Template text. This page is a draft for review by the client and their legal adviser. It is not reviewed legal advice and may change before launch.";
 
 export type LegalBlock = {
   heading: string;
@@ -33,13 +33,14 @@ const platform = brand.name;
 const terms: LegalPageContent = {
   title: "Terms & Conditions",
   description: `The terms for using ${platform}.`,
-  intro: `These terms apply when you register for, subscribe to or use ${platform} (the platform). By creating an account you agree to them. [Client to confirm: the legal name of the operator, ${placeholder}.]`,
+  intro: `These terms apply when you register for, subscribe to or use ${platform} (the platform). Using the platform means you accept them. [Client to confirm: the legal name of the operator, and a consent line with links to these pages on the register page.]`,
   blocks: [
     {
       heading: "Your account",
       paragraphs: [
         "To register you give your full name, email address, an Indian mobile number and a password. You must verify your email address before you can log in. Keep your details correct and your password private: your account is for you alone and must not be shared.",
         "Your account can be used on one device at a time. If you log in on a new device, the device you used before is signed out the next time it makes a request.",
+        "An account whose email address was never verified can be replaced if someone else registers with the same mobile number.",
         "[Client to confirm: minimum age and any rules for students under 18.]",
       ],
     },
@@ -68,26 +69,26 @@ const terms: LegalPageContent = {
         "Do not interfere with the platform or try to reach another person's data.",
       ],
       paragraphs: [
-        "If you think a question is wrong, use the report button on the question.",
+        "If you think a question is wrong, use the Report button in practice or in the review of a finished test.",
       ],
     },
     {
       heading: "Tests and results",
       paragraphs: [
-        "A timed test is timed by the platform's server. It is handed in automatically when the time runs out, and what you had saved by then is what is marked.",
+        "A timed test is timed by the platform's server. When the time runs out the test is closed: at once if you have it open, or the next time you open the platform if you had closed the browser. What you had saved by then is what is marked. There is no negative marking, and a question you answered and then cleared counts as skipped.",
       ],
     },
     {
       heading: "Availability and changes",
       paragraphs: [
         "We try to keep the platform available but do not promise that it will always work without interruption. We may change the platform, its content and these terms; the page will show the current version. [Client to confirm: how users are told of changes to the terms.]",
-        "We may suspend or close an account that breaks these terms. [Client to confirm: what happens to the remaining plan period in that case.]",
+        "[Client to confirm: when an account may be suspended or closed, and what happens to the remaining plan period.]",
       ],
     },
     {
       heading: "Law and disputes",
       paragraphs: [
-        `These terms are governed by the laws of [country and state, ${placeholder}]. Disputes are for the courts of [city, ${placeholder}].`,
+        `These terms are governed by the laws of [country and state: to be provided]. Disputes are for the courts of [city: to be provided].`,
         "Questions about these terms can be sent through the Contact Us page.",
       ],
     },
@@ -97,17 +98,18 @@ const terms: LegalPageContent = {
 const privacy: LegalPageContent = {
   title: "Privacy Policy",
   description: `What ${platform} collects, why, and who can see it.`,
-  intro: `This page explains what personal information ${platform} collects and how it is used. [Client to confirm: the legal name and address of the operator, ${placeholder}.]`,
+  intro: `This page explains what personal information ${platform} collects and how it is used. [Client to confirm: the legal name and address of the operator.]`,
   blocks: [
     {
       heading: "What we collect",
       items: [
         "Your full name, email address and mobile number, and a referral code if you enter one when you register.",
-        "Your password. It is held by our sign-in provider and is not stored in the platform's own tables.",
+        "Your password, and a copy of your email address and registration details, are held by our sign-in provider, together with your sign-in sessions. The password is not stored in the platform's own tables.",
         "Your practice and test history: the sessions you start, the answers you give, your scores and totals, your bookmarks and the questions you report, with your reason.",
-        "Your payment records: the plan, the Razorpay order and payment numbers, the amount, the status and the payment method type (for example UPI or card). We do not keep your card, UPI or bank details, or the email and phone number you give on the payment screen.",
+        "Your payment records: the plan, the Razorpay order and payment numbers, the amount and the status. An order is recorded each time you start a payment, even if you do not finish. We do not keep your card, UPI or bank details, or the email and phone number you give on the payment screen.",
+        "A log of Razorpay's notifications about each payment attempt: the order and payment numbers, the amount, the status, the payment method type (for example UPI or card) and, for a failed attempt, an error code.",
         "Your plan dates.",
-        "For the one-device rule: a code that identifies the browser you logged in on (stored in a scrambled form), the browser's user-agent text, and when the browser was last used.",
+        "For the one-device rule: a record for each browser you log in on, with a code that identifies the browser (stored in a scrambled form), the browser's user-agent text, and when it was started, last used and ended. Earlier records are kept, marked as ended, when you log in on another device.",
       ],
     },
     {
@@ -132,19 +134,15 @@ const privacy: LegalPageContent = {
     {
       heading: "Who can see your information",
       paragraphs: [
-        "Administrators of the platform can see your name, email address, mobile number, plan and payment records, and the results and answers of tests, in order to run the service and help you.",
-        "We use these services to run the platform: Razorpay (payments), a database and sign-in provider (Supabase), [email provider, " +
-          placeholder +
-          "] and [hosting provider, " +
-          placeholder +
-          "]. They handle your information on our behalf. [Client to confirm: the countries where data is stored.]",
+        "Administrators of the platform can see your name, email address, mobile number, plan and payment records, and the questions you report, with your name and reason, in order to run the service and help you. The admin console shows test results only as combined figures, but the database allows administrators to read individual answers and bookmarks.",
+        "We use these services to run the platform: Razorpay (payments), a database and sign-in provider (Supabase), [email provider: to be provided] and [hosting provider: to be provided]. They handle your information on our behalf. [Client to confirm: the countries where data is stored, and the server logs kept by the hosting provider, which can include IP addresses.]",
         "We do not sell your information. [Client to confirm: any other sharing, and what is disclosed if the law requires it.]",
       ],
     },
     {
       heading: "Your choices",
       paragraphs: [
-        "You cannot yet change your profile details, or delete your account, yourself in the platform. To correct your details, ask to have your account closed, or ask what we hold about you, use the Contact Us page. [Client to confirm: how long information is kept after an account is closed, and the time to answer such requests.]",
+        "You cannot yet change your profile details, or delete your account, yourself in the platform. To correct your details, ask to have your account closed, or ask what we hold about you, use the Contact Us page. Records of your payments are kept even if your account is closed. [Client to confirm: how long information is kept after an account is closed, and the time to answer such requests.]",
       ],
     },
     {
@@ -154,7 +152,7 @@ const privacy: LegalPageContent = {
     {
       heading: "Grievances and changes",
       paragraphs: [
-        `[Client to provide: the name and contact of the person who handles privacy complaints, ${placeholder}.]`,
+        `[Client to provide: the name and contact of the person who handles privacy complaints.]`,
         "We may update this page; the current version is the one shown here.",
       ],
     },
@@ -176,7 +174,7 @@ const refundPolicy: LegalPageContent = {
     {
       heading: "Refunds",
       paragraphs: [
-        "Refunds are handled by us by hand, case by case, and are returned through the payment provider (Razorpay). They are not automatic, and this page does not promise a processing time.",
+        "Refunds are not automatic. If a refund is made, it is made by us by hand and returned through the payment provider (Razorpay). This page does not promise a processing time.",
         "[Client to confirm: whether refunds are offered, in which cases (for example a payment taken twice, or a payment taken without a plan being started), any time limit for asking, and how long a refund takes to appear.]",
         "A refund does not by itself end access to a plan. [Client to confirm: whether access ends when a refund is made.]",
       ],
@@ -184,7 +182,7 @@ const refundPolicy: LegalPageContent = {
     {
       heading: "Paid but no plan",
       paragraphs: [
-        "If your payment was taken but your plan did not start, keep the payment number (it is shown on the screen after paying) and write to us through the Contact Us page with it. Do not pay a second time.",
+        "If your payment was taken but your plan did not start, keep the payment number and write to us through the Contact Us page with it. The number is shown in the message on the plans page if your plan could not be confirmed, and on Razorpay's own confirmation or receipt. Do not pay a second time.",
       ],
     },
     {
@@ -204,7 +202,7 @@ const disclaimer: LegalPageContent = {
     {
       heading: "Practice material",
       paragraphs: [
-        "The questions, mock tests and explanations are for practice. We work to make them correct, but a question or an explanation can contain a mistake. If you find one, use the report button on the question.",
+        "The questions, mock tests and explanations are for practice. We work to make them correct, but a question or an explanation can contain a mistake. If you find one, use the Report button in practice or in the review of a finished test.",
         "Mock tests may differ from the real exam in length, difficulty and style.",
       ],
     },
@@ -221,7 +219,7 @@ const disclaimer: LegalPageContent = {
       ],
     },
     {
-      heading: "Availability and links",
+      heading: "Availability",
       paragraphs: [
         "We try to keep the platform running but do not promise that it will be free of interruption or errors. To the extent the law allows, we are not responsible for loss that comes from relying on the platform. [Client and legal adviser to confirm.]",
       ],
@@ -238,18 +236,18 @@ const contact: LegalPageContent = {
     {
       heading: "Contact details",
       details: [
-        { label: "Email", value: `[support email, ${placeholder}]` },
-        { label: "Phone", value: `[phone number, ${placeholder}]` },
-        { label: "Address", value: `[postal address, ${placeholder}]` },
-        { label: "Hours", value: `[support hours, ${placeholder}]` },
+        { label: "Email", value: placeholder },
+        { label: "Phone", value: placeholder },
+        { label: "Address", value: placeholder },
+        { label: "Hours", value: placeholder },
       ],
     },
     {
       heading: "What to include",
       items: [
         "The name and email address of your account.",
-        "For a payment problem: the payment number shown after you paid.",
-        "For a wrong question: what it says and what you think is wrong. You can also use the report button on the question.",
+        "For a payment problem: the payment number, from the message on the plans page or from Razorpay's confirmation or receipt.",
+        "For a wrong question: what it says and what you think is wrong. You can also use the Report button in practice or in the review of a finished test.",
       ],
       paragraphs: [
         "Never send your password. We will not ask for it, or for your card, UPI or bank details.",
@@ -266,7 +264,7 @@ const copyright: LegalPageContent = {
     {
       heading: "Ownership",
       paragraphs: [
-        `The questions, answers, explanations, text, design and software of ${platform} belong to [owner or licensor, ${placeholder}] or are used with permission. [Client to confirm the owner and any licensed content.]`,
+        `The questions, answers, explanations, text, design and software of ${platform} belong to [owner or licensor: to be provided] or are used with permission. [Client to confirm the owner and any licensed content.]`,
         "All rights are reserved.",
       ],
     },
