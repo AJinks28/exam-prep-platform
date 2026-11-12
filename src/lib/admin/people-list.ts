@@ -17,9 +17,11 @@ const first = (raw: RawParams, key: string) => {
   return Array.isArray(value) ? value[0] : value;
 };
 
-// Plain digits only: "1e3", "0x10" and "1.5" are not page numbers.
+// Plain digits only ("1e3", "0x10" and "1.5" are not page numbers), and at most 99999: the
+// page becomes a database offset, an integer column, and a number that cannot fit would
+// make the list throw instead of showing an empty page.
 function parsePage(value: string | undefined): number {
-  return value !== undefined && /^[1-9]\d{0,8}$/.test(value)
+  return value !== undefined && /^[1-9]\d{0,4}$/.test(value)
     ? Number(value)
     : 1;
 }
@@ -68,14 +70,37 @@ export function subscriptionsHref(params: {
 export function subscriptionStateText(
   state: "active" | "ended" | "none",
   endsAt: string | null,
+  now: Date = new Date(),
 ): string {
   if (state === "none") return "No plan";
   if (state === "active") {
     return endsAt ? `Active until ${formatDateIst(endsAt)}` : "Active";
   }
-  return endsAt
-    ? `Not active (last ended ${formatDateIst(endsAt)})`
-    : "Not active";
+  if (!endsAt) return "Not active";
+  // A cancelled plan still in date, or one that has not started, ends in the future:
+  // nothing has ended, so it is not called a last end.
+  return Date.parse(endsAt) > now.getTime()
+    ? `Not active (end date ${formatDateIst(endsAt)})`
+    : `Not active (last ended ${formatDateIst(endsAt)})`;
+}
+
+// Why a plan on the subscriptions list is not active, so the list tells the cases apart
+// (the stored status alone says "active" for a plan that ended by its date). Empty for an
+// active plan. A cancelled status comes first: it is what an admin did.
+export function subscriptionReason(
+  row: {
+    status: "active" | "expired" | "cancelled";
+    starts_at: string;
+    ends_at: string;
+    is_active: boolean;
+  },
+  now: Date = new Date(),
+): string {
+  if (row.is_active) return "";
+  if (row.status === "cancelled") return "cancelled";
+  if (row.status === "expired") return "marked expired";
+  if (Date.parse(row.starts_at) > now.getTime()) return "not started yet";
+  return "ended";
 }
 
 // What an admin typed in the mobile field of a student: nothing releases the number, a
@@ -84,7 +109,9 @@ export type MobileChange =
   { kind: "release" } | { kind: "set"; mobile: string } | { kind: "invalid" };
 
 export function mobileChange(input: string | undefined): MobileChange {
-  if (input === undefined || input.trim() === "") return { kind: "release" };
+  // A missing field is not an instruction to release (that would free a number for anyone).
+  if (input === undefined) return { kind: "invalid" };
+  if (input.trim() === "") return { kind: "release" };
   const parsed = mobileSchema.safeParse(input);
   return parsed.success
     ? { kind: "set", mobile: parsed.data }
@@ -99,7 +126,8 @@ export const studentPageSchema = z.object({
     z.object({
       id: z.uuid(),
       full_name: z.string(),
-      email: z.string(),
+      // Nullable in auth.users: an account that signs in another way has no email.
+      email: z.string().nullable(),
       mobile: z.string().nullable(),
       joined: z.string(),
       state: z.enum(["active", "ended", "none"]),
@@ -115,7 +143,7 @@ export const subscriptionPageSchema = z.object({
       id: z.uuid(),
       student_id: z.uuid(),
       full_name: z.string(),
-      email: z.string(),
+      email: z.string().nullable(),
       plan_name: z.string(),
       status: z.enum(["active", "expired", "cancelled"]),
       starts_at: z.string(),

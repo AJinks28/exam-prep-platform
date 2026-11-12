@@ -2230,7 +2230,8 @@ begin
     ad_expect integer;
     ad_act_rows jsonb;
     ad_end_rows jsonb;
-    ad_pct bigint;                 -- students that really contain a % or an _ (measured as the owner)
+    ad_pct bigint;                 -- how many students really contain a % or an _, counted here as the
+                                   -- database owner, because the list function is what is being tested
     ad_und bigint;
   begin
     insert into auth.users (id, email, raw_user_meta_data) values
@@ -2335,6 +2336,12 @@ begin
     end if;
     select array_agg((el->>'id')::uuid order by ord) into ad_ids from jsonb_array_elements(ad_r->'rows') with ordinality t(el, ord);
     if ad_ids <> ad_order then raise exception 'FAIL: the students are not newest first'; end if;
+    -- Exactly these fields and no more: the email is the only thing taken from auth.users.
+    if (select array_agg(k order by k) from jsonb_object_keys(ad_r->'rows'->0) k)
+       is distinct from array['email', 'ends_at', 'full_name', 'id', 'joined', 'mobile', 'state'] then
+      raise exception 'FAIL: a student row has other fields than expected: %', ad_r->'rows'->0;
+    end if;
+    n := n + 1;
     if exists (select 1 from jsonb_array_elements(ad_r->'rows') el where (el->>'id')::uuid = ad_adm) then
       raise exception 'FAIL: an admin is listed among the students';
     end if;
@@ -2449,7 +2456,11 @@ begin
        or ad_row->>'email' <> 'rls-ad-' || ad_tag || '-1@example.test' or ad_row->>'full_name' <> 'Zed ' || ad_tag || ' Active' then
       raise exception 'FAIL: the active fixture plan is wrong or missing from the active list: %', ad_row;
     end if;
-    n := n + 2;
+    if (select array_agg(k order by k) from jsonb_object_keys(ad_row) k)
+       is distinct from array['email', 'ends_at', 'full_name', 'id', 'is_active', 'order_id', 'payment_id', 'plan_name', 'starts_at', 'status', 'student_id'] then
+      raise exception 'FAIL: a subscription row has other fields than expected: %', ad_row;
+    end if;
+    n := n + 3;
     -- The active list holds the one active plan of the fixture and none of the other four;
     -- the ended list holds those four (ended by date, cancelled in date, not started, and
     -- the old one of the active student) and each says it is not active.

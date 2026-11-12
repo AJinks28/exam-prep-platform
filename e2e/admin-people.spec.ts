@@ -19,6 +19,8 @@ import {
 // big (the database holds other people) and the checks stay exact.
 const DAY = 86_400_000;
 const tag = randomBytes(3).toString("hex");
+// A number for the reassign test that no other run or person is likely to hold.
+const NEW_DIGITS = `98${String(Math.floor(Math.random() * 1e8)).padStart(8, "0")}`;
 
 const SHAPES: Record<string, SubscriptionShape | null> = {
   none: null,
@@ -80,22 +82,28 @@ test.describe("admin students and subscriptions", () => {
   });
 
   test.afterAll(async () => {
+    // 34 users, a few calls each, to a database in another country: more than the default.
+    test.setTimeout(240_000);
     await runAll([
       async () => void (await adminContext?.close()),
       async () => void (await studentContext?.close()),
       async () => studentUser && (await deleteUser(admin, studentUser.id)),
       async () => adminUser && (await deleteUser(admin, adminUser.id)),
       async () => {
-        for (const user of [...Object.values(people), ...bulk]) {
-          await deleteUser(admin, user.id);
+        const everyone = [...Object.values(people), ...bulk];
+        for (let i = 0; i < everyone.length; i += 9) {
+          await Promise.all(
+            everyone.slice(i, i + 9).map((user) => deleteUser(admin, user.id)),
+          );
         }
       },
     ]);
   });
 
-  // Walks a list's pages until the text is on one (the lists hold other people too).
+  // Walks a list's pages until the text is on one, or the list ends (the lists hold other
+  // people too, so "not found" means every page was read, not that a page limit was hit).
   async function findOnPages(base: string, text: string | RegExp) {
-    for (let pageNumber = 1; pageNumber <= 12; pageNumber += 1) {
+    for (let pageNumber = 1; pageNumber <= 400; pageNumber += 1) {
       const url = `${base}${base.includes("?") ? "&" : "?"}page=${pageNumber}`;
       await adminPage.goto(url);
       const hit = adminPage.getByText(text).first();
@@ -165,6 +173,21 @@ test.describe("admin students and subscriptions", () => {
       // Whatever the answer, nothing changed.
       expect(replay.status()).toBeLessThan(500);
       expect(await mobileOf(victim.id)).toBe(original);
+
+      // The control that makes that mean something: the same captured request sent with the
+      // admin's session does change it, so the request is still valid and only the role
+      // stopped the student. Then the number is put back.
+      const asAdmin = await adminContext.request.post(captured.url(), {
+        headers: captured.headers(),
+        data: captured.postDataBuffer() ?? undefined,
+        maxRedirects: 0,
+      });
+      expect(asAdmin.status()).toBeLessThan(500);
+      expect(await mobileOf(victim.id)).toBeNull();
+      await admin
+        .from("profiles")
+        .update({ mobile: original })
+        .eq("id", victim.id);
     });
 
     test("a visitor who is not logged in is sent to log in", async ({
@@ -203,8 +226,9 @@ test.describe("admin students and subscriptions", () => {
         none: /No plan/,
         active: /Active until/,
         ended: /Not active \(last ended/,
-        cancelled: /Not active \(last ended/,
-        future: /Not active \(last ended/,
+        // Nothing has ended for these two: their end date is ahead.
+        cancelled: /Not active \(end date/,
+        future: /Not active \(end date/,
       };
       for (const [state, user] of Object.entries(people)) {
         const row = adminPage
@@ -329,7 +353,8 @@ test.describe("admin students and subscriptions", () => {
       await expect(row).toHaveCount(1);
       await expect(row).toContainText("Active");
       await expect(row).not.toContainText("Not active");
-      await expect(row).toContainText(/Payment e2e_/);
+      // The fixture plans have an order but no payment id yet, which the page says as it is.
+      await expect(row).toContainText(/Order e2e_/);
       await expect(row).toContainText(
         /\d{1,2} \w{3,4} \d{4} to \d{1,2} \w{3,4} \d{4}/,
       );
@@ -345,9 +370,9 @@ test.describe("admin students and subscriptions", () => {
 
     test("Not active lists ended, cancelled and not-started plans with the reason, and not the active one", async () => {
       for (const [state, reason] of [
-        ["ended", /Not active/],
+        ["ended", /Not active, ended/],
         ["cancelled", /Not active, cancelled/],
-        ["future", /Not active/],
+        ["future", /Not active, not started yet/],
       ] as const) {
         const hit = await findOnPages(
           "/admin/subscriptions?filter=ended",
@@ -369,7 +394,7 @@ test.describe("admin students and subscriptions", () => {
       ).toBeNull();
     });
 
-    test("All has the active and the not-active ones, newest end first, and a filter that is not known shows all", async () => {
+    test("All lists the active and the not-active plans, and a filter that is not known shows all", async () => {
       for (const state of ["active", "ended", "cancelled", "future"]) {
         expect(
           await findOnPages("/admin/subscriptions", people[state].email),
@@ -404,20 +429,22 @@ test.describe("admin students and subscriptions", () => {
     test("a new number is saved, a typed-with-spaces number is normalised, and the list shows it", async () => {
       const user = people.none;
       await openRow(user);
-      await input(user).fill("98765 43211");
+      await input(user).fill(
+        `${NEW_DIGITS.slice(0, 5)} ${NEW_DIGITS.slice(5)}`,
+      );
       await adminPage
         .getByRole("button", { name: "Save", exact: true })
         .click();
       await expect(adminPage.getByText("Saved.")).toBeVisible();
-      expect(await mobileOf(user.id)).toBe("+919876543211");
+      expect(await mobileOf(user.id)).toBe(`+91${NEW_DIGITS}`);
       await adminPage.goto(
         `/admin/students?q=${encodeURIComponent(user.email)}`,
       );
       await expect(
         adminPage.getByRole("listitem").filter({ hasText: user.email }),
-      ).toContainText("+919876543211");
+      ).toContainText(`+91${NEW_DIGITS}`);
       // Nobody else was touched.
-      expect(await mobileOf(people.active.id)).not.toBe("+919876543211");
+      expect(await mobileOf(people.active.id)).not.toBe(`+91${NEW_DIGITS}`);
     });
 
     test("an empty entry releases the number, which another student can then take", async () => {

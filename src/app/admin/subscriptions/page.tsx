@@ -5,6 +5,7 @@ import { loadSubscriptions } from "@/lib/admin/load-people";
 import {
   PAGE_SIZE,
   parseSubscriptionParams,
+  subscriptionReason,
   subscriptionsHref,
   type SubscriptionFilter,
 } from "@/lib/admin/people-list";
@@ -92,21 +93,22 @@ export default async function SubscriptionsPage(
                       : "bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200",
                   )}
                 >
-                  {row.is_active ? "Active" : "Not active"}
-                  {!row.is_active && row.status !== "active"
-                    ? `, ${row.status}`
-                    : ""}
+                  {row.is_active
+                    ? "Active"
+                    : `Not active, ${subscriptionReason(row)}`}
                 </span>
               </div>
               <p className="text-muted-foreground flex flex-wrap gap-x-4 gap-y-1 text-sm">
-                <span className="break-all">{row.email}</span>
+                <span className="break-all">{row.email ?? "No email"}</span>
                 <span>{row.plan_name}</span>
                 <span>
                   {formatDateIst(row.starts_at)} to {formatDateIst(row.ends_at)}
                 </span>
               </p>
               <p className="text-muted-foreground text-xs break-all">
-                Payment {row.payment_id ?? row.order_id}
+                {row.payment_id
+                  ? `Payment ${row.payment_id}`
+                  : `Order ${row.order_id}`}
               </p>
             </li>
           ))}

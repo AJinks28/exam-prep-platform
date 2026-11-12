@@ -110,7 +110,7 @@ export default async function StudentsPage(
                 </span>
               </div>
               <p className="text-muted-foreground flex flex-wrap gap-x-4 gap-y-1 text-sm">
-                <span className="break-all">{student.email}</span>
+                <span className="break-all">{student.email ?? "No email"}</span>
                 <span>{student.mobile ?? "No mobile number"}</span>
                 <span>Joined {formatDateIst(student.joined)}</span>
               </p>
