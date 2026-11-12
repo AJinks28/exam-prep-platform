@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { safeNextPath } from "@/lib/auth/redirect";
+import { homePath, safeNextPath } from "@/lib/auth/redirect";
 
 describe("safeNextPath", () => {
   it("keeps same-site relative paths", () => {
@@ -50,5 +50,29 @@ describe("safeNextPath", () => {
     "/..//evil.com",
   ])("rejects %j", (input) => {
     expect(safeNextPath(input)).toBe("/dashboard");
+  });
+});
+
+describe("homePath", () => {
+  it("sends a student to the dashboard and an admin to the console", () => {
+    expect(homePath("student")).toBe("/dashboard");
+    expect(homePath("admin")).toBe("/admin");
+  });
+
+  // What login does with it: a destination the visitor was already heading for wins,
+  // and only a missing or unsafe one falls back to the role's home.
+  it("is only a fallback: a safe next path still wins, an unsafe one does not", () => {
+    expect(safeNextPath("/subscribe", homePath("admin"))).toBe("/subscribe");
+    expect(safeNextPath("/admin/tests", homePath("student"))).toBe(
+      "/admin/tests",
+    );
+    expect(safeNextPath(undefined, homePath("admin"))).toBe("/admin");
+    expect(safeNextPath("", homePath("admin"))).toBe("/admin");
+    expect(safeNextPath("https://evil.example", homePath("admin"))).toBe(
+      "/admin",
+    );
+    expect(safeNextPath("//evil.example", homePath("admin"))).toBe("/admin");
+    expect(safeNextPath("/auth/signout", homePath("admin"))).toBe("/admin");
+    expect(safeNextPath(null, homePath("student"))).toBe("/dashboard");
   });
 });

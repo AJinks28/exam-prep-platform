@@ -11,7 +11,7 @@ import { createClient } from "@/lib/supabase/server";
 // link on another site pointing at it does nothing to a healthy session.
 //   no session            -> /login
 //   valid student device  -> /dashboard (nothing to do)
-//   admin                 -> /dashboard (admins have no device lock)
+//   admin                 -> /dashboard, which forwards to /admin (no device lock)
 //   no profile            -> sign out, /login
 //   device mismatch       -> sign out, /login with the other-device message
 // Sign-out is LOCAL: the default scope is global and would also end the session

@@ -25,13 +25,27 @@ export default async function StudentLayout({ children }: LayoutProps<"/">) {
           >
             {brand.name}
           </Link>
-          <nav aria-label="Student" className="flex items-center gap-1 text-sm">
-            <Link
-              href="/dashboard"
-              className="text-muted-foreground hover:text-foreground rounded px-2 py-2.5 max-md:inline-flex max-md:min-h-11 max-md:items-center"
-            >
-              Dashboard
-            </Link>
+          <nav
+            aria-label="Student"
+            className="flex flex-wrap items-center gap-1 text-sm"
+          >
+            {user?.role === "admin" ? (
+              // An admin who opens a student page needs a way back (they have no student
+              // dashboard, no plan and nothing to buy).
+              <Link
+                href="/admin"
+                className="text-muted-foreground hover:text-foreground rounded px-2 py-2.5 font-medium max-md:inline-flex max-md:min-h-11 max-md:items-center"
+              >
+                Admin console
+              </Link>
+            ) : (
+              <Link
+                href="/dashboard"
+                className="text-muted-foreground hover:text-foreground rounded px-2 py-2.5 max-md:inline-flex max-md:min-h-11 max-md:items-center"
+              >
+                Dashboard
+              </Link>
+            )}
             <Link
               href="/practice"
               className="text-muted-foreground hover:text-foreground rounded px-2 py-2.5 max-md:inline-flex max-md:min-h-11 max-md:items-center"
@@ -50,6 +64,16 @@ export default async function StudentLayout({ children }: LayoutProps<"/">) {
             >
               Bookmarks
             </Link>
+            {user?.role === "admin" ? null : (
+              // Where a student buys, and renews while a plan is still running (the
+              // dashboard prompts only appear once it has ended).
+              <Link
+                href="/subscribe"
+                className="text-muted-foreground hover:text-foreground rounded px-2 py-2.5 max-md:inline-flex max-md:min-h-11 max-md:items-center"
+              >
+                Plans
+              </Link>
+            )}
           </nav>
           <div className="ml-auto flex min-w-0 items-center gap-2">
             {user ? (

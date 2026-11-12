@@ -1,3 +1,9 @@
+// Where a signed-in user lands when they were not heading anywhere in particular: an admin
+// has no student dashboard (no plan, no numbers), their home is the console.
+export function homePath(role: "student" | "admin"): string {
+  return role === "admin" ? "/admin" : "/dashboard";
+}
+
 // Only same-site relative paths may be used as a post-login or post-confirm
 // destination. Anything else (absolute URLs, "//host", "/\host") could send a
 // user to an attacker's site after they log in.
