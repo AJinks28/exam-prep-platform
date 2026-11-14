@@ -90,13 +90,13 @@ export function PracticeSummary({
               key={item.id}
               className="space-y-2 rounded-lg border p-3 text-sm"
             >
-              <p className="whitespace-pre-line">
+              <p className="break-words whitespace-pre-line">
                 <span className="font-medium">{item.position}.</span>{" "}
                 {item.stem}
               </p>
               {item.reveal ? (
                 <>
-                  <p>
+                  <p className="break-words">
                     <span className="font-medium">
                       {item.reveal.isCorrect ? "Correct" : "Incorrect"}.
                     </span>{" "}
@@ -104,12 +104,12 @@ export function PracticeSummary({
                     {optionText(item, item.reveal.selected)}
                   </p>
                   {item.reveal.isCorrect ? null : (
-                    <p>
+                    <p className="break-words">
                       Correct answer: {item.reveal.correctOption}.{" "}
                       {optionText(item, item.reveal.correctOption)}
                     </p>
                   )}
-                  <p className="text-muted-foreground whitespace-pre-line">
+                  <p className="text-muted-foreground break-words whitespace-pre-line">
                     {item.reveal.explanation}
                   </p>
                   {keyChangedSince(item.reveal) ? (

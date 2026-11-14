@@ -53,7 +53,9 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Log in</CardTitle>
+        <CardTitle>
+          <h1>Log in</h1>
+        </CardTitle>
         <CardDescription>
           Welcome back. Log in to continue your preparation.
         </CardDescription>

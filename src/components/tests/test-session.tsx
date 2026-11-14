@@ -385,8 +385,11 @@ export function TestSession({
         >
           Question {index + 1} of {questions.length}
         </p>
-        <p className="font-medium whitespace-pre-line">{question.stem}</p>
-        <fieldset className="space-y-2">
+        <p className="font-medium break-words whitespace-pre-line">
+          {question.stem}
+        </p>
+        {/* min-w-0: see the practice session; a fieldset grows with an unbroken word. */}
+        <fieldset className="min-w-0 space-y-2">
           <legend className="sr-only">Options</legend>
           {question.options.map((option) => (
             <label
@@ -404,7 +407,7 @@ export function TestSession({
                 onChange={() => change(question.id, { selected: option.key })}
                 className="mt-0.5 size-4"
               />
-              <span>
+              <span className="min-w-0 break-words">
                 <span className="font-medium">{option.key}.</span> {option.text}
               </span>
             </label>

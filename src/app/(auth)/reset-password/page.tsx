@@ -14,7 +14,9 @@ export default function ResetPasswordPage() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Set a new password</CardTitle>
+        <CardTitle>
+          <h1>Set a new password</h1>
+        </CardTitle>
         <CardDescription>
           Choose a new password for your account. You will be signed out of all
           devices.

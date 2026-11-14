@@ -98,7 +98,9 @@ export default async function BookmarksPage() {
                       </span>
                       <span className="capitalize">{question.difficulty}</span>
                     </p>
-                    <p className="whitespace-pre-line">{question.stem}</p>
+                    <p className="break-words whitespace-pre-line">
+                      {question.stem}
+                    </p>
                   </div>
                 ) : (
                   <p className="text-muted-foreground text-sm">
