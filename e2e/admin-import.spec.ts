@@ -147,7 +147,11 @@ test.describe("bulk upload", () => {
     const body = await response.body();
     // The byte order mark makes Excel read the file as UTF-8.
     expect([...body.subarray(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
-    const lines = body.toString("utf8").replace(/^﻿/, "").trim().split(/\r?\n/);
+    const lines = body
+      .toString("utf8")
+      .replace(new RegExp(`^${String.fromCharCode(0xfeff)}`), "")
+      .trim()
+      .split(/\r?\n/);
     expect(lines[0]).toBe(HEADER);
     expect(lines).toHaveLength(3);
   });
@@ -221,7 +225,8 @@ test.describe("bulk upload", () => {
       line(good(16, { correct_option: "E" })), // row 9: option E has no text
       line(good(17, { option_b: "Alpha" })), // row 10: option B repeats A
       "", // row 11: a blank line is skipped, but it still counts as a row
-      line(good(18, { status: "draft" })), // row 12: valid
+      line(good(18, { status: "draft" })), // row 12: valid, right after the blank line
+      line(good(19, { subject: "Another missing subject" })), // row 13: its number is pinned
     ];
     const buffer = csv(rows);
     await choose({ name: "mistakes.csv", buffer });
@@ -229,7 +234,7 @@ test.describe("bulk upload", () => {
 
     const status = page.getByRole("status").filter({ hasText: /rows? read/ });
     await expect(status).toContainText(
-      "10 rows read: 2 ready to import, 8 rows with problems",
+      "11 rows read: 2 ready to import, 9 rows with problems",
     );
     await expect(status).toContainText(
       "1 will be published and 1 saved as draft",
@@ -253,6 +258,10 @@ test.describe("bulk upload", () => {
     await expect(problem(8)).toContainText("Enter an explanation.");
     await expect(problem(9)).toContainText("Option E is empty");
     await expect(problem(10)).toContainText("Same as option A.");
+    // The row after the blank line keeps the spreadsheet's number: 13, not 12.
+    await expect(problem(13)).toContainText(
+      'Unknown subject "Another missing subject"',
+    );
     // The valid rows and the skipped blank line are not problems.
     for (const row of [2, 11, 12]) {
       await expect(problem(row), `row ${row}`).toHaveCount(0);
@@ -262,7 +271,7 @@ test.describe("bulk upload", () => {
     const done = page
       .getByRole("status")
       .filter({ hasText: "Imported 2 questions." });
-    await expect(done).toContainText("8 rows with problems were skipped");
+    await expect(done).toContainText("9 rows with problems were skipped");
 
     const stems = (await storedImports()).map((q) => q.stem);
     expect(stems).toEqual(

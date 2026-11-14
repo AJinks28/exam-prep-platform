@@ -23,7 +23,10 @@ test.describe("admin content", () => {
   test.beforeAll(async ({ browser }) => {
     admin = adminClient();
     adminUser = await createUser(admin, { role: "admin" });
-    reporter = await createUser(admin, { plan: "none" });
+    reporter = await createUser(admin, {
+      plan: "none",
+      label: `reporter-${Math.random().toString(16).slice(2, 8)}`,
+    });
     world = await createWorld(admin, 4);
     const session = await openSession(browser, adminUser);
     page = session.page;
@@ -37,10 +40,11 @@ test.describe("admin content", () => {
       async () => closeSession && (await closeSession()),
       async () => {
         // The world's subject and the ones the pages made, all named after the tag.
-        const { data } = await admin
+        const { data, error } = await admin
           .from("subjects")
           .select("id")
           .like("name", `${NAME_PREFIX}${world?.tag ?? "none"}%`);
+        if (error) throw new Error(`finding the subjects: ${error.code}`);
         for (const subject of data ?? []) await deleteWorld(admin, subject.id);
       },
       async () => reporter && (await deleteUser(admin, reporter.id)),

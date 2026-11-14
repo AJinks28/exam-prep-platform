@@ -84,7 +84,7 @@ test.describe("practice start modes, results and the dashboard", () => {
         subject_id: world.subjectId,
         chapter_id: world.chapterId,
         duration_minutes: 10,
-        question_count: 4,
+        question_count: 6,
         is_published: true,
       })
       .select("id, title")
@@ -219,23 +219,34 @@ test.describe("practice start modes, results and the dashboard", () => {
       await expect(page).toHaveURL(/\/attempts\/[0-9a-f-]{36}$/);
       await expect(page.getByRole("timer")).toHaveText(/^\d+:\d\d(:\d\d)?$/);
 
-      const first = await shownQuestion(page, world.tag);
-      await pick(q(first).correct);
-      shown.push({ n: first, answer: q(first).correct });
-
-      await page.getByRole("button", { name: /^Question 2,/ }).click();
-      const second = await shownQuestion(page, world.tag);
-      await pick(q(second).correct);
-      shown.push({ n: second, answer: q(second).correct });
-
-      await page.getByRole("button", { name: /^Question 3,/ }).click();
-      const third = await shownQuestion(page, world.tag);
-      await pick(q(third).wrong);
-      shown.push({ n: third, answer: q(third).wrong });
-
-      await page.getByRole("button", { name: /^Question 4,/ }).click();
-      const fourth = await shownQuestion(page, world.tag);
-      shown.push({ n: fourth, answer: null });
+      // Positions 1 to 3 right, 4 and 5 wrong, 6 skipped: correct 3, incorrect 2 and
+      // skipped 1 all differ, so a page that swapped two figures would be noticed.
+      const plan = [
+        "right",
+        "right",
+        "right",
+        "wrong",
+        "wrong",
+        "skip",
+      ] as const;
+      for (const [index, what] of plan.entries()) {
+        if (index > 0) {
+          await page
+            .getByRole("button", {
+              name: new RegExp(`^Question ${index + 1},`),
+            })
+            .click();
+        }
+        const n = await shownQuestion(page, world.tag);
+        const answer =
+          what === "right"
+            ? q(n).correct
+            : what === "wrong"
+              ? q(n).wrong
+              : null;
+        if (answer) await pick(answer);
+        shown.push({ n, answer });
+      }
 
       await page
         .getByRole("button", { name: "Submit test", exact: true })
@@ -245,7 +256,7 @@ test.describe("practice start modes, results and the dashboard", () => {
         .click();
       await expect(page).toHaveURL(/\/results\/[0-9a-f-]{36}$/);
       attemptId = new URL(page.url()).pathname.split("/").pop() as string;
-      expect(new Set(shown.map((s) => s.n)).size).toBe(4);
+      expect(new Set(shown.map((s) => s.n)).size).toBe(6);
     });
 
     const figure = (label: string) =>
@@ -262,30 +273,37 @@ test.describe("practice start modes, results and the dashboard", () => {
         testRow.title,
       );
       await expect(page.getByText("Score").locator("..")).toContainText(
-        "2 of 4",
+        "3 of 6",
       );
       // Every figure differs from the others, so swapping two of them is noticed.
-      await expect(figure("Correct")).toHaveText("2");
-      await expect(figure("Incorrect")).toHaveText("1");
+      await expect(figure("Correct")).toHaveText("3");
+      await expect(figure("Incorrect")).toHaveText("2");
       await expect(figure("Skipped")).toHaveText("1");
-      await expect(figure("Accuracy")).toHaveText("66.7%");
+      await expect(figure("Accuracy")).toHaveText("60%");
 
       const attempt = await latestAttempt(admin, student.id);
       expect(attempt).toMatchObject({
         id: attemptId,
         status: "submitted",
-        correct_count: 2,
-        incorrect_count: 1,
+        correct_count: 3,
+        incorrect_count: 2,
         skipped_count: 1,
-        total_questions: 4,
+        total_questions: 6,
       });
     });
 
     test("every question is reviewed with its state, difficulty, key, the student's answer and the explanation (AC-TEST-06)", async () => {
       await page.goto(`/results/${attemptId}`);
       const items = page.locator("main ol > li");
-      await expect(items).toHaveCount(4);
-      const states = ["Correct", "Correct", "Incorrect", "Skipped"];
+      await expect(items).toHaveCount(6);
+      const states = [
+        "Correct",
+        "Correct",
+        "Correct",
+        "Incorrect",
+        "Incorrect",
+        "Skipped",
+      ];
       for (const [index, entry] of shown.entries()) {
         const item = items.nth(index);
         const question = q(entry.n);
@@ -325,6 +343,8 @@ test.describe("practice start modes, results and the dashboard", () => {
       expect(rows.map((row) => row.is_correct)).toEqual([
         true,
         true,
+        true,
+        false,
         false,
         null,
       ]);
@@ -344,7 +364,7 @@ test.describe("practice start modes, results and the dashboard", () => {
       expect(await bookmarkCount(admin, student.id)).toBe(1);
 
       await page
-        .getByRole("button", { name: "Report question 3", exact: true })
+        .getByRole("button", { name: "Report question 4", exact: true })
         .click();
       await page
         .getByLabel("What is wrong with this question?")
@@ -353,7 +373,7 @@ test.describe("practice start modes, results and the dashboard", () => {
       await expect(page.getByText("You reported this question")).toBeVisible();
       const reports = await openReports(admin, student.id);
       expect(reports).toHaveLength(1);
-      expect(reports[0].question_id).toBe(q(shown[2].n).id);
+      expect(reports[0].question_id).toBe(q(shown[3].n).id);
 
       // Both survive a reload, and the bookmark is on the bookmarks page.
       await page.reload();
@@ -376,7 +396,7 @@ test.describe("practice start modes, results and the dashboard", () => {
       const answered = rows.filter((row) => row.selected_option !== null);
       const correct = rows.filter((row) => row.is_correct === true).length;
       const incorrect = rows.filter((row) => row.is_correct === false).length;
-      expect(answered).toHaveLength(3);
+      expect(answered).toHaveLength(5);
 
       const tile = (label: string) =>
         page
@@ -392,24 +412,24 @@ test.describe("practice start modes, results and the dashboard", () => {
         `${Math.round((correct / (correct + incorrect)) * 1000) / 10}%`,
       );
 
-      // Progress in the world's subject: three distinct questions answered of the eight
+      // Progress in the world's subject: five distinct questions answered of the eight
       // published ones (six in chapter A, two in chapter B; the draft does not count).
       const subject = page
         .getByRole("region", { name: "Subjects", exact: true })
         .getByRole("listitem")
         .filter({ hasText: world.subjectName });
-      await expect(subject).toContainText("37.5%");
-      await expect(subject).toContainText("(3 of 8)");
+      await expect(subject).toContainText("62.5%");
+      await expect(subject).toContainText("(5 of 8)");
       await expect(
         page.getByRole("progressbar", {
           name: `${world.subjectName} progress`,
         }),
-      ).toHaveAttribute("aria-valuenow", "37");
+      ).toHaveAttribute("aria-valuenow", "62");
 
       // The test is listed with its score and a link to the result.
       const recent = page.getByRole("region", { name: "Recent tests" });
       await expect(recent).toContainText(testRow.title);
-      await expect(recent).toContainText("2 of 4 correct (66.7% accuracy)");
+      await expect(recent).toContainText("3 of 6 correct (60% accuracy)");
       await expect(
         recent.getByRole("link", { name: "Result" }),
       ).toHaveAttribute("href", `/results/${attemptId}`);
@@ -420,8 +440,6 @@ test.describe("practice start modes, results and the dashboard", () => {
       await expect(
         page.getByRole("region", { name: "Bookmarks" }),
       ).toContainText("1 saved question");
-      // The title carries the suite's name, so it is the student's own test here.
-      expect(testRow.title.startsWith(NAME_PREFIX)).toBe(true);
     });
 
     test("another student gets no page for these results", async ({

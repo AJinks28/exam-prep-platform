@@ -67,7 +67,9 @@ test.describe("homepage: a visitor", () => {
   test.afterAll(async () => {
     await runAll([
       async () => {
-        if (planId) await admin.from("plans").delete().eq("id", planId);
+        if (!planId) return;
+        const { error } = await admin.from("plans").delete().eq("id", planId);
+        if (error) throw new Error(`deleting the plan: ${error.code}`);
       },
       async () => world && (await deleteWorld(admin, world.subjectId)),
     ]);
@@ -152,8 +154,11 @@ test.describe("homepage: a visitor", () => {
     await expect(menu).toHaveCount(0);
     await expect(open).not.toHaveAttribute("aria-controls", /.+/);
 
-    await open.click();
-    await expect(menu).toBeVisible();
+    // A tap before React has attached its handlers does nothing: tap again until it opens.
+    await expect(async () => {
+      await open.click();
+      await expect(menu).toBeVisible({ timeout: 1000 });
+    }).toPass();
     await expect(menu.getByRole("link")).toHaveText(
       navLinks.map((link) => link.label),
     );

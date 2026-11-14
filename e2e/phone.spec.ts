@@ -28,6 +28,8 @@ import {
 // the problem (practice, the admin header).
 // The tests run in order and share fixtures: run the whole file, not one test of it.
 const WIDTHS = [320, 360, 390] as const;
+const LONG_STEM_WORD = "Averyveryverylongwordwithnobreaksatall";
+const LONG_OPTION_WORD = "Unbrokenoptiontextwithoutanyspaces";
 
 // Page patterns, as the folder names under src/app (route groups removed).
 const COVERED: string[] = [];
@@ -54,7 +56,6 @@ test.describe("every page fits a phone", () => {
   let resultsUrl = "";
 
   async function check(on: Page, pattern: string, path: string) {
-    COVERED.push(pattern);
     for (const width of WIDTHS) {
       await on.setViewportSize({ width, height: 800 });
       const response = await on.goto(path);
@@ -64,6 +65,8 @@ test.describe("every page fits a phone", () => {
         0,
       );
     }
+    // Marked as covered only once every width has passed.
+    COVERED.push(pattern);
   }
 
   test.beforeAll(async ({ browser }) => {
@@ -73,42 +76,46 @@ test.describe("every page fits a phone", () => {
     // A long, unbroken word in every stem and in option A: the usual way a page is pushed
     // wide. Every question has it, so whichever ones a session draws, it is shown.
     for (const question of world.questions) {
-      await admin
+      const longText = await admin
         .from("questions")
         .update({
-          stem: `${question.stem} ${"Averyveryverylongwordwithnobreaksatall".repeat(6)} ${"and a long sentence that keeps going ".repeat(6)}`,
+          stem: `${question.stem} ${LONG_STEM_WORD.repeat(6)} ${"and a long sentence that keeps going ".repeat(6)}`,
           options: ["A", "B", "C", "D"].map((key) => ({
             key,
             text:
               key === "A"
-                ? `Option A of question ${question.n} ${"Unbrokenoptiontextwithoutanyspaces".repeat(6)}`
+                ? `Option A of question ${question.n} ${LONG_OPTION_WORD.repeat(6)}`
                 : `Option ${key} of question ${question.n}`,
           })),
         })
         .eq("id", question.id);
+      expect(longText.error, "making the stem long").toBeNull();
     }
     // Also a long explanation (shown after an answer, in the review and on the summary).
     for (const question of world.questions) {
-      await admin
+      const longExplanation = await admin
         .from("question_solutions")
         .update({
           explanation: `${world.marker} #${question.n} ${"Anexplanationwordthatnevergetsabreakanywhere".repeat(6)}`,
         })
         .eq("question_id", question.id);
+      expect(longExplanation.error, "making the explanation long").toBeNull();
     }
     student = await createUser(admin);
     adminUser = await createUser(admin, { role: "admin" });
     resetUser = await createUser(admin, { plan: "none", label: "reset" });
     // A bookmark, so the bookmarks page has a long question on it.
-    await admin
+    const bookmark = await admin
       .from("bookmarks")
       .insert({ user_id: student.id, question_id: world.questions[0].id });
+    expect(bookmark.error, "bookmarking").toBeNull();
     // A report for the admin's list.
-    await admin.from("question_reports").insert({
+    const report = await admin.from("question_reports").insert({
       question_id: world.questions[1].id,
       user_id: student.id,
       reason: "A long reason ".repeat(40),
     });
+    expect(report.error, "reporting").toBeNull();
 
     const s = await openSession(browser, student);
     const a = await openSession(browser, adminUser);
@@ -193,6 +200,9 @@ test.describe("every page fits a phone", () => {
     await page.getByRole("button", { name: "Start practice" }).click();
     await expect(page).toHaveURL(/\/practice\/[0-9a-f-]{36}$/);
     practiceUrl = new URL(page.url()).pathname;
+    // The long words are really on the page, so the width checks below are not vacuous.
+    await expect(page.locator("main")).toContainText(LONG_STEM_WORD);
+    await expect(page.locator("main")).toContainText(LONG_OPTION_WORD);
     await check(page, "(student)/practice/[attemptId]", practiceUrl);
 
     // After an answer is checked: the explanation is on the page.
@@ -241,6 +251,8 @@ test.describe("every page fits a phone", () => {
       .click();
     await expect(page).toHaveURL(/\/results\/[0-9a-f-]{36}$/);
     resultsUrl = new URL(page.url()).pathname;
+    await expect(page.locator("main")).toContainText(LONG_STEM_WORD);
+    await expect(page.locator("main")).toContainText(LONG_OPTION_WORD);
     await check(page, "(student)/results/[attemptId]", resultsUrl);
   });
 
