@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -64,7 +65,8 @@ type State =
   | { kind: "confirm-failed"; message: string }
   | { kind: "signed-out"; paymentId: string }
   | { kind: "done"; endsAt: string }
-  | { kind: "error"; message: string };
+  // paymentId: set when money may have been taken (the page then points to /contact, OQ-23).
+  | { kind: "error"; message: string; paymentId?: string };
 
 const START_FAILED = "We could not start the payment. Please try again.";
 const CONFIRM_FAILED =
@@ -149,7 +151,8 @@ export function BuyButton({
         paid.current = null;
         setState({
           kind: "error",
-          message: `${errorText(data, "The payment could not be confirmed.")} If money was taken, keep this payment id and contact us: ${result.razorpay_payment_id}.`,
+          message: errorText(data, "The payment could not be confirmed."),
+          paymentId: result.razorpay_payment_id,
         });
         return;
       }
@@ -268,6 +271,16 @@ export function BuyButton({
       {state.kind === "error" ? (
         <p role="alert" className="text-destructive text-sm">
           {state.message}
+          {state.paymentId ? (
+            <>
+              {" "}
+              If money was taken, keep this payment id and{" "}
+              <Link href="/contact" className="underline">
+                contact us
+              </Link>
+              : {state.paymentId}.
+            </>
+          ) : null}
         </p>
       ) : null}
       {state.kind === "signed-out" ? (
@@ -275,7 +288,11 @@ export function BuyButton({
           <p role="alert" className="text-destructive text-sm">
             You were signed out before your payment could be confirmed. Your
             payment was received. Log in again, and if your plan is not active
-            then, keep this payment id and contact us: {state.paymentId}.
+            then, keep this payment id and{" "}
+            <Link href="/contact" className="underline">
+              contact us
+            </Link>
+            : {state.paymentId}.
           </p>
           <Button
             variant="outline"
