@@ -60,6 +60,7 @@ export async function register(
       "password",
       "confirmPassword",
       "referralCode",
+      "acceptTerms",
     ]),
   );
   if (!parsed.success) return invalid(parsed.error);

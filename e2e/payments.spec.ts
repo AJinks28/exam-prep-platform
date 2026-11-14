@@ -624,9 +624,40 @@ test.describe("payments", () => {
         .filter({ hasText: "signed out before your payment" });
       await expect(alert).toBeVisible();
       await expect(alert).toContainText(/pay_e2e_[0-9a-f]+/);
+      // "contact us" leads to the contact page (OQ-23).
+      await expect(
+        alert.getByRole("link", { name: "contact us" }),
+      ).toHaveAttribute("href", "/contact");
       await expect(
         page.getByRole("button", { name: "Log in again" }),
       ).toBeVisible();
+      expect(attempts).toBe(1);
+    });
+
+    test("a confirmation the server refuses shows the payment id and a link to the contact page", async () => {
+      await openWithOrder("pay");
+      let attempts = 0;
+      await page.route("**/api/payments/verify", async (route) => {
+        attempts += 1;
+        await route.fulfill({
+          status: 409,
+          contentType: "application/json",
+          body: JSON.stringify({ error: "This payment cannot be confirmed." }),
+        });
+      });
+      await buy().click();
+      const alert = page
+        .getByRole("alert")
+        .filter({ hasText: "This payment cannot be confirmed." });
+      await expect(alert).toBeVisible();
+      await expect(alert).toContainText(
+        "If money was taken, keep this payment id",
+      );
+      await expect(alert).toContainText(/pay_e2e_[0-9a-f]+/);
+      await expect(
+        alert.getByRole("link", { name: "contact us" }),
+      ).toHaveAttribute("href", "/contact");
+      // A refusal is final: nothing is repeated.
       expect(attempts).toBe(1);
     });
 

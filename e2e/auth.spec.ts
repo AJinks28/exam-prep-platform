@@ -160,4 +160,61 @@ test.describe("auth", () => {
     ).toBeVisible();
     await expect(page).toHaveURL(/\/register/);
   });
+
+  // OQ-26, DEC-68. Nothing here submits a valid registration, so no account is made.
+  test("registration needs the terms box, and links to both pages", async ({
+    page,
+  }) => {
+    await page.goto("/register");
+    for (const [name, href] of [
+      ["Terms & Conditions", "/terms"],
+      ["Privacy Policy", "/privacy"],
+    ] as const) {
+      const link = page.getByRole("link", { name, exact: true });
+      await expect(link).toHaveAttribute("href", href);
+      // A new tab, so what was typed stays in the form.
+      await expect(link).toHaveAttribute("target", "_blank");
+    }
+
+    const suffix = Math.random().toString(16).slice(2, 10);
+    const fill = async (email: string) => {
+      await page.getByLabel("Full name", { exact: true }).fill("Box Tester");
+      await page.getByLabel("Email", { exact: true }).fill(email);
+      await page
+        .getByLabel("Mobile number", { exact: true })
+        .fill("9000012345");
+      await page.getByLabel("Password", { exact: true }).fill("password-1234");
+      await page
+        .getByLabel("Confirm password", { exact: true })
+        .fill("password-1234");
+    };
+    const box = page.getByRole("checkbox", { name: /I accept the/ });
+    const message = page.getByText(
+      "Accept the Terms & Conditions and the Privacy Policy to register.",
+    );
+    const submit = page.getByRole("button", { name: "Create account" });
+
+    // Everything valid, box not ticked: refused on the box alone, and nothing is created.
+    await fill(`e2e-box-${suffix}@example.test`);
+    await expect(box).not.toBeChecked();
+    await submit.click();
+    await expect(message).toBeVisible();
+    await expect(box).toHaveAttribute("aria-invalid", "true");
+    await expect(page.getByText("Check your email")).toHaveCount(0);
+    await expect(page.getByText("Enter a valid email address.")).toHaveCount(0);
+
+    // Box ticked, one field wrong: the field is refused and the box is not. This proves
+    // the server reads the box (an action that never read it would refuse every time).
+    await box.check();
+    await page.getByLabel("Email", { exact: true }).fill("not-an-email");
+    await page.getByLabel("Password", { exact: true }).fill("password-1234");
+    await page
+      .getByLabel("Confirm password", { exact: true })
+      .fill("password-1234");
+    await submit.click();
+    await expect(page.getByText("Enter a valid email address.")).toBeVisible();
+    await expect(message).toHaveCount(0);
+    // A failed field does not make the student tick the box again.
+    await expect(box).toBeChecked();
+  });
 });

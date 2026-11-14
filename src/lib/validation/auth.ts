@@ -39,6 +39,14 @@ const referralCode = z
   .transform((value) => (value === "" ? undefined : value))
   .optional();
 
+// The box on the register form (OQ-26, DEC-68). A browser sends "on" for a ticked
+// checkbox and nothing for an unticked one, so anything but "on" is refused.
+const ACCEPT_TERMS_MESSAGE =
+  "Accept the Terms & Conditions and the Privacy Policy to register.";
+const acceptTerms = z
+  .string(ACCEPT_TERMS_MESSAGE)
+  .refine((value) => value === "on", { message: ACCEPT_TERMS_MESSAGE });
+
 export const registerSchema = z
   .object({
     fullName: z
@@ -51,6 +59,7 @@ export const registerSchema = z
     password,
     confirmPassword: z.string(),
     referralCode,
+    acceptTerms,
   })
   .refine((data) => data.password === data.confirmPassword, {
     path: ["confirmPassword"],

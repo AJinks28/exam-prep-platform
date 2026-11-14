@@ -2,7 +2,7 @@
 
 A walkthrough for presenting the platform to the client: how to prepare, what to show and in which order, and what is not built yet. It takes about 25 minutes. Rehearse it once the day before.
 
-What exists is the student side (register, log in, practice, take timed tests, see results, a dashboard, bookmarks, reporting a question) and the admin side (subjects, chapters, questions, bulk upload, tests, reported questions). Payments, the email sender, the static pages and the admin figures are the next phase: see "Not built yet" at the end and say so plainly when it comes up.
+What exists is the student side (register, log in, practice, take timed tests, see results, a dashboard, bookmarks, reporting a question) and the admin side (subjects, chapters, questions, bulk upload, tests, reported questions). Payments, the email sender and the admin figures are the next phase: see "Not built yet" at the end and say so plainly when it comes up.
 
 ## Before the demo
 
@@ -98,7 +98,7 @@ Say these before they are noticed:
 
 - **Payments.** There is no way to buy a plan yet. The "Choose plan" buttons lead to the registration page when logged out, and to the plans page when logged in. Buying works in Razorpay test mode only, once the keys are set; the prices shown are placeholders.
 - **Emails.** Sign-up verification and password-reset emails are not working until an email sending account is set up. A new account cannot be completed by email.
-- **Terms, Privacy, Refund and Cancellation, Disclaimer, Contact and Copyright pages.** The footer links show "page not found".
+- **Terms, Privacy, Refund and Cancellation, Disclaimer, Contact and Copyright pages.** The footer links open six pages, but their text is template text for the client and their legal adviser to review (each page says so), and the contact details are placeholders ("[to be provided]") until the client supplies them.
 - **Home page text and brand.** Testimonials, FAQ, tips and the platform name and logo are placeholders until the client supplies them.
 - **Admin figures.** The overview shows the platform's figures and each test's results. They are computed from the database on every load, and a test a student walked away from counts as timed out only when that student next opens the site (the page says so).
 - **Hardening before launch.** Sign-up abuse protection, a full test pass and a security review are planned before the live release.

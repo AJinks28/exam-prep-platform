@@ -14,7 +14,46 @@ const valid = {
   password: "password1",
   confirmPassword: "password1",
   referralCode: "  REF 1 ",
+  acceptTerms: "on",
 };
+
+describe("registerSchema: the terms box (OQ-26)", () => {
+  it("accepts a ticked box, which a browser sends as on", () => {
+    expect(
+      registerSchema.safeParse({ ...valid, acceptTerms: "on" }).success,
+    ).toBe(true);
+  });
+
+  it.each([
+    ["missing (an unticked box sends nothing)", undefined],
+    ["empty", ""],
+    ["off", "off"],
+    ["true", "true"],
+    ["On, in capitals", "ON"],
+  ])("refuses a box that is %s, with a message on the box", (_label, value) => {
+    const result = registerSchema.safeParse({ ...valid, acceptTerms: value });
+    expect(result.success).toBe(false);
+    if (!result.success) {
+      expect(result.error.flatten().fieldErrors.acceptTerms?.[0]).toMatch(
+        /Accept the Terms/,
+      );
+    }
+  });
+
+  it("reports the box with the other errors, not instead of them", () => {
+    const result = registerSchema.safeParse({
+      ...valid,
+      email: "nope",
+      acceptTerms: undefined,
+    });
+    expect(result.success).toBe(false);
+    if (!result.success) {
+      const fields = result.error.flatten().fieldErrors;
+      expect(fields.email).toBeDefined();
+      expect(fields.acceptTerms).toBeDefined();
+    }
+  });
+});
 
 describe("registerSchema", () => {
   it("trims and normalises a valid registration", () => {
