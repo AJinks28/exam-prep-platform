@@ -33,7 +33,7 @@ const platform = brand.name;
 const terms: LegalPageContent = {
   title: "Terms & Conditions",
   description: `The terms for using ${platform}.`,
-  intro: `These terms apply when you register for, subscribe to or use ${platform} (the platform). Using the platform means you accept them. [Client to confirm: the legal name of the operator, and a consent line with links to these pages on the register page.]`,
+  intro: `These terms apply when you register for, subscribe to or use ${platform} (the platform). By creating an account you accept them: you confirm this by ticking a box on the register page, which links to these terms and to the Privacy Policy. [Client to confirm: the legal name of the operator.]`,
   blocks: [
     {
       heading: "Your account",

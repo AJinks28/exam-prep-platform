@@ -6,6 +6,7 @@ import { FormField } from "@/components/auth/form-field";
 import { useSavedFields } from "@/components/auth/use-saved-fields";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
 import { register } from "@/lib/auth/actions";
 
 export function RegisterForm() {
@@ -15,6 +16,7 @@ export function RegisterForm() {
     "email",
     "mobile",
     "referralCode",
+    "acceptTerms",
   ]);
   const errors = state && !state.ok ? state.fieldErrors : undefined;
 
@@ -84,6 +86,50 @@ export function RegisterForm() {
         defaultValue={saved.referralCode}
         errors={errors?.referralCode}
       />
+      <div className="space-y-2">
+        <div className="flex items-start gap-2">
+          <input
+            id="acceptTerms"
+            name="acceptTerms"
+            type="checkbox"
+            required
+            defaultChecked={saved.acceptTerms === "on"}
+            aria-invalid={errors?.acceptTerms?.length ? true : undefined}
+            aria-describedby={
+              errors?.acceptTerms?.length ? "acceptTerms-error" : undefined
+            }
+            className="mt-0.5 size-4 shrink-0"
+          />
+          <Label htmlFor="acceptTerms" className="font-normal leading-snug">
+            <span>
+              I accept the{" "}
+              <Link
+                href="/terms"
+                target="_blank"
+                rel="noopener"
+                className="underline"
+              >
+                Terms &amp; Conditions
+              </Link>{" "}
+              and the{" "}
+              <Link
+                href="/privacy"
+                target="_blank"
+                rel="noopener"
+                className="underline"
+              >
+                Privacy Policy
+              </Link>{" "}
+              (both open in a new tab).
+            </span>
+          </Label>
+        </div>
+        {errors?.acceptTerms?.length ? (
+          <p id="acceptTerms-error" className="text-destructive text-sm">
+            {errors.acceptTerms[0]}
+          </p>
+        ) : null}
+      </div>
       {state && !state.ok ? (
         <Alert variant="destructive">
           <AlertDescription>{state.error}</AlertDescription>

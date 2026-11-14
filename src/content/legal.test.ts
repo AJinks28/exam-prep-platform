@@ -132,6 +132,7 @@ describe("the template-text rule (DEC-67)", () => {
   it("keeps the wording of the facts DEC-67 lists (the wording only: the next test checks the code)", () => {
     const terms = textOf(legalPages.terms);
     expect(terms).toMatch(/one device at a time/i);
+    expect(terms).toMatch(/ticking a box on the register page/i);
     expect(terms).toMatch(/Razorpay/);
     expect(terms).toMatch(/not received or stored by the platform/i);
 
@@ -215,6 +216,21 @@ describe("the pages still match the code they describe (DEC-67)", () => {
     expect(
       [...hosts].filter((host) => !/^localhost$|razorpay\.com$/.test(host)),
     ).toEqual([]);
+  });
+
+  it("has the box the Terms describe: the register form links both pages and sends the box", () => {
+    const form = readFileSync(
+      join(process.cwd(), "src/components/auth/register-form.tsx"),
+      "utf8",
+    );
+    expect(form).toContain('href="/terms"');
+    expect(form).toContain('href="/privacy"');
+    expect(form).toContain('name="acceptTerms"');
+    const action = readFileSync(
+      join(process.cwd(), "src/lib/auth/actions.ts"),
+      "utf8",
+    );
+    expect(action).toContain('"acceptTerms"');
   });
 
   it("sets the cookies the privacy page describes: httpOnly, and the device cookie for about 13 months", () => {
