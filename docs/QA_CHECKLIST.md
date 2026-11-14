@@ -436,7 +436,7 @@ Not covered by the suite (as of Week 4; the admin console, the dashboard, the up
 
 ## Week 5 QA pass (W5-02), 2026-11-14 (DEC-69)
 
-How it was done: every acceptance criterion of section 18 was walked against the committed evidence; where the only evidence was a manual run from Weeks 1 to 3 (never repeated after later changes to shared pages), a committed browser spec was written, broken on purpose, and fixed or recorded. The numbers: 524 unit tests in 35 files; the RLS proof, 437 checks, passed twice; the browser suite lists 202 tests in 18 files and the whole of it except the webhook spec (21 tests, which needs `RAZORPAY_WEBHOOK_SECRET`) passed, 181 of 181 in 18.4 minutes against the owner's dev server (2026-11-14, after the product fixes below); the five specs changed after that run were run again together, 58 of 58; the checks in a clean clone of this branch passed (AC-QA-04, below).
+How it was done: every acceptance criterion of section 18 was walked against the committed evidence; where the only evidence was a manual run from Weeks 1 to 3 (never repeated after later changes to shared pages), a committed browser spec was written, broken on purpose, and fixed or recorded. The numbers: 524 unit tests in 35 files; the RLS proof, 437 checks, passed twice; the browser suite lists 202 tests in 18 files and the whole of it except the webhook spec (21 tests, which needs `RAZORPAY_WEBHOOK_SECRET`) passed, 181 of 181 in 18.4 minutes against the owner's dev server (2026-11-14, after the product fixes below); the five specs changed after that run were run again together, 58 of 58, and the three changed after that (results, admin upload, homepage) again, 33 of 33 (**the whole suite was not run once more after the last of these test edits; no product code changed after the full run**); the checks in a clean clone of this branch passed (AC-QA-04, below).
 
 ### Evidence for each acceptance criterion
 
@@ -459,11 +459,11 @@ How it was done: every acceptance criterion of section 18 was walked against the
 | AC-TEST-06 | `results.spec.ts` | |
 | AC-TEST-07 | `practice.spec.ts`, `test-engine.spec.ts` (every response read, marker text) | |
 | AC-TEST-08 | `practice.spec.ts`, `results.spec.ts` (from the results) | |
-| AC-TEST-09 | `results.spec.ts` (every tile against the database), `practice.spec.ts`, `gating.spec.ts` | |
+| AC-TEST-09 | `results.spec.ts` (every tile, the overall progress, the progress of the subject, recent tests, history and bookmarks, each against the database), `practice.spec.ts`, `gating.spec.ts` | |
 | AC-PAY-01 | `payments.spec.ts` (Checkout replaced by a stand-in) | The owner's one real test payment, not observed |
 | AC-PAY-02, 03 | `webhook.spec.ts` | **Not run in the 2026-11-14 full run** (needs the webhook secret); passed on 2026-11-12 in W4-03 |
 | AC-PAY-04 to 08 | `payments.spec.ts`, `webhook.spec.ts`, `admin-dashboard.spec.ts`, `gating.spec.ts` | |
-| AC-QA-01 | Lint, typecheck, format check, 524 tests and the build pass here and in a clean clone | CI |
+| AC-QA-01 | Typecheck, lint, format check, 524 tests and the build each exit 0 at the branch tip, here and in a clean clone (each run on its own, exit code read: an earlier pass through `\| tail` had hidden a lint error in `results.spec.ts`, found by the review and fixed) | CI |
 | AC-QA-02 | RLS proof: 437 checks, two runs, both PASS | |
 | AC-QA-03 | A scan of every branch and commit for secret-shaped strings (Razorpay live and test keys, Supabase secret keys, JWTs, database URLs, key assignments): none; the only env file ever committed is the template | Patterns only, not a full audit (W5-04). **The client's two spreadsheets are in the history of five old branches** (`feat/payments-webhook` and `fix/admin-landing-plans-link` locally, `feat/payments-checkout`, `feat/payments-webhook` and `fix/admin-landing-plans-link` on the remote), not in `main` |
 | AC-QA-04 | A clean clone of the branch, `npm ci`, typecheck, lint, format check, 524 tests and a build with made-up variables all pass | The database steps of the README (project, migrations, seed) were not repeated |
