@@ -4,7 +4,7 @@ Manual QA per module (section 17 of `PROJECT_APPROACH.md`), taken from the accep
 
 How the checks were run: a real browser (Playwright) against the development Supabase project, with throwaway users created through the admin API and deleted afterwards. Email links were generated with the admin API because custom SMTP does not exist yet (OQ-15).
 
-Automated checks that must stay green: `npm run lint`, `npm run typecheck`, `npm test` (363 tests), `npm run build`, and the RLS proof `npm run test:rls` (308 checks, development project only). CI runs the first four on every push. The browser suite `npm run test:e2e` (30 tests, about 5 minutes, development project only, by hand) is the repeatable version of the manual browser checks below for auth, the device lock, practice and the timed tests.
+Automated checks that must stay green: `npm run lint`, `npm run typecheck`, `npm test` (524 tests), `npm run build`, and the RLS proof `npm run test:rls` (437 checks, development project only). CI runs the first four on every push. The browser suite `npm run test:e2e` (202 tests in 18 files, about 20 minutes, development project only, by hand) is the repeatable version of the manual browser checks below; the Week 5 pass (W5-02, at the end of this file) lists which spec covers which acceptance criterion.
 
 ## Week 1, run 2026-10-30
 
@@ -433,6 +433,71 @@ Not covered: the walkthrough on the owner's own machine and browser (rehearse it
 | Not verified | A successful registration through the form (it would create an account and send an email; the suite never does this), so the ticked-box path to a created account is covered by the schema tests and by the "ticked, email wrong" test, not end to end; that the box is usable with a screen reader or in Safari; that acceptance is recorded (it is not, OQ-27); that Supabase's own sign-up endpoint is closed to a direct call (the box is checked in the action only; W5-04 and W5-05 check the project settings) | Not done |
 
 Not covered by the suite: the admin console (subjects, chapters, questions, the upload, tests, reports), the dashboard beyond one check, registration with a real mailbox, Safari, a phone-sized pass of every page (several specs check 360 px for their own pages), the real `.xlsx`.
+
+## Week 5 QA pass (W5-02), 2026-11-14 (DEC-69)
+
+How it was done: every acceptance criterion of section 18 was walked against the committed evidence; where the only evidence was a manual run from Weeks 1 to 3 (never repeated after later changes to shared pages), a committed browser spec was written, broken on purpose, and fixed or recorded. The numbers: 524 unit tests in 35 files; the RLS proof, 437 checks, passed twice; the browser suite lists 202 tests in 18 files and the whole of it except the webhook spec (21 tests, which needs `RAZORPAY_WEBHOOK_SECRET`) passed, 181 of 181 in 18.4 minutes against the owner's dev server (2026-11-14, after the product fixes below); the five specs changed after that run were run again together, 58 of 58; the checks in a clean clone of this branch passed (AC-QA-04, below).
+
+### Evidence for each acceptance criterion
+
+| Criterion | Committed test | Other evidence |
+|---|---|---|
+| AC-AUTH-01 | `auth.spec.ts` (bad input, the terms box), `auth.test.ts` | Manual W1 (duplicate mobile, a stale unconfirmed sign-up, an undeliverable address). **A successful registration through the form is not in the suite** (it makes an account and sends mail) |
+| AC-AUTH-02, 03 | `verification.spec.ts` (unverified login, the link, a reused and an invalid link) | Real email delivery not tested (OQ-15); the resend button's answer not exercised (it spends the mail allowance) |
+| AC-AUTH-04 | `auth.spec.ts` (reset link), `device-lock.spec.ts` (a reset ends sessions) | Email delivery not tested |
+| AC-AUTH-05, 06 | `device-lock.spec.ts`, `auth.spec.ts` | Manual W1 (cookies replayed after logout) |
+| AC-AUTH-07 | `auth.spec.ts`, `admin-people.spec.ts`, `admin-import.spec.ts` | |
+| AC-AUTH-08 | `verification.spec.ts` (role and mobile of a new profile) | RLS proof |
+| AC-HOME-01, 02, 03 | `home.spec.ts`, `phone.spec.ts` | |
+| AC-STATIC-01 | `static-pages.spec.ts`, `legal.test.ts` | |
+| AC-ADM-01, 02, 05, reports | `admin-content.spec.ts` | |
+| AC-ADM-04 | `admin-import.spec.ts`, `src/lib/import` unit tests (real workbooks, zip bombs) | **A file saved from Excel itself has not been tried** |
+| AC-ADM-06, 07 | `admin-people.spec.ts`, `admin-dashboard.spec.ts` | RLS proof |
+| AC-TEST-01 | `gating.spec.ts` | |
+| AC-TEST-02 | `practice.spec.ts` (by subject), `results.spec.ts` (by chapter, by difficulty, random, nothing matching) | |
+| AC-TEST-03, 04, 05 | `test-engine.spec.ts` | |
+| AC-TEST-06 | `results.spec.ts` | |
+| AC-TEST-07 | `practice.spec.ts`, `test-engine.spec.ts` (every response read, marker text) | |
+| AC-TEST-08 | `practice.spec.ts`, `results.spec.ts` (from the results) | |
+| AC-TEST-09 | `results.spec.ts` (every tile against the database), `practice.spec.ts`, `gating.spec.ts` | |
+| AC-PAY-01 | `payments.spec.ts` (Checkout replaced by a stand-in) | The owner's one real test payment, not observed |
+| AC-PAY-02, 03 | `webhook.spec.ts` | **Not run in the 2026-11-14 full run** (needs the webhook secret); passed on 2026-11-12 in W4-03 |
+| AC-PAY-04 to 08 | `payments.spec.ts`, `webhook.spec.ts`, `admin-dashboard.spec.ts`, `gating.spec.ts` | |
+| AC-QA-01 | Lint, typecheck, format check, 524 tests and the build pass here and in a clean clone | CI |
+| AC-QA-02 | RLS proof: 437 checks, two runs, both PASS | |
+| AC-QA-03 | A scan of every branch and commit for secret-shaped strings (Razorpay live and test keys, Supabase secret keys, JWTs, database URLs, key assignments): none; the only env file ever committed is the template | Patterns only, not a full audit (W5-04). **The client's two spreadsheets are in the history of five old branches** (`feat/payments-webhook` and `fix/admin-landing-plans-link` locally, `feat/payments-checkout`, `feat/payments-webhook` and `fix/admin-landing-plans-link` on the remote), not in `main` |
+| AC-QA-04 | A clean clone of the branch, `npm ci`, typecheck, lint, format check, 524 tests and a build with made-up variables all pass | The database steps of the README (project, migrations, seed) were not repeated |
+
+### New specs (W5-02) and what breaking each protection did
+
+| Spec | Tests | Mutation checks |
+|---|---|---|
+| `admin-content.spec.ts` | 17: subjects (add, refusals with typed values kept, reorder, deactivate and the homepage, rename and the slug, delete blocked or allowed), chapters, the question form (every refusal, values kept, one answer key, edit, delete), test creation and the matching count, reports (resolve, dismiss) | 6 of 6 caught (first Up enabled, a toggle that never deactivates, a blank explanation allowed, a test publishable with too few questions, a dismissal saved as a resolution, the resolver not recorded) |
+| `admin-import.spec.ts` | 13: access, the template, a clean file, every kind of row mistake with its spreadsheet row (also after a blank line), only valid rows imported, the same file again, extra columns, seven refused files (empty, header only, missing columns, not UTF-8, a fake workbook, over 5,000 rows, over 5 MB), a phone-width list | 5 of 5 caught (the two limits raised, a repeated question allowed, a stored duplicate allowed, names compared with case); blank lines skipped by the parser caught |
+| `home.spec.ts` | 10: sections in order under one h1, the skip link, no sideways scroll at four widths, the FAQ, the phone menu, buttons and header for a visitor, a student and an admin, subjects and plans against the database | 6 of 8 caught; **2 survived**: the page's own `is_active` filter on subjects and on plans, because the RLS policies `subjects_select_active` and `plans_select_active` (`using (is_active)`) hide inactive rows from visitors anyway, so removing one of two guards changes nothing a visitor can see (the RLS proof covers the policies) |
+| `verification.spec.ts` | 5 | 3 of 3 caught |
+| `results.spec.ts` | 10: practice by chapter, by difficulty, nothing matching, random; a finished test with 3 right, 2 wrong and 1 skipped (every figure differs): score, counts, the review of each question with its state, difficulty, key, answer and explanation, bookmark and report from it, the dashboard against the database, another student refused | 7 of 7 caught, plus 2 of 2 for the assertions strengthened after the review (the Incorrect tile showing the skipped count, a shifted row number) |
+| `phone.spec.ts` | 8: every page of the app (28 routes, with a long question, a test, a result, a report, a bookmark) at 320, 360 and 390 px, the register form with its errors, an answered practice question and the summary, the open admin menu; a last test fails if a `page.tsx` of the app is not in the file | 8 of 8 caught, plus the fixture itself (the long word not applied) caught |
+
+One mutated run also failed an unrelated test (test 15 of the admin content spec, after 1.7 seconds) while the dev server recompiled the mutated file; it passed in every unmutated run.
+
+### Defects found and fixed
+
+| Finding | Fix |
+|---|---|
+| **A long unbroken word in a question pushed the practice session, the running test, the results review, the practice summary and the bookmarks page sideways on a phone** (1,100 to 1,500 px of overflow). Two causes: text printed without `break-words`, and the options `<fieldset>`, which is as wide as its content unless it has `min-w-0` | `break-words` on stems, options and explanations, `min-w-0` on the two fieldsets; `phone.spec.ts` fails without each (8 mutations) |
+| The login, register, forgot password and reset password pages had no `h1` (the title was a styled `div`), so screen-reader heading navigation found nothing | an `h1` inside each card title, no visual change |
+| The startup sweep would not have removed subjects and plans that the admin specs create, if a run was killed | the sweep also takes subjects at or above the suite's display order and plans named `E2E ...` (older than an hour only); proved by seeding a stale and a fresh subject and plan: the stale ones went, the fresh ones stayed |
+
+### Recorded, not changed
+
+- **The question form with every field empty** lists seven missing fields but not "Enter option A" and "Enter option B": the rule about the options runs only when the other fields are valid (checked with the schema: the empty form returns seven keys, a form with only the options missing returns the two messages). Nothing can be saved wrongly; the Week 2 note "lists every missing field" was slightly overstated. `admin-content.spec.ts` pins today's behaviour and says so; changing the validation order is a decision for the owner.
+- The pages that show admin-authored titles and names (test titles, subject and chapter names) were not given long-word fixtures; the admin question list clips a long stem with `line-clamp` rather than wrapping it.
+- Counts of tests and sign-ins: the new specs add about 12 sign-ins to a full run; the run did not hit the sign-in limit (about 30 per 5 minutes per IP, RISK-18).
+
+### Not verified in this pass
+
+Safari and any browser but Chromium; a screen reader; print; a real mailbox (sign-up and reset emails, the resend button); a file saved from Excel; a successful registration through the form; the webhook spec in the 2026-11-14 run; the look of the pages (spacing, readability, contrast) beyond "nothing scrolls sideways" and the checks above; the size of tap targets on every page (only the screens that once had the problem are checked); the production Supabase project (W5-05).
 
 ## Not verified yet
 
