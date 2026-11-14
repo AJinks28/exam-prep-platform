@@ -330,7 +330,7 @@ test.describe("bulk upload", () => {
       [
         "a header with no questions",
         () => ({ name: "header-only.csv", buffer: csv([]) }),
-        /no questions below the first row|The file has no rows/,
+        /There are no questions below the first row\./,
       ],
       [
         "missing columns",
@@ -358,7 +358,7 @@ test.describe("bulk upload", () => {
           buffer: Buffer.from("PK\u0003\u0004 this is not a workbook", "utf8"),
           mime: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         }),
-        /This is not a readable \.xlsx file\.|The file could not be read/,
+        /This is not a readable \.xlsx file\./,
       ],
       [
         "more than 5,000 rows",

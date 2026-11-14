@@ -311,7 +311,7 @@ test.describe("homepage: signed in", () => {
     ["student", "/subscribe", "Dashboard"],
     ["admin", "/admin", "Admin"],
   ] as const) {
-    test(`a ${who}'s buttons lead to ${destination} and the header shows ${headerLink}`, async () => {
+    test(`${who === "admin" ? "an" : "a"} ${who}'s buttons lead to ${destination} and the header shows ${headerLink}`, async () => {
       const page = who === "student" ? studentPage : adminPage;
       await page.goto("/");
       const links = [

@@ -30,7 +30,7 @@ test.describe("practice start modes, results and the dashboard", () => {
   let context: BrowserContext;
   let page: Page;
   let chapterB: { id: string; name: string };
-  let bQuestions: { id: string; stem: string; status: string }[] = [];
+  const bQuestions: { id: string; stem: string; status: string }[] = [];
   let testRow: { id: string; title: string };
 
   test.beforeAll(async ({ browser }) => {
@@ -411,6 +411,40 @@ test.describe("practice start modes, results and the dashboard", () => {
       await expect(tile("Accuracy")).toHaveText(
         `${Math.round((correct / (correct + incorrect)) * 1000) / 10}%`,
       );
+
+      // Overall progress: the distinct questions this student answered over every published
+      // question of an active subject and chapter in the database (the real ones too).
+      const everything = await admin
+        .from("questions")
+        .select("id, subjects!inner(is_active), chapters!inner(is_active)", {
+          count: "exact",
+          head: true,
+        })
+        .eq("status", "published")
+        .eq("subjects.is_active", true)
+        .eq("chapters.is_active", true);
+      expect(everything.error).toBeNull();
+      const published = everything.count ?? 0;
+      expect(published).toBeGreaterThan(8);
+      const distinctAnswered = new Set(
+        rows
+          .filter((row) => row.selected_option !== null)
+          .map((row) => row.question_id),
+      ).size;
+      const percent = Math.round((distinctAnswered / published) * 1000) / 10;
+      const overall = page
+        .locator("div")
+        .filter({
+          has: page.getByRole("heading", { name: "Overall progress" }),
+        })
+        .last();
+      await expect(overall).toContainText(`${percent}%`);
+      await expect(overall).toContainText(
+        `(${distinctAnswered} of ${published} questions answered at least once)`,
+      );
+      await expect(
+        page.getByRole("progressbar", { name: "Overall progress" }),
+      ).toHaveAttribute("aria-valuenow", String(Math.floor(percent)));
 
       // Progress in the world's subject: five distinct questions answered of the eight
       // published ones (six in chapter A, two in chapter B; the draft does not count).
