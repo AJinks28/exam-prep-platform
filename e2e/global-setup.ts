@@ -13,9 +13,10 @@ const OLDER_THAN_MS = 60 * 60 * 1000;
 
 // Before the first test: sweep what a crashed or killed earlier run left behind. Only
 // what the suite itself makes, and only what matches every mark it leaves: users
-// e2e-...@example.test; subjects named "E2E ..." with the slug "e2e-..." and the
-// display order the suite gives them. One item that cannot be removed is reported and
-// does not stop the others.
+// e2e-...@example.test; subjects named "E2E ..." with the slug "e2e-..." and a display
+// order at or above the suite's (the subjects the admin specs add through the pages come
+// after it); plans named "E2E ...". One item that cannot be removed is reported and does
+// not stop the others.
 export default async function globalSetup() {
   const admin = adminClient();
   const cutoff = Date.now() - OLDER_THAN_MS;
@@ -37,7 +38,7 @@ export default async function globalSetup() {
     .select("id, slug, created_at")
     .like("name", `${NAME_PREFIX}%`)
     .like("slug", "e2e-%")
-    .eq("display_order", WORLD_DISPLAY_ORDER);
+    .gte("display_order", WORLD_DISPLAY_ORDER);
   if (error) throw new Error(`sweeping subjects: ${error.code ?? "failed"}`);
   for (const subject of subjects) {
     if (new Date(subject.created_at).getTime() > cutoff) continue;
@@ -46,6 +47,23 @@ export default async function globalSetup() {
     } catch (failure) {
       problems.push(failure instanceof Error ? failure.message : "a subject");
     }
+  }
+
+  // A plan the homepage spec added and a crashed run left. A plan that has a payment
+  // cannot be deleted (and the suite never makes one for it): that is reported.
+  const { data: plans, error: plansError } = await admin
+    .from("plans")
+    .select("id, created_at")
+    .like("name", `${NAME_PREFIX}%`);
+  if (plansError)
+    throw new Error(`sweeping plans: ${plansError.code ?? "failed"}`);
+  for (const plan of plans) {
+    if (new Date(plan.created_at).getTime() > cutoff) continue;
+    const { error: planError } = await admin
+      .from("plans")
+      .delete()
+      .eq("id", plan.id);
+    if (planError) problems.push(`a plan: ${planError.code ?? "failed"}`);
   }
 
   // Webhook events a crashed payments run left (they are not tied to a user): only the
