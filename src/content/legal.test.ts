@@ -218,7 +218,7 @@ describe("the pages still match the code they describe (DEC-67)", () => {
     ).toEqual([]);
   });
 
-  it("has the box the Terms describe: the register form links both pages and sends the box", () => {
+  it("mentions the box the Terms describe in the register form and the action (a wording guard: the rule itself is proved by auth.test.ts and the browser test)", () => {
     const form = readFileSync(
       join(process.cwd(), "src/components/auth/register-form.tsx"),
       "utf8",

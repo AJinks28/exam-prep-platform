@@ -214,5 +214,7 @@ test.describe("auth", () => {
     await submit.click();
     await expect(page.getByText("Enter a valid email address.")).toBeVisible();
     await expect(message).toHaveCount(0);
+    // A failed field does not make the student tick the box again.
+    await expect(box).toBeChecked();
   });
 });
