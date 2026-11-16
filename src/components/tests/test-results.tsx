@@ -142,7 +142,7 @@ export function TestResults({
                     </span>
                   ) : null}
                 </div>
-                <p className="whitespace-pre-line">
+                <p className="break-words whitespace-pre-line">
                   <span className="font-medium">{item.position}.</span>{" "}
                   {item.stem}
                 </p>
@@ -154,7 +154,7 @@ export function TestResults({
                       <li
                         key={option.key}
                         className={cn(
-                          "rounded-md border p-2",
+                          "rounded-md border p-2 break-words",
                           isCorrect &&
                             "border-green-400 bg-green-50 dark:border-green-700 dark:bg-green-950/40",
                           isChosen &&
@@ -184,7 +184,7 @@ export function TestResults({
                 {item.state === "unanswered" ? (
                   <p className="text-muted-foreground">You skipped this one.</p>
                 ) : null}
-                <p className="text-muted-foreground whitespace-pre-line">
+                <p className="text-muted-foreground break-words whitespace-pre-line">
                   {item.explanation}
                 </p>
                 {item.keyChanged ? (

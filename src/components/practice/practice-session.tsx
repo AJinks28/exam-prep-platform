@@ -198,11 +198,16 @@ export function PracticeSession({
             />
           </div>
         </div>
-        <p id="question-text" className="whitespace-pre-line">
+        <p id="question-text" className="break-words whitespace-pre-line">
           {question.stem}
         </p>
 
-        <fieldset className="space-y-2" disabled={Boolean(reveal) || pending}>
+        {/* min-w-0: a fieldset is as wide as its content unless told otherwise, so one long
+            unbroken word would push the whole page sideways. */}
+        <fieldset
+          className="min-w-0 space-y-2"
+          disabled={Boolean(reveal) || pending}
+        >
           <legend className="sr-only">Options</legend>
           {question.options.map((option) => {
             const selected = reveal
@@ -229,7 +234,7 @@ export function PracticeSession({
                   onChange={() => setChoice(option.key)}
                   className="mt-0.5 size-4"
                 />
-                <span className="flex-1">
+                <span className="min-w-0 flex-1 break-words">
                   <span className="font-medium">{option.key}.</span>{" "}
                   {option.text}
                   {isRight ? (
@@ -258,7 +263,9 @@ export function PracticeSession({
                 ? "Correct."
                 : `Not quite. The correct answer is ${reveal.correctOption}.`}
             </p>
-            <p className="whitespace-pre-line">{reveal.explanation}</p>
+            <p className="break-words whitespace-pre-line">
+              {reveal.explanation}
+            </p>
             {keyChangedSince(reveal) ? (
               <p className="text-muted-foreground">
                 The answer key for this question was corrected after you
