@@ -65,6 +65,21 @@ describe("createRateLimiter", () => {
     expect(limiter.check("a").allowed).toBe(true);
   });
 
+  it("release takes back one count, and forgets a key at zero", () => {
+    const limiter = createRateLimiter({ limit: 2, windowMs: 60_000 });
+    limiter.record("a");
+    limiter.record("a");
+    expect(limiter.check("a").allowed).toBe(false);
+    limiter.release("a");
+    expect(limiter.check("a").allowed).toBe(true);
+    limiter.release("a");
+    expect(limiter.size()).toBe(0);
+    // Releasing what is not there does nothing.
+    limiter.release("a");
+    limiter.release("never-seen");
+    expect(limiter.size()).toBe(0);
+  });
+
   it("never holds more keys than the cap, dropping the oldest", () => {
     const limiter = createRateLimiter({
       limit: 5,

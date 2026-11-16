@@ -187,7 +187,7 @@ export async function login(
   // Failed attempts are limited per address and per address and email (DEC-71). The same
   // answer for an address that has no account: the count does not look at the account.
   const ip = await requestIp();
-  if (authLimits.loginBlocked(ip, parsed.data.email)) {
+  if (!authLimits.beginLogin(ip, parsed.data.email)) {
     return { ok: false, error: RATE_LIMITED };
   }
 
@@ -196,6 +196,8 @@ export async function login(
 
   if (error) {
     if (error.code === "email_not_confirmed") {
+      // The password was right: the attempt is not a failure.
+      authLimits.endLogin(ip, parsed.data.email, "ok");
       return {
         ok: false,
         error:
@@ -204,9 +206,10 @@ export async function login(
       };
     }
     if (error.code === "invalid_credentials") {
-      authLimits.recordLoginFailure(ip, parsed.data.email);
+      authLimits.endLogin(ip, parsed.data.email, "failed");
       return { ok: false, error: "Incorrect email or password." };
     }
+    authLimits.endLogin(ip, parsed.data.email, "error");
     logAuthError("login", error);
     if (error.code === "over_request_rate_limit") {
       return { ok: false, error: RATE_LIMITED };
@@ -214,7 +217,7 @@ export async function login(
     return { ok: false, error: GENERIC_ERROR };
   }
 
-  authLimits.recordLoginSuccess(ip, parsed.data.email);
+  authLimits.endLogin(ip, parsed.data.email, "ok");
 
   // Single-device lock (section 10.3). Students only; admins are exempt (DEC-13).
   // Fail closed: if the lock cannot be set up, do not leave them logged in.

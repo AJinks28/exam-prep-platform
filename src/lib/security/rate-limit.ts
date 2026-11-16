@@ -15,6 +15,8 @@ export type RateLimiter = {
   record(key: string): void;
   // check, then record when allowed: "at most `limit` events per window".
   hit(key: string): LimitDecision;
+  // Takes back one counted event (an attempt that turned out not to be a failure).
+  release(key: string): void;
   // Forgets the key (a successful sign-in clears that visitor's failures).
   reset(key: string): void;
   size(): number;
@@ -80,6 +82,12 @@ export function createRateLimiter(options: {
       const decision = limiter.check(key);
       if (decision.allowed) limiter.record(key);
       return decision;
+    },
+    release(key) {
+      const entry = live(key);
+      if (!entry) return;
+      entry.count -= 1;
+      if (entry.count <= 0) entries.delete(key);
     },
     reset(key) {
       entries.delete(key);

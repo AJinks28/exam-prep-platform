@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { clientIp, TRUSTED_PROXY_HOPS } from "@/lib/security/client-ip";
+import {
+  addressBucket,
+  clientIp,
+  TRUSTED_PROXY_HOPS,
+} from "@/lib/security/client-ip";
 
 const h = (values: Record<string, string>) => ({
   get: (name: string) => values[name.toLowerCase()] ?? null,
@@ -24,9 +28,9 @@ describe("clientIp", () => {
     expect(forged).toBe(real);
   });
 
-  it("reads an IPv6 address and lower-cases it", () => {
+  it("reads an IPv6 address as its /64", () => {
     expect(clientIp(h({ "x-forwarded-for": "2001:DB8::1" }))).toBe(
-      "2001:db8::1",
+      "2001:db8:0:0::/64",
     );
   });
 
@@ -56,5 +60,39 @@ describe("clientIp", () => {
 
   it("is null with no proxy header at all (local development)", () => {
     expect(clientIp(h({}))).toBeNull();
+  });
+});
+
+describe("addressBucket", () => {
+  it("leaves an IPv4 address as it is", () => {
+    expect(addressBucket("198.51.100.7")).toBe("198.51.100.7");
+  });
+
+  it("puts every address of one IPv6 /64 in one bucket, so rotating through them gains nothing", () => {
+    const a = addressBucket("2001:db8:1234:5678::1");
+    expect(addressBucket("2001:db8:1234:5678:aaaa:bbbb:cccc:dddd")).toBe(a);
+    expect(addressBucket("2001:DB8:1234:5678:0:0:0:2")).toBe(a);
+    expect(addressBucket("2001:db8:1234:5679::1")).not.toBe(a);
+    expect(addressBucket("2001:db8:1235:5678::1")).not.toBe(a);
+  });
+
+  it("reads compressed, expanded and zone-suffixed forms alike", () => {
+    expect(addressBucket("2001:db8::1")).toBe(
+      addressBucket("2001:0db8:0000:0000:0000:0000:0000:0001"),
+    );
+    expect(addressBucket("fe80::1%eth0")).toBe(addressBucket("fe80:0:0:0::9"));
+    expect(addressBucket("::1")).toBe("0:0:0:0::/64");
+  });
+
+  it("treats an IPv4-mapped IPv6 address as the IPv4 visitor it is", () => {
+    expect(addressBucket("::ffff:198.51.100.7")).toBe("198.51.100.7");
+    expect(addressBucket("::FFFF:c633:6407")).toBe("198.51.100.7");
+    expect(clientIp(h({ "x-forwarded-for": "::ffff:198.51.100.7" }))).toBe(
+      "198.51.100.7",
+    );
+  });
+
+  it("does not map other IPv6 addresses that merely end in an IPv4 tail", () => {
+    expect(addressBucket("64:ff9b::198.51.100.7")).toBe("64:ff9b:0:0::/64");
   });
 });

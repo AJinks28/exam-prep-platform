@@ -5,6 +5,7 @@ import { fail, invalid } from "@/lib/admin/results";
 import { requireUser } from "@/lib/auth/require-user";
 import { createClient } from "@/lib/supabase/server";
 import { reportQuestionSchema } from "@/lib/validation/reports";
+import { userLimits } from "@/lib/security/user-limits";
 
 // A student reports a question through their own client: the policy
 // question_reports_insert_own (RLS) makes the row theirs and forces status 'open'.
@@ -15,6 +16,14 @@ export async function reportQuestion(input: {
   reason: string;
 }): Promise<ActionResult> {
   const user = await requireUser();
+  // Every report counts, valid or not (DEC-71, RISK-23a).
+  if (!userLimits.reportAllowed(user.id)) {
+    return {
+      ok: false,
+      error:
+        "You have sent a lot of reports. Please wait a while before sending more.",
+    };
+  }
   const parsed = reportQuestionSchema.safeParse(input);
   if (!parsed.success) return invalid(parsed.error);
 
