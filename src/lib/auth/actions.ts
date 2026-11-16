@@ -15,6 +15,8 @@ import {
   classifyExistingSignup,
   STALE_SIGNUP_MINUTES,
 } from "@/lib/auth/stale-signup";
+import { authLimits } from "@/lib/security/auth-limits";
+import { requestIp } from "@/lib/security/request-ip";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import {
@@ -52,6 +54,10 @@ export async function register(
   _prev: ActionResult | undefined,
   formData: FormData,
 ): Promise<ActionResult> {
+  // Before anything is read or sent anywhere (DEC-71).
+  if (!authLimits.registrationAllowed(await requestIp())) {
+    return { ok: false, error: RATE_LIMITED };
+  }
   const parsed = registerSchema.safeParse(
     readFields(formData, [
       "fullName",
@@ -178,6 +184,13 @@ export async function login(
   const parsed = loginSchema.safeParse(fields);
   if (!parsed.success) return invalid(parsed.error);
 
+  // Failed attempts are limited per address and per address and email (DEC-71). The same
+  // answer for an address that has no account: the count does not look at the account.
+  const ip = await requestIp();
+  if (authLimits.loginBlocked(ip, parsed.data.email)) {
+    return { ok: false, error: RATE_LIMITED };
+  }
+
   const supabase = await createClient();
   const { data, error } = await supabase.auth.signInWithPassword(parsed.data);
 
@@ -191,6 +204,7 @@ export async function login(
       };
     }
     if (error.code === "invalid_credentials") {
+      authLimits.recordLoginFailure(ip, parsed.data.email);
       return { ok: false, error: "Incorrect email or password." };
     }
     logAuthError("login", error);
@@ -199,6 +213,8 @@ export async function login(
     }
     return { ok: false, error: GENERIC_ERROR };
   }
+
+  authLimits.recordLoginSuccess(ip, parsed.data.email);
 
   // Single-device lock (section 10.3). Students only; admins are exempt (DEC-13).
   // Fail closed: if the lock cannot be set up, do not leave them logged in.
@@ -259,6 +275,12 @@ export async function forgotPassword(
   );
   if (!parsed.success) return invalid(parsed.error);
 
+  // Mail is limited per address and per email, counted whether or not the account exists
+  // (DEC-71), so the answer reveals nothing and nobody can be mail-bombed.
+  if (!authLimits.mailAllowed(await requestIp(), parsed.data.email)) {
+    return { ok: false, error: RATE_LIMITED };
+  }
+
   const supabase = await createClient();
   const { error } = await supabase.auth.resetPasswordForEmail(
     parsed.data.email,
@@ -286,6 +308,10 @@ export async function resendVerification(
     readFields(formData, ["email"]),
   );
   if (!parsed.success) return invalid(parsed.error);
+
+  if (!authLimits.mailAllowed(await requestIp(), parsed.data.email)) {
+    return { ok: false, error: RATE_LIMITED };
+  }
 
   const supabase = await createClient();
   const { error } = await supabase.auth.resend({
