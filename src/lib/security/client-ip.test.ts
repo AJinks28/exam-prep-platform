@@ -36,7 +36,6 @@ describe("clientIp", () => {
 
   it("is null for something that is not an address, never the text itself", () => {
     expect(clientIp(h({ "x-forwarded-for": "not-an-address" }))).toBeNull();
-    expect(clientIp(h({ "x-forwarded-for": "198.51.100.7:8080" }))).toBeNull();
     expect(clientIp(h({ "x-forwarded-for": "<script>" }))).toBeNull();
     expect(clientIp(h({ "x-forwarded-for": "" }))).toBeNull();
     expect(clientIp(h({ "x-forwarded-for": " , " }))).toBeNull();
@@ -48,14 +47,36 @@ describe("clientIp", () => {
     ).toBeNull();
   });
 
-  it("uses x-real-ip only when there is no x-forwarded-for", () => {
-    expect(clientIp(h({ "x-real-ip": "198.51.100.9" }))).toBe("198.51.100.9");
+  it("does not read x-real-ip at all: a visitor can write it", () => {
+    expect(clientIp(h({ "x-real-ip": "198.51.100.9" }))).toBeNull();
     expect(
       clientIp(
         h({ "x-forwarded-for": "198.51.100.7", "x-real-ip": "198.51.100.9" }),
       ),
     ).toBe("198.51.100.7");
-    expect(clientIp(h({ "x-real-ip": "nope" }))).toBeNull();
+    expect(
+      clientIp(
+        h({ "x-forwarded-for": "garbage", "x-real-ip": "198.51.100.9" }),
+      ),
+    ).toBeNull();
+  });
+
+  it("reads an entry the proxy wrote with a port, instead of switching the limits off", () => {
+    expect(clientIp(h({ "x-forwarded-for": "198.51.100.7:51234" }))).toBe(
+      "198.51.100.7",
+    );
+    expect(clientIp(h({ "x-forwarded-for": "[2001:db8::1]:443" }))).toBe(
+      "2001:db8:0:0::/64",
+    );
+    expect(clientIp(h({ "x-forwarded-for": "[2001:db8::1]" }))).toBe(
+      "2001:db8:0:0::/64",
+    );
+    // Still nothing for text that only looks like it.
+    expect(
+      clientIp(h({ "x-forwarded-for": "198.51.100.7:99999999" })),
+    ).toBeNull();
+    expect(clientIp(h({ "x-forwarded-for": "198.51.100.7:abc" }))).toBeNull();
+    expect(clientIp(h({ "x-forwarded-for": "[198.51.100.7" }))).toBeNull();
   });
 
   it("is null with no proxy header at all (local development)", () => {

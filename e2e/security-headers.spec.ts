@@ -26,7 +26,7 @@ test.describe("security headers", () => {
         "strict-origin-when-cross-origin",
       );
       expect(headers["x-frame-options"]).toBe("DENY");
-      expect(headers["strict-transport-security"]).toMatch(/^max-age=\d{8,}/);
+      expect(headers["strict-transport-security"]).toBe("max-age=2592000");
       // Not for every subdomain of the client's domain.
       expect(headers["strict-transport-security"]).not.toMatch(
         /includeSubDomains/i,
@@ -39,7 +39,7 @@ test.describe("security headers", () => {
     request,
   }) => {
     // /login and the homepage read cookies, so they are dynamic: no-store on both.
-    for (const path of ["/", "/login"]) {
+    for (const path of ["/", "/login", "/terms"]) {
       const response = await request.get(path);
       expect(response.headers()["cache-control"], path).toMatch(/no-store/);
     }

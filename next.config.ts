@@ -15,10 +15,12 @@ const nextConfig: NextConfig = {
           { key: "X-Content-Type-Options", value: "nosniff" },
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
           { key: "X-Frame-Options", value: "DENY" },
-          // A year of HTTPS only. Browsers honour it on HTTPS and ignore it on http, so it
-          // does nothing on localhost. No includeSubDomains: other subdomains of the
-          // client's domain are not ours to commit to HTTPS.
-          { key: "Strict-Transport-Security", value: "max-age=31536000" },
+          // 30 days of HTTPS only for now (a certificate mistake is remembered for as long
+          // as this says): raise it to a year after a month of stable HTTPS. Browsers honour
+          // it on HTTPS and ignore it on http, so it does nothing on localhost. No
+          // includeSubDomains: other subdomains of the client's domain are not ours to
+          // commit to HTTPS.
+          { key: "Strict-Transport-Security", value: "max-age=2592000" },
         ],
       },
     ];

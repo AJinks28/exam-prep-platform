@@ -13,10 +13,11 @@ import { createRateLimiter } from "@/lib/security/rate-limit";
 //    that guessed, not to the account's owner somewhere else. There is deliberately no
 //    limit per email alone: it would let anyone lock a student out by guessing at them.
 //  - registration: every attempt, per address.
-//  - reset and resend: 3 an hour per address and email, and a higher cap per email alone
-//    (so one address cannot use up a victim's mail, but mail-bombing from many addresses
-//    is still bounded); the email counts whether or not the account exists, so the
-//    answer reveals nothing.
+//  - reset and resend (each counted on its own): 3 an hour per address and email, 20 per
+//    address, and a high cap of 30 per email alone (so one address cannot use up a victim's
+//    mail and it takes about ten addresses to lock one out, while mail-bombing from many
+//    addresses stays bounded, under Supabase's own 60 an hour per email); the email counts
+//    whether or not the account exists, so the answer reveals nothing.
 // An address of null (no proxy header) switches the address-based limits off: never one
 // shared bucket for everybody.
 const MINUTE = 60_000;
@@ -28,7 +29,7 @@ export const AUTH_LIMITS = {
   registrationsPerIp: { limit: 60, windowMs: HOUR },
   mailPerIp: { limit: 20, windowMs: HOUR },
   mailPerIpAndEmail: { limit: 3, windowMs: HOUR },
-  mailPerEmail: { limit: 10, windowMs: HOUR },
+  mailPerEmail: { limit: 30, windowMs: HOUR },
 } as const;
 
 export function createAuthLimits(now?: () => number) {
@@ -76,12 +77,30 @@ export function createAuthLimits(now?: () => number) {
     registrationAllowed(ip: string | null): boolean {
       return ip === null || registerByIp.hit(ip).allowed;
     },
-    // Password reset and "send the verification email again": both send mail.
-    mailAllowed(ip: string | null, email: string): boolean {
-      if (ip !== null && !mailByPair.hit(pair(ip, email)).allowed) return false;
-      // The per-email cap does not need the address, so it still works without one.
-      if (!mailByEmail.hit(email).allowed) return false;
-      return ip === null || mailByIp.hit(ip).allowed;
+    // Password reset and "send the verification email again": both send mail, and each
+    // kind has its own counts (two resends must not use up a student's reset). Every limit
+    // is looked at first and an attempt is counted only when all of them allow it, so a
+    // refused request never creates counters (an address already over its limit cannot
+    // fill the maps with fresh keys).
+    mailAllowed(
+      kind: "reset" | "resend",
+      ip: string | null,
+      email: string,
+    ): boolean {
+      const pairKey = ip === null ? null : `${kind}|${pair(ip, email)}`;
+      const ipKey = ip === null ? null : `${kind}|${ip}`;
+      const emailKey = `${kind}|${email}`;
+      if (
+        (pairKey !== null && !mailByPair.check(pairKey).allowed) ||
+        !mailByEmail.check(emailKey).allowed ||
+        (ipKey !== null && !mailByIp.check(ipKey).allowed)
+      ) {
+        return false;
+      }
+      if (pairKey !== null) mailByPair.record(pairKey);
+      mailByEmail.record(emailKey);
+      if (ipKey !== null) mailByIp.record(ipKey);
+      return true;
     },
   };
 }

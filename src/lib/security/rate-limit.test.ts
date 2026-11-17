@@ -93,6 +93,20 @@ describe("createRateLimiter", () => {
     expect(limiter.check("key-0").allowed).toBe(true);
   });
 
+  it("makes room for a tenth of the cap at once, so new keys do not each rescan the map", () => {
+    const limiter = createRateLimiter({
+      limit: 5,
+      windowMs: 60_000,
+      maxKeys: 100,
+    });
+    for (let i = 0; i < 101; i += 1) limiter.record(`key-${i}`);
+    // The 101st key pushed it over: it was cut to 90, not to 100, and kept the newest.
+    expect(limiter.size()).toBe(90);
+    expect(limiter.check("key-100").allowed).toBe(true);
+    limiter.record("key-100");
+    expect(limiter.size()).toBe(90);
+  });
+
   it("drops expired keys before it drops live ones", () => {
     const c = clock();
     const limiter = createRateLimiter({

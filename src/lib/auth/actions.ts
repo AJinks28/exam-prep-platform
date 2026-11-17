@@ -280,7 +280,7 @@ export async function forgotPassword(
 
   // Mail is limited per address and per email, counted whether or not the account exists
   // (DEC-71), so the answer reveals nothing and nobody can be mail-bombed.
-  if (!authLimits.mailAllowed(await requestIp(), parsed.data.email)) {
+  if (!authLimits.mailAllowed("reset", await requestIp(), parsed.data.email)) {
     return { ok: false, error: RATE_LIMITED };
   }
 
@@ -312,7 +312,7 @@ export async function resendVerification(
   );
   if (!parsed.success) return invalid(parsed.error);
 
-  if (!authLimits.mailAllowed(await requestIp(), parsed.data.email)) {
+  if (!authLimits.mailAllowed("resend", await requestIp(), parsed.data.email)) {
     return { ok: false, error: RATE_LIMITED };
   }
 

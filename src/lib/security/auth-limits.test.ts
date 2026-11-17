@@ -130,43 +130,80 @@ describe("mail (password reset and the verification email again)", () => {
   it("allows 3 per address and email an hour, then refuses that pair", () => {
     const { limits } = setup();
     expect(AUTH_LIMITS.mailPerIpAndEmail.limit).toBe(3);
-    for (let i = 0; i < 3; i += 1) expect(limits.mailAllowed(IP, A)).toBe(true);
-    expect(limits.mailAllowed(IP, A)).toBe(false);
-    expect(limits.mailAllowed(IP, "b@example.test")).toBe(true);
+    for (let i = 0; i < 3; i += 1)
+      expect(limits.mailAllowed("reset", IP, A)).toBe(true);
+    expect(limits.mailAllowed("reset", IP, A)).toBe(false);
+    expect(limits.mailAllowed("reset", IP, "b@example.test")).toBe(true);
+  });
+
+  it("counts a reset and a resend separately: two resends do not use up a reset", () => {
+    const { limits } = setup();
+    for (let i = 0; i < 3; i += 1)
+      expect(limits.mailAllowed("resend", IP, A)).toBe(true);
+    expect(limits.mailAllowed("resend", IP, A)).toBe(false);
+    expect(limits.mailAllowed("reset", IP, A)).toBe(true);
   });
 
   it("one address cannot use up a victim's mail: the victim can still ask from another address", () => {
     const { limits } = setup();
-    for (let i = 0; i < 10; i += 1) limits.mailAllowed("203.0.113.9", A);
-    // The attacker's address is stopped after 3, so the victim's own count is only 3 of 10.
-    expect(limits.mailAllowed("203.0.113.9", A)).toBe(false);
-    expect(limits.mailAllowed("198.51.100.20", A)).toBe(true);
+    for (let i = 0; i < 50; i += 1)
+      limits.mailAllowed("reset", "203.0.113.9", A);
+    expect(limits.mailAllowed("reset", "203.0.113.9", A)).toBe(false);
+    expect(limits.mailAllowed("reset", "198.51.100.20", A)).toBe(true);
   });
 
-  it("caps one email at 10 an hour across addresses (mail-bombing from many addresses)", () => {
+  it("it takes ten addresses at three each to lock one email out: the cap is 30 an hour", () => {
     const { limits } = setup();
-    expect(AUTH_LIMITS.mailPerEmail.limit).toBe(10);
-    for (let i = 0; i < 10; i += 1) {
-      expect(limits.mailAllowed(`198.51.100.${i + 10}`, A)).toBe(true);
+    expect(AUTH_LIMITS.mailPerEmail.limit).toBe(30);
+    // Nine addresses, three each: 27 of 30 spent, the victim still gets served.
+    for (let a = 0; a < 9; a += 1) {
+      for (let i = 0; i < 3; i += 1)
+        limits.mailAllowed("reset", `198.51.100.${a + 10}`, A);
     }
-    expect(limits.mailAllowed("198.51.100.99", A)).toBe(false);
-    expect(limits.mailAllowed("198.51.100.99", "b@example.test")).toBe(true);
+    expect(limits.mailAllowed("reset", "198.51.100.200", A)).toBe(true);
+    // A tenth and an eleventh address finish it.
+    for (let i = 0; i < 3; i += 1)
+      limits.mailAllowed("reset", "198.51.100.210", A);
+    expect(limits.mailAllowed("reset", "198.51.100.211", A)).toBe(false);
+    expect(
+      limits.mailAllowed("reset", "198.51.100.211", "b@example.test"),
+    ).toBe(true);
   });
 
   it("still caps by email when the address is unknown", () => {
     const { limits } = setup();
-    for (let i = 0; i < 10; i += 1)
-      expect(limits.mailAllowed(null, A)).toBe(true);
-    expect(limits.mailAllowed(null, A)).toBe(false);
+    for (let i = 0; i < 30; i += 1)
+      expect(limits.mailAllowed("reset", null, A)).toBe(true);
+    expect(limits.mailAllowed("reset", null, A)).toBe(false);
   });
 
   it("allows 20 per address per hour, whatever the emails", () => {
     const { limits } = setup();
+    for (let i = 0; i < 20; i += 1) {
+      expect(limits.mailAllowed("reset", IP, `u${i}@example.test`)).toBe(true);
+    }
+    expect(limits.mailAllowed("reset", IP, "another@example.test")).toBe(false);
+    expect(
+      limits.mailAllowed("reset", "198.51.100.8", "another@example.test"),
+    ).toBe(true);
+  });
+
+  it("a refused request counts nothing: an address over its limit cannot fill the counters", () => {
+    const { limits } = setup();
     for (let i = 0; i < 20; i += 1)
-      expect(limits.mailAllowed(IP, `u${i}@example.test`)).toBe(true);
-    expect(limits.mailAllowed(IP, "another@example.test")).toBe(false);
-    expect(limits.mailAllowed("198.51.100.8", "another@example.test")).toBe(
-      true,
-    );
+      limits.mailAllowed("reset", IP, `u${i}@example.test`);
+    // The address is spent. A thousand more distinct emails from it are all refused...
+    for (let i = 0; i < 1000; i += 1) {
+      expect(limits.mailAllowed("reset", IP, `fresh${i}@example.test`)).toBe(
+        false,
+      );
+    }
+    // ...and none of them touched the per-email counters: each email can still be served
+    // in full from another address.
+    for (let i = 0; i < 3; i += 1) {
+      expect(
+        limits.mailAllowed("reset", "198.51.100.77", "fresh0@example.test"),
+      ).toBe(true);
+    }
   });
 });

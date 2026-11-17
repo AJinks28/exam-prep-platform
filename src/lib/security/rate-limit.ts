@@ -48,9 +48,12 @@ export function createRateLimiter(options: {
     for (const [key, entry] of entries) {
       if (entry.resetAt <= t) entries.delete(key);
     }
-    // Still too many live keys: drop the oldest ones (a Map keeps insertion order).
+    // Still too many live keys: drop the oldest ones (a Map keeps insertion order), down
+    // to 90 percent of the cap, so the next few new keys do not each scan the whole map.
+    const target = Math.floor(maxKeys * 0.9);
+    if (entries.size <= maxKeys) return;
     for (const key of entries.keys()) {
-      if (entries.size <= maxKeys) break;
+      if (entries.size <= target) break;
       entries.delete(key);
     }
   }

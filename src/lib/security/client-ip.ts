@@ -43,21 +43,30 @@ export function addressBucket(ip: string): string {
     .join(":")}::/64`;
 }
 
+// A proxy may write the port after the address ("198.51.100.7:51234", "[2001:db8::1]:443").
+function withoutPort(entry: string): string {
+  const bracketed = entry.match(/^\[([^\]]+)\](?::\d{1,5})?$/);
+  if (bracketed) return bracketed[1];
+  const v4 = entry.match(/^(\d{1,3}(?:\.\d{1,3}){3}):\d{1,5}$/);
+  return v4 ? v4[1] : entry;
+}
+
 // The visitor's address as a counting key (see addressBucket), or null when it cannot be
-// told (no proxy header, as in local development, or a value that is not an address).
-// Callers treat null as "do not limit by address", never as one shared address.
+// told (no X-Forwarded-For, as in local development, or a last entry that is not an
+// address). Callers treat null as "do not limit by address", never as one shared address.
+// Only X-Forwarded-For is read: X-Real-IP is not, because a visitor can set it freely when
+// the proxy does not overwrite it, and a limit that follows a header the visitor writes is
+// no limit. (If the host reports the address in another header, name that header here,
+// after confirming the proxy overwrites it.)
 export function clientIp(headers: Pick<Headers, "get">): string | null {
   const forwarded = headers.get("x-forwarded-for");
-  if (forwarded !== null) {
-    const parts = forwarded
-      .split(",")
-      .map((part) => part.trim())
-      .filter((part) => part !== "");
-    const entry = parts[parts.length - TRUSTED_PROXY_HOPS];
-    return entry !== undefined && isIP(entry) !== 0
-      ? addressBucket(entry)
-      : null;
-  }
-  const real = headers.get("x-real-ip")?.trim();
-  return real !== undefined && isIP(real) !== 0 ? addressBucket(real) : null;
+  if (forwarded === null) return null;
+  const parts = forwarded
+    .split(",")
+    .map((part) => part.trim())
+    .filter((part) => part !== "");
+  const raw = parts[parts.length - TRUSTED_PROXY_HOPS];
+  if (raw === undefined) return null;
+  const entry = withoutPort(raw);
+  return isIP(entry) !== 0 ? addressBucket(entry) : null;
 }
