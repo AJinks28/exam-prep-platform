@@ -37,7 +37,9 @@ Before: `X-Content-Type-Options`, `Referrer-Policy` and `X-Frame-Options` on eve
 
 ## 4. Dependencies
 
-`npm audit --omit=dev`: **0 vulnerabilities**. `npm audit` (all): 13 (2 low, 11 moderate; 22 on 2026-11-02), every one in development tooling (`eslint-config-next`, its `@typescript-eslint` packages and `minimatch`; the `shadcn` CLI, `deepmerge`, `ts-morph`); the suggested fixes are breaking downgrades of `eslint-config-next` and `shadcn`, so none was taken. Production installs keep the dev dependencies only on the build host.
+`npm audit` is a point in time. On 2026-11-16 `npm audit --omit=dev` found **0** vulnerabilities; on 2026-11-17 it found **1 moderate in `next` 16.3.0 to 16.4.4** (GHSA-mfr8-8qww-v76h: information disclosure across root params when a `'use cache'` function is also called through `unstable_cache()`, CVSS 6.3, a race on a cold start; patched in 16.4.5). **This app uses none of the three** (no `'use cache'`, no `unstable_cache`, no root params), so it was not exploitable here; the advisory had been published after the first audit, and Next's development overlay showed it as a "Security Insight" badge (which also sat over buttons at narrow widths and broke two browser tests: a development-only effect). **Upgraded `next` and `eslint-config-next` from 16.4.3 to 16.4.6 (the latest), pinned exactly**: the production audit is back to 0. Tested in a clean clone with its own `node_modules`: `npm ci` is consistent with the lockfile, typecheck, lint, format check, unit tests and build exit 0, and the whole browser suite ran against the production build.
+
+`npm audit` (all) lists 13 (2 low, 11 moderate; 22 on 2026-11-02), every one in development tooling (`eslint-config-next`'s `@typescript-eslint` packages and `minimatch`; the `shadcn` CLI, `deepmerge`, `ts-morph`); the suggested fixes are breaking downgrades, so none was taken. Production installs keep the dev dependencies only on the build host. **Run `npm audit --omit=dev` again on the day of deployment and at every deploy.**
 
 ## 5. Abuse protection
 

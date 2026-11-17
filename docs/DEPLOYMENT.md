@@ -45,6 +45,8 @@ For the person who creates the production Supabase project and puts the app on t
 
 **Payments off switch:** leave the three Razorpay variables empty and the plans page keeps Buy disabled and the payment routes answer 503. Use it to open the site before payments are ready, and to close payments if something goes wrong.
 
+**Before every build:** `npm audit --omit=dev` must say 0 vulnerabilities (an advisory published since the last deploy is a reason to upgrade `next` first: `docs/SECURITY_REVIEW.md` section 4).
+
 **Build and run:** `node -v` (22 or newer), `npm ci` (dev dependencies included, no `NODE_ENV=production` before it: the build needs `typescript`, `tailwindcss` and `shadcn`), `npm run build`, `npm start` (listens on the port in `PORT`, default 3000) under a process manager that restarts it. **Exactly one instance**, and ask Hostinger whether its Node hosting starts several workers (unverified): the abuse limits (`src/lib/security`) are counters in the process's memory, so a second instance or worker would count separately and a restart clears them.
 
 **The reverse proxy in front of the app** (Hostinger's, or nginx):
