@@ -93,6 +93,27 @@ test.describe("email verification", () => {
     await expect(page).toHaveURL(/\/login/);
   });
 
+  test("a wrong password on an unverified account is only a wrong password: it does not say the address is unverified", async ({
+    page,
+  }) => {
+    // Supabase checks the password before the confirmation. If it did not, the answer
+    // would tell anyone whether an address has a sign-up waiting, and the abuse limits
+    // (which treat "unverified" as proof of a right password) could be gamed.
+    await login(page, { email: pending.email, password: newPassword() });
+    const main = page.locator("main");
+    await expect(
+      main
+        .getByRole("alert")
+        .filter({ hasText: "Incorrect email or password." }),
+    ).toBeVisible();
+    await expect(main.getByText("Your email is not verified yet")).toHaveCount(
+      0,
+    );
+    await expect(
+      page.getByRole("button", { name: "Resend verification email" }),
+    ).toHaveCount(0);
+  });
+
   test("an ordinary wrong password says so and does not offer a new verification email", async ({
     page,
   }) => {

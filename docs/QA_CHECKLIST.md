@@ -4,7 +4,7 @@ Manual QA per module (section 17 of `PROJECT_APPROACH.md`), taken from the accep
 
 How the checks were run: a real browser (Playwright) against the development Supabase project, with throwaway users created through the admin API and deleted afterwards. Email links were generated with the admin API because custom SMTP does not exist yet (OQ-15).
 
-Automated checks that must stay green: `npm run lint`, `npm run typecheck`, `npm test` (524 tests), `npm run build`, and the RLS proof `npm run test:rls` (437 checks, development project only). CI runs the first four on every push. The browser suite `npm run test:e2e` (202 tests in 18 files, about 20 minutes, development project only, by hand) is the repeatable version of the manual browser checks below; the Week 5 pass (W5-02, at the end of this file) lists which spec covers which acceptance criterion.
+Automated checks that must stay green: `npm run lint`, `npm run typecheck`, `npm test` (524 tests), `npm run build`, and the RLS proof `npm run test:rls` (437 checks, development project only). CI runs the first four on every push. The browser suite `npm run test:e2e` (218 tests in 20 files, about 20 minutes, development project only, by hand) is the repeatable version of the manual browser checks below; the Week 5 pass (W5-02, at the end of this file) lists which spec covers which acceptance criterion.
 
 ## Week 1, run 2026-10-30
 
@@ -498,6 +498,22 @@ One mutated run also failed an unrelated test (test 15 of the admin content spec
 ### Not verified in this pass
 
 Safari and any browser but Chromium; a screen reader; print; a real mailbox (sign-up and reset emails, the resend button); a file saved from Excel; a successful registration through the form; the webhook spec in the 2026-11-14 run; the look of the pages (spacing, readability, contrast) beyond "nothing scrolls sideways" and the checks above; the size of tap targets on every page (only the screens that once had the problem are checked); the production Supabase project (W5-05).
+
+## Security review (W5-04), 2026-11-16 and 17 (DEC-71)
+
+The full record, with how each check was run, is `docs/SECURITY_REVIEW.md`. In short:
+
+| Criterion | Check | Result |
+|---|---|---|
+| AC-QA-02 | Live queries against the development project: 15 of 15 tables with RLS, no view, bucket or realtime table; grants and column grants as section 9 says; 24 functions, none open to `anon`, `authenticated` only on `is_admin` and `current_user_has_active_subscription` | Pass |
+| AC-QA-03 | The built browser bundle holds neither the value nor the name of any server secret (the scanner finds strings that must be there); no client component imports server-only code | Pass |
+| Section 9 (headers) | `e2e/security-headers.spec.ts`, 9 tests: the three baseline headers and `Strict-Transport-Security: max-age=2592000` on a page, the login page, a static page, two redirects, two API refusals and a 404; no `X-Powered-By`; `no-store` on `/`, `/login` and `/terms` | Pass |
+| Dependencies | `npm audit --omit=dev`: 1 moderate on 2026-11-17 (a Next.js advisory published after the first audit, not exploitable here); `next` and `eslint-config-next` upgraded to 16.4.6, then 0; the 13 findings of the full audit are in development tooling | Pass (dev tooling findings accepted) |
+| RISK-13, 18, 23a, 26b | `e2e/rate-limits.spec.ts`, 6 tests (and 44 unit tests): five wrong passwords stop an address for that email, with the same words for an email with no account, and the owner on another address is not locked out; a right password is never counted; password reset 3 per email an hour; 60 registrations per address an hour; 10 payment starts per student per 10 minutes; 30 reports per student per hour | Pass |
+| AC-AUTH-02 | `e2e/verification.spec.ts`: a wrong password on an unverified account says "incorrect email or password", not "unverified" (Supabase checks the password first) | Pass |
+| Mutation checks | 22 deliberate breaks of the new code (the headers, every limit, the address reader, the eviction, the counting order, the HSTS value), each failed a test; four did not apply the first time and were redone | Pass |
+
+Not verified in this pass: the production Supabase project and the host (they do not exist yet); what the host's proxy sends in `X-Forwarded-For` and how many workers its Node hosting starts; the Supabase Auth dashboard settings of any project; a load test of sign-in and registration; a penetration test; the Razorpay dashboard. The limits cannot stop a direct call to Supabase's sign-up endpoint or a botnet (OQ-28, RISK-32).
 
 ## Not verified yet
 

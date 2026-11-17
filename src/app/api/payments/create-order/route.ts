@@ -7,6 +7,7 @@ import {
   PaymentGatewayError,
   razorpayConfig,
 } from "@/lib/payments/razorpay";
+import { userLimits } from "@/lib/security/user-limits";
 import { createOrderSchema } from "@/lib/payments/schemas";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
@@ -32,6 +33,17 @@ export async function POST(request: Request) {
       return reply({
         status: 403,
         body: { error: "Admin accounts do not buy plans." },
+      });
+    }
+
+    // Every call counts, valid or not (DEC-71, RISK-26b): each good one makes a real
+    // Razorpay order. Checked before the body is read.
+    if (!userLimits.createOrderAllowed(user.id)) {
+      return reply({
+        status: 429,
+        body: {
+          error: "Too many attempts. Please wait a while and try again.",
+        },
       });
     }
 
