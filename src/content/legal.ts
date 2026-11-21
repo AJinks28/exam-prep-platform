@@ -38,7 +38,7 @@ const terms: LegalPageContent = {
     {
       heading: "Your account",
       paragraphs: [
-        "To register you give your full name, email address, an Indian mobile number and a password. You must verify your email address before you can log in. Keep your details correct and your password private: your account is for you alone and must not be shared.",
+        "To register you give your full name, email address, an Indian mobile number, your college name, city and state, and a password. You must verify your email address before you can log in. Keep your details correct and your password private: your account is for you alone and must not be shared.",
         "Your account can be used on one device at a time. If you log in on a new device, the device you used before is signed out the next time it makes a request.",
         "An account whose email address was never verified can be replaced if someone else registers with the same mobile number.",
         "[Client to confirm: minimum age and any rules for students under 18.]",
@@ -103,7 +103,7 @@ const privacy: LegalPageContent = {
     {
       heading: "What we collect",
       items: [
-        "Your full name, email address and mobile number, and a referral code if you enter one when you register.",
+        "Your full name, email address and mobile number, your college name, city and state, and a referral code if you enter one when you register.",
         "Your password, and a copy of your email address and registration details, are held by our sign-in provider, together with your sign-in sessions. The password is not stored in the platform's own tables.",
         "Your practice and test history: the sessions you start, the answers you give, your scores and totals, your bookmarks and the questions you report, with your reason.",
         "Your payment records: the plan, the Razorpay order and payment numbers, the amount and the status. An order is recorded each time you start a payment, even if you do not finish. We do not keep your card, UPI or bank details, or the email and phone number you give on the payment screen.",

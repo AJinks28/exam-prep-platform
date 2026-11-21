@@ -133,6 +133,8 @@ describe("the template-text rule (DEC-67)", () => {
     const terms = textOf(legalPages.terms);
     expect(terms).toMatch(/one device at a time/i);
     expect(terms).toMatch(/ticking a box on the register page/i);
+    // DEC-72: the register form asks for these, so the Terms say so.
+    expect(terms).toMatch(/college name, city and state/i);
     expect(terms).toMatch(/Razorpay/);
     expect(terms).toMatch(/not received or stored by the platform/i);
 
@@ -141,6 +143,7 @@ describe("the template-text rule (DEC-67)", () => {
       "full name",
       "email address",
       "mobile number",
+      "college name, city and state",
       "referral code",
       "user-agent",
       "order and payment numbers",
