@@ -4,16 +4,19 @@ import { CatalogForm } from "@/components/admin/catalog-form";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Select } from "@/components/ui/select";
 import { loadStudents } from "@/lib/admin/load-people";
 import {
   PAGE_SIZE,
   parseStudentParams,
+  studentsExportHref,
   studentsHref,
   subscriptionStateText,
 } from "@/lib/admin/people-list";
 import { totalPages } from "@/lib/admin/question-list";
 import { requireAdmin } from "@/lib/auth/require-user";
 import { formatDateIst } from "@/lib/format";
+import { INDIAN_STATES_AND_UTS } from "@/lib/india-states";
 import { cn } from "@/lib/utils";
 import { changeMobile } from "./actions";
 
@@ -28,7 +31,9 @@ const stateStyles = {
 // Registered students (AC-ADM-06): name, email, mobile, when they joined and the state of
 // their plan, a page at a time, with one search box (name, email or mobile). The state
 // comes from the database's own date rule. An admin can change or release a student's
-// mobile number here (OQ-18).
+// mobile number here (OQ-18). DEC-75 adds the college, city and home state, the plan's
+// name and the referral code used, filters on the home state, the college and the state
+// of the plan, and a download of every student that matches (each download is recorded).
 export default async function StudentsPage(
   props: PageProps<"/admin/students">,
 ) {
@@ -36,6 +41,9 @@ export default async function StudentsPage(
   const params = parseStudentParams(await props.searchParams);
   const { total, rows } = await loadStudents(params);
 
+  const hasFilters = Boolean(
+    params.q || params.state || params.college || params.plan,
+  );
   const pages = totalPages(total);
   const pastTheEnd = rows.length === 0 && total > 0;
 
@@ -51,45 +59,97 @@ export default async function StudentsPage(
         method="get"
         action="/admin/students"
         autoComplete="off"
-        className="flex flex-wrap items-end gap-3"
+        className="space-y-3"
       >
-        <div className="min-w-0 flex-1 space-y-1">
-          <Label htmlFor="q">Search by name, email or mobile number</Label>
-          <Input
-            id="q"
-            name="q"
-            defaultValue={params.q ?? ""}
-            maxLength={100}
-            className="h-11 md:h-8"
-          />
+        <div className="flex flex-wrap items-end gap-3">
+          <div className="min-w-0 flex-1 space-y-1">
+            <Label htmlFor="q">Search by name, email or mobile number</Label>
+            <Input
+              id="q"
+              name="q"
+              defaultValue={params.q ?? ""}
+              maxLength={100}
+              className="h-11 md:h-8"
+            />
+          </div>
         </div>
-        <Button type="submit" className="h-11 md:h-8">
-          Search
-        </Button>
-        {params.q ? (
-          <Button asChild variant="outline" className="h-11 md:h-8">
-            <Link href="/admin/students">Clear</Link>
+        <div className="grid gap-3 sm:grid-cols-3">
+          <div className="min-w-0 space-y-1">
+            <Label htmlFor="state">State</Label>
+            <Select id="state" name="state" defaultValue={params.state ?? ""}>
+              <option value="">Any state</option>
+              {INDIAN_STATES_AND_UTS.map((name) => (
+                <option key={name} value={name}>
+                  {name}
+                </option>
+              ))}
+            </Select>
+          </div>
+          <div className="min-w-0 space-y-1">
+            <Label htmlFor="college">College (part of the name)</Label>
+            <Input
+              id="college"
+              name="college"
+              defaultValue={params.college ?? ""}
+              maxLength={150}
+              className="h-11 md:h-8"
+            />
+          </div>
+          <div className="min-w-0 space-y-1">
+            <Label htmlFor="plan">Plan</Label>
+            <Select id="plan" name="plan" defaultValue={params.plan ?? ""}>
+              <option value="">Any plan state</option>
+              <option value="active">Active</option>
+              <option value="ended">Not active</option>
+              <option value="none">No plan</option>
+            </Select>
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center gap-3">
+          <Button type="submit" className="h-11 md:h-8">
+            Search
           </Button>
-        ) : null}
+          {hasFilters ? (
+            <Button asChild variant="outline" className="h-11 md:h-8">
+              <Link href="/admin/students">Clear</Link>
+            </Button>
+          ) : null}
+        </div>
       </form>
 
       <p className="text-muted-foreground text-sm" role="status">
         {pastTheEnd
           ? "There are no students on this page."
-          : `${total.toLocaleString("en-IN")} student${total === 1 ? "" : "s"}${params.q ? " match" : ""}`}
+          : `${total.toLocaleString("en-IN")} student${total === 1 ? "" : "s"}${hasFilters ? " match" : ""}`}
       </p>
+
+      {total > 0 ? (
+        <div className="space-y-1">
+          <Button asChild variant="outline" className="h-11 md:h-8">
+            <a href={studentsExportHref(params)} download>
+              Download these students (CSV)
+            </a>
+          </Button>
+          <p className="text-muted-foreground text-xs">
+            The file holds every student that matches, not only this page, and
+            opens in Excel. Each download is recorded.
+          </p>
+        </div>
+      ) : null}
 
       {rows.length === 0 ? (
         pastTheEnd ? (
           <Link
-            href={studentsHref({ q: params.q, page: 1 })}
+            href={studentsHref({ ...params, page: 1 })}
             className="text-sm underline"
           >
             Go to the first page
           </Link>
         ) : (
           <p className="text-sm">
-            {params.q ? "No student matches this search." : "No students yet."}
+            {hasFilters
+              ? "No student matches this search."
+              : "No students yet."}
           </p>
         )
       ) : (
@@ -113,6 +173,19 @@ export default async function StudentsPage(
                 <span className="break-all">{student.email ?? "No email"}</span>
                 <span>{student.mobile ?? "No mobile number"}</span>
                 <span>Joined {formatDateIst(student.joined)}</span>
+              </p>
+              <p className="text-muted-foreground flex flex-wrap gap-x-4 gap-y-1 text-sm">
+                <span className="break-words">
+                  {[student.college_name, student.city, student.home_state]
+                    .filter(Boolean)
+                    .join(", ") || "No college details"}
+                </span>
+                <span>Plan: {student.plan_name ?? "none"}</span>
+                {student.referral_code_used ? (
+                  <span className="break-all">
+                    Referral code: {student.referral_code_used}
+                  </span>
+                ) : null}
               </p>
               <details className="text-sm">
                 <summary className="cursor-pointer py-2 underline-offset-4 hover:underline max-md:min-h-11">
@@ -148,7 +221,7 @@ export default async function StudentsPage(
         <nav aria-label="Pages" className="flex items-center justify-between">
           {params.page > 1 ? (
             <Button asChild variant="outline" className="h-11 md:h-8">
-              <Link href={studentsHref({ q: params.q, page: params.page - 1 })}>
+              <Link href={studentsHref({ ...params, page: params.page - 1 })}>
                 Previous
               </Link>
             </Button>
@@ -160,7 +233,7 @@ export default async function StudentsPage(
           </span>
           {params.page < pages ? (
             <Button asChild variant="outline" className="h-11 md:h-8">
-              <Link href={studentsHref({ q: params.q, page: params.page + 1 })}>
+              <Link href={studentsHref({ ...params, page: params.page + 1 })}>
                 Next
               </Link>
             </Button>
