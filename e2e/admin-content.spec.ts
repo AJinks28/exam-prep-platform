@@ -587,7 +587,8 @@ test.describe("admin content", () => {
       await field("Status").selectOption("draft");
       // A duration and a count put into the form from the page: the server ignores both.
       await page.evaluate(() => {
-        const form = document.querySelector("form") as HTMLFormElement;
+        // The test form, not the logout form that sits in the page header.
+        const form = document.querySelector("main form") as HTMLFormElement;
         for (const [name, value] of [
           ["durationMinutes", "15"],
           ["questionCount", "2"],

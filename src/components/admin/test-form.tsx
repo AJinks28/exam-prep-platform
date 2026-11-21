@@ -177,7 +177,7 @@ export function TestForm({
   // Every test has the 125 questions of the GPAT pattern (DEC-73).
   const needed = GPAT.questionCount;
   const short =
-    preview.state === "ready" && needed > 0
+    preview.state === "ready"
       ? publishBlockedMessage(preview.count, needed)
       : null;
 

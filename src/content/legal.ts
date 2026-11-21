@@ -75,7 +75,7 @@ const terms: LegalPageContent = {
     {
       heading: "Tests and results",
       paragraphs: [
-        "A timed test is timed by the platform's server. When the time runs out the test is closed: at once if you have it open, or the next time you open the platform if you had closed the browser. What you had saved by then is what is marked. There is no negative marking, and a question you answered and then cleared counts as skipped.",
+        "A timed test is timed by the platform's server. When the time runs out the test is closed: at once if you have it open, or the next time you open the platform if you had closed the browser. What you had saved by then is what is marked. A test is marked out of 500: +4 for each correct answer, -1 for each incorrect answer and 0 for a skipped question, so the marks can be below zero. A question you answered and then cleared counts as skipped.",
       ],
     },
     {

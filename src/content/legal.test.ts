@@ -133,6 +133,11 @@ describe("the template-text rule (DEC-67)", () => {
     const terms = textOf(legalPages.terms);
     expect(terms).toMatch(/one device at a time/i);
     expect(terms).toMatch(/ticking a box on the register page/i);
+    // DEC-73: the marking rule of a test, and no claim of "no negative marking".
+    expect(terms).toMatch(
+      /\+4 for each correct answer, -1 for each incorrect answer and 0 for a skipped question/,
+    );
+    expect(terms).not.toMatch(/no negative marking/i);
     // DEC-72: the register form asks for these, so the Terms say so.
     expect(terms).toMatch(/college name, city and state/i);
     expect(terms).toMatch(/Razorpay/);

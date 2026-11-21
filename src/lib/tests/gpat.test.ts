@@ -23,10 +23,11 @@ describe("the GPAT pattern (DEC-73)", () => {
     expect(marksFor(0, 1)).toBe(-1);
   });
 
-  it("scores a skipped question 0: the counts of skipped ones are not an input", () => {
-    // 100 correct and 20 incorrect leaves 5 skipped in a 125-question test.
-    expect(marksFor(100, 20)).toBe(marksFor(100, 20));
+  it("leaves a skipped question out of the marks: it is not an input", () => {
+    // marksFor takes the right and the wrong counts only, so a skipped question cannot
+    // move the marks; its rate is the constant checked above.
     expect(marksFor.length).toBe(2);
+    expect(GPAT.skippedMarks).toBe(0);
   });
 
   it("can be below zero, as in the real examination", () => {
