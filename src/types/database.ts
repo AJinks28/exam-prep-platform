@@ -389,28 +389,37 @@ export type Database = {
       };
       profiles: {
         Row: {
+          city: string | null;
+          college_name: string | null;
           created_at: string;
           full_name: string;
           id: string;
           mobile: string | null;
           referral_code_used: string | null;
           role: Database["public"]["Enums"]["user_role"];
+          state: string | null;
         };
         Insert: {
+          city?: string | null;
+          college_name?: string | null;
           created_at?: string;
           full_name: string;
           id: string;
           mobile?: string | null;
           referral_code_used?: string | null;
           role?: Database["public"]["Enums"]["user_role"];
+          state?: string | null;
         };
         Update: {
+          city?: string | null;
+          college_name?: string | null;
           created_at?: string;
           full_name?: string;
           id?: string;
           mobile?: string | null;
           referral_code_used?: string | null;
           role?: Database["public"]["Enums"]["user_role"];
+          state?: string | null;
         };
         Relationships: [];
       };
