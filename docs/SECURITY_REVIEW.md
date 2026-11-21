@@ -84,7 +84,7 @@ An independent security review of the finished branch found nothing that blocks 
 
 Supabase project, in the client's account, region near the users (Mumbai, OQ-16), paid plan:
 
-1. Apply the 16 migrations with `supabase db push`; never run the RLS proof or the browser suite against it; create no table by hand (section 1).
+1. Apply every migration with `supabase db push`, before the app is deployed; never run the RLS proof or the browser suite against it; create no table by hand (section 1).
 2. Authentication, Sign In / Providers, Email: **Confirm email on**, minimum password length 8, **Secure password change on**.
 3. Authentication, URL Configuration: Site URL = the production domain; Redirect URLs = `https://<domain>/**` only (not localhost).
 4. Project Settings, JWT Keys: **asymmetric signing keys** (the other-device message depends on it).

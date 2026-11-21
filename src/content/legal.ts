@@ -49,6 +49,7 @@ const terms: LegalPageContent = {
       paragraphs: [
         "Access to practice questions, mock tests and the per-question review of finished tests needs an active plan. A plan is a one-time payment for a fixed period. It does not renew by itself and nothing is charged again unless you buy again.",
         "The price and length of each plan are shown on the plans page. The amount charged is the plan's price at the moment you start the payment, and it is shown on the payment screen before you pay. Payment is made through Razorpay. Your card, UPI or bank details are entered on Razorpay's own payment screen and are not received or stored by the platform.",
+        "Some plans can be bought once per student. The same email address counts as the same student however it is written (capitals, dots in a Gmail address, anything after a plus sign). If you pay for such a plan again, no second plan is started: contact us with the payment id to have that payment refunded.",
         "A plan starts when the payment is confirmed. If you buy another plan while one is still running, the end date moves later by the length of the new plan; the days left on the running plan are not lost.",
         "When a plan ends you keep your results and your totals, but you cannot practice, start tests or open the per-question review until you buy a plan again. Your bookmarks are kept.",
         "[Client to confirm: whether prices include taxes.]",

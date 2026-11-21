@@ -133,6 +133,9 @@ describe("the template-text rule (DEC-67)", () => {
     const terms = textOf(legalPages.terms);
     expect(terms).toMatch(/one device at a time/i);
     expect(terms).toMatch(/ticking a box on the register page/i);
+    // DEC-74: a plan that can be bought once per student, and what happens to a second payment.
+    expect(terms).toMatch(/Some plans can be bought once per student/);
+    expect(terms).toMatch(/no second plan is started/);
     // DEC-73: the marking rule of a test, and no claim of "no negative marking".
     expect(terms).toMatch(
       /\+4 for each correct answer, -1 for each incorrect answer and 0 for a skipped question/,

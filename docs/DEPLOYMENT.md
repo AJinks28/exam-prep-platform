@@ -17,7 +17,7 @@ For the person who creates the production Supabase project and puts the app on t
 
 1. **Create the project** in the client's organisation, region Mumbai (or the nearest to the students), a strong database password kept by the client. Note the project reference.
 2. **Authentication settings** (dashboard; the full list with reasons is section 7 of `docs/SECURITY_REVIEW.md`): Confirm email on; minimum password length 8; Secure password change on; asymmetric JWT signing keys; Site URL = `https://<domain>`; Redirect URLs = `https://<domain>/**` only; OTP expiry 1 hour or less; custom SMTP with link tracking off, then the two email templates from section 15 of `docs/PROJECT_APPROACH.md` (`{{ .TokenHash }}` links to `/auth/confirm`); the rate limits raised for exam day (sign-in and sign-up, token refresh, verification, emails). Do **not** run `supabase config push` (the local `config.toml` is for development).
-3. **Apply the 16 migrations.** The CLI uses whichever project the folder is linked to, and your folder is linked to the development project: linking it to production would point `npm run test:rls` and the browser suite at production the next time someone runs them. Do the push from a **separate clone** (`git clone` into another folder, `npx supabase link --project-ref <production ref>`, `npx supabase db push --linked`), then delete that clone, or relink your folder to the development project straight afterwards. Check with `npx supabase migration list --linked` that local and remote show the same 16.
+3. **Apply every migration** in `supabase/migrations/` (the count is in `docs/SESSION_HANDOFF.md`), and do it **before the app is deployed**: the app reads columns that later migrations add (for example `plans.one_per_student`, migration 18), so an app deployed first fails on every plans page and on every payment start. The CLI uses whichever project the folder is linked to, and your folder is linked to the development project: linking it to production would point `npm run test:rls` and the browser suite at production the next time someone runs them. Do the push from a **separate clone** (`git clone` into another folder, `npx supabase link --project-ref <production ref>`, `npx supabase db push --linked`), then delete that clone, or relink your folder to the development project straight afterwards. Check with `npx supabase migration list --linked` that local and remote show the same list.
 4. **Create the plans** (the SQL editor, one insert; replace the values; `price_paise` is rupees times 100; `duration_days` is 30 for a month, 365 for a year; they are active by default). Not `seed.sql`: it holds sample questions and placeholder plans.
 
    ```sql
@@ -85,3 +85,22 @@ Run it in this order; stop at the first failure and use the off switch or the ro
 ## 5. After launch
 
 Watch the host's log for the lines above and for Razorpay's webhook delivery log (Razorpay retries a failed delivery for a while; the app answers 200 to everything a retry cannot change, so a retry only happens when the database failed). Revisit, with a real payment to test against, a Content-Security-Policy (DEC-71 explains why there is none), and the Supabase auth limits against real traffic.
+
+## 6. Money without a plan (a duplicate payment, DEC-74, RISK-33)
+
+A student who pays for a plan that can be bought once, and already has it, has the money taken and no second plan: the payment is recorded as `paid` with no subscription, the page told the student to contact you, and the host's log shows `[payments:webhook:attention]` with `duplicate_plan` (no ids: the log never holds them). No admin page lists such payments, and nothing marks a payment refunded when you refund it in Razorpay, so do both steps below. In the Supabase SQL editor (it runs as the owner and can read emails):
+
+```sql
+-- Paid payments that have no plan, newest first.
+select p.razorpay_order_id, p.razorpay_payment_id, p.amount_paise, p.paid_at, u.email
+from public.payments p
+join auth.users u on u.id = p.user_id
+left join public.subscriptions s on s.payment_id = p.id
+where p.status = 'paid' and s.id is null
+order by p.paid_at desc;
+```
+
+1. Refund that payment in the Razorpay dashboard, by its payment id.
+2. Then mark it, so that revenue is right and a repeated confirmation cannot start a plan from money that was returned (the payment becomes `not_payable`): `update public.payments set status = 'refunded' where razorpay_payment_id = '<the payment id>';`
+
+The same two steps apply to any refund (OQ-13): the app never learns of a refund by itself.
