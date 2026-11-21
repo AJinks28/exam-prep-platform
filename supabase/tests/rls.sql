@@ -2899,6 +2899,7 @@ begin
     op4 uuid := gen_random_uuid();  -- outside Gmail: capitals, bought first
     op5 uuid := gen_random_uuid();  -- the same person as op4: a plus tag, other capitals
     op6 uuid := gen_random_uuid();  -- outside Gmail: a dot is a different mailbox
+    op7 uuid := gen_random_uuid();  -- an account with no email at all
     pl_once uuid := gen_random_uuid();   -- a plan that can be bought once per person
     pl_free uuid := gen_random_uuid();   -- a plan that can be bought again
     op_sfx text := substr(md5(random()::text), 1, 8);
@@ -2946,6 +2947,7 @@ begin
       (op4, 'Rls.Once@Example.TEST'),
       (op5, 'rls.once+tag@example.test'),
       (op6, 'rlsonce@example.test');
+    insert into auth.users (id) values (op7);
     insert into public.plans (id, name, price_paise, duration_days, one_per_student) values
       (pl_once, 'RLS once plan', 100, 7, true),
       (pl_free, 'RLS renewable plan', 100, 7, false);
@@ -2958,7 +2960,9 @@ begin
       (op3, pl_once, 'order_op_3_' || op_sfx, 100, 'created'),
       (op4, pl_once, 'order_op_4_' || op_sfx, 100, 'created'),
       (op5, pl_once, 'order_op_5_' || op_sfx, 100, 'created'),
-      (op6, pl_once, 'order_op_6_' || op_sfx, 100, 'created');
+      (op6, pl_once, 'order_op_6_' || op_sfx, 100, 'created'),
+      (op7, pl_once, 'order_op_7a_' || op_sfx, 100, 'created'),
+      (op7, pl_once, 'order_op_7b_' || op_sfx, 100, 'created');
 
     -- A signed-in student, even for their own id, cannot call them.
     perform set_config('request.jwt.claims', json_build_object('sub', op1::text, 'role', 'authenticated')::text, true);
@@ -2990,7 +2994,12 @@ begin
     if op_r->>'result' <> 'activated' then
       raise exception 'FAIL: the first purchase of a bought-once plan did not activate (%)', op_r;
     end if;
-    n := n + 1;
+    -- The same call again is a repeat of an activation, not a second purchase.
+    op_r := public.activate_payment('order_op_1_' || op_sfx, 'pay_op_1_' || op_sfx);
+    if op_r->>'result' <> 'already_active' then
+      raise exception 'FAIL: repeating the first activation of a bought-once plan gave % instead of already_active', op_r;
+    end if;
+    n := n + 2;
 
     -- The same account, and the same mailbox spelled another way, have it; a different person does not;
     -- the same person does not have a plan they did not buy.
@@ -3042,7 +3051,15 @@ begin
     if op_cnt <> 2 then raise exception 'FAIL: the two purchases of a renewable plan made % subscriptions', op_cnt; end if;
     op_r := public.activate_payment('order_op_3_' || op_sfx, 'pay_op_3_' || op_sfx);
     if op_r->>'result' <> 'activated' then raise exception 'FAIL: a different person could not buy the bought-once plan (%)', op_r; end if;
-    n := n + 4;
+    set local role service_role;
+    ok := false;
+    begin
+      ok := public.plan_bought_by_same_person(op3, pl_once);
+    exception when others then ok := false;
+    end;
+    reset role;
+    if not ok then raise exception 'FAIL: service_role could not ask whether a person has a plan'; end if;
+    n := n + 5;
 
     -- Outside Gmail: capitals and a plus tag are the same person; a dot is not.
     op_r := public.activate_payment('order_op_4_' || op_sfx, 'pay_op_4_' || op_sfx);
@@ -3052,6 +3069,14 @@ begin
     op_r := public.activate_payment('order_op_6_' || op_sfx, 'pay_op_6_' || op_sfx);
     if op_r->>'result' <> 'activated' then raise exception 'FAIL: a dot outside Gmail wrongly made two people one (%)', op_r; end if;
     n := n + 3;
+
+    -- An account with no email (none exists in this app today) is found by its own id: it
+    -- cannot buy a bought-once plan twice.
+    op_r := public.activate_payment('order_op_7a_' || op_sfx, 'pay_op_7a_' || op_sfx);
+    if op_r->>'result' <> 'activated' then raise exception 'FAIL: the first purchase by an account with no email did not activate (%)', op_r; end if;
+    op_r := public.activate_payment('order_op_7b_' || op_sfx, 'pay_op_7b_' || op_sfx);
+    if op_r->>'result' <> 'duplicate_plan' then raise exception 'FAIL: an account with no email bought a bought-once plan twice (%)', op_r; end if;
+    n := n + 2;
 
     -- A purchase the admin cancelled by hand (refunded) does not count: the person can buy again.
     update public.subscriptions set status = 'cancelled' where user_id = op1 and plan_id = pl_once;
