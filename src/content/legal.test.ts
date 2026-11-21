@@ -150,6 +150,11 @@ describe("the template-text rule (DEC-67)", () => {
     ]) {
       expect(privacy.toLowerCase(), stored).toContain(stored);
     }
+    // DEC-72: the database lets administrators read the three student details, so the
+    // sentence about what they can see names them (the console shows them with item 7).
+    expect(privacy).toMatch(
+      /Administrators of the platform can see your name, email address, mobile number, college name, city and state/,
+    );
     expect(privacy).toMatch(/does not use analytics, advertising or tracking/i);
     expect(privacy).toMatch(/Razorpay may set its own cookies/i);
     // Students cannot edit or delete their account in the app yet.
