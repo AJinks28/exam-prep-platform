@@ -228,6 +228,43 @@ describe("registerSchema: student details (DEC-72)", () => {
     },
   );
 
+  it.each([
+    ["two zero width spaces", "\u200B\u200B"],
+    ["a word joiner and a zero width space", "\u2060\u200B"],
+    ["a byte order mark and a zero width space", "\uFEFF\u200B"],
+    ["a control character and a space", "\u0007 "],
+  ])("refuses a college or city that shows nothing: %s", (_label, value) => {
+    for (const field of ["collegeName", "city"] as const) {
+      const result = registerSchema.safeParse({ ...valid, [field]: value });
+      expect(result.success, `${field}`).toBe(false);
+    }
+  });
+
+  it("removes zero width characters and turns control characters into a space", () => {
+    const result = registerSchema.parse({
+      ...valid,
+      collegeName: "Pu\u200Bne\u2060 College",
+      city: "Pu\u0000ne",
+    });
+    expect(result.collegeName).toBe("Pune College");
+    expect(result.city).toBe("Pu ne");
+  });
+
+  it("keeps the joiner characters that some Indian scripts need", () => {
+    // U+200D (joiner) and U+200C (non-joiner) change how a word is drawn; stripping
+    // them would damage a real name, so only the characters that show nothing go.
+    const result = registerSchema.parse({
+      ...valid,
+      city: "A\u200DB\u200CC",
+    });
+    expect(result.city).toBe("A\u200DB\u200CC");
+  });
+
+  it("replaces a lone surrogate, which the sign-up data could not carry", () => {
+    const result = registerSchema.parse({ ...valid, city: "Pu\uD800ne" });
+    expect(result.city).toBe("Pu\uFFFDne");
+  });
+
   it("refuses a one-letter college or city", () => {
     expect(
       registerSchema.safeParse({ ...valid, collegeName: "A" }).success,

@@ -19,7 +19,7 @@ function liveTriggerSql(): string {
     .filter((name) => name.endsWith(".sql"))
     .sort();
   const defining = files.filter((name) =>
-    /create (or replace )?function public\.handle_new_user\(\)/i.test(
+    /create (or replace )?function public\.handle_new_user\s*\(\s*\)/i.test(
       readFileSync(join(dir, name), "utf-8"),
     ),
   );

@@ -40,13 +40,23 @@ const referralCode = z
   .transform((value) => (value === "" ? undefined : value))
   .optional();
 
-// A student detail typed as one line (DEC-72): every run of spaces, tabs or line
-// breaks becomes one space and the ends are trimmed, so the admin's later download has
-// one spelling. The length is measured after that, as the database check is (migration 17).
+// A student detail typed as one line (DEC-72): every run of spaces, tabs, line breaks
+// or other control characters becomes one space and the ends are trimmed, so the admin's
+// later download has one spelling. Zero width characters (U+200B, U+2060) show nothing and
+// are removed, so a value of only those is refused; the joiners U+200C and U+200D stay,
+// because some Indian scripts need them. A lone surrogate (not text) becomes U+FFFD, since
+// the sign-up data is JSON and a lone one would make it fail. The length is measured after
+// all that, as the database check is (migration 17).
 function oneLineText(label: string, min: number, max: number) {
   return z
     .string({ error: `Enter your ${label}.` })
-    .transform((value) => value.replace(/\s+/g, " ").trim())
+    .transform((value) =>
+      value
+        .toWellFormed()
+        .replace(/[\u200B\u2060]/gu, "")
+        .replace(/[\s\p{Cc}]+/gu, " ")
+        .trim(),
+    )
     .pipe(
       z
         .string()
