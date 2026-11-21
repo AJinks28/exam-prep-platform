@@ -163,6 +163,11 @@ describe("the template-text rule (DEC-67)", () => {
     expect(privacy).toMatch(
       /Administrators of the platform can see your name, email address, mobile number, college name, city and state/,
     );
+    // DEC-75: the admin can download the student details, and each download is recorded.
+    expect(privacy).toMatch(/download these student details/);
+    expect(privacy).toMatch(
+      /Each download is recorded with who made it, when and how many students it held/,
+    );
     expect(privacy).toMatch(/does not use analytics, advertising or tracking/i);
     expect(privacy).toMatch(/Razorpay may set its own cookies/i);
     // Students cannot edit or delete their account in the app yet.

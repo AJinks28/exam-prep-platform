@@ -135,7 +135,7 @@ const privacy: LegalPageContent = {
     {
       heading: "Who can see your information",
       paragraphs: [
-        "Administrators of the platform can see your name, email address, mobile number, college name, city and state, plan and payment records, and the questions you report, with your name and reason, in order to run the service and help you. The admin console shows test results only as combined figures, but the database allows administrators to read individual answers and bookmarks.",
+        "Administrators of the platform can see your name, email address, mobile number, college name, city and state, plan and payment records, and the questions you report, with your name and reason, in order to run the service and help you. They can also download these student details (not passwords or payment details) as a spreadsheet file. Each download is recorded with who made it, when and how many students it held. The admin console shows test results only as combined figures, but the database allows administrators to read individual answers and bookmarks.",
         "We use these services to run the platform: Razorpay (payments), a database and sign-in provider (Supabase), [email provider: to be provided] and [hosting provider: to be provided]. They handle your information on our behalf. [Client to confirm: the countries where data is stored, and the server logs kept by the hosting provider, which can include IP addresses.]",
         "We do not sell your information. [Client to confirm: any other sharing, and what is disclosed if the law requires it.]",
       ],

@@ -17,6 +17,8 @@ Read-only queries through `npx supabase db query --linked`, independent of `supa
 | Functions in `public` (24) | none executable by `anon`; `authenticated` can run only `is_admin` and `current_user_has_active_subscription` (the policies need them); every other function is `service_role` only; every function has `search_path = ''` |
 | Default privileges | Supabase's own defaults grant new objects created by `supabase_admin` to `anon` and `authenticated`; objects the migrations create (as `postgres`) get `service_role` only, and the RLS proof fails if a table or function is left open. **A table created by hand in the dashboard SQL editor would be exposed**: create tables only through migrations |
 
+**Update 2026-11-21:** migration 19 added `student_exports` (the record of each download of student data: RLS on, an admin can read it, nobody can write it through the API), so the count is now 16 of 16; the proof (`supabase/tests/rls.sql`) covers its grants and policy, and the functions that read other accounts' emails are `service_role` only.
+
 Not checked: the Supabase Auth settings of the project (they are not readable from the database; section 5), and the production project (it does not exist yet).
 
 ## 2. Secrets
