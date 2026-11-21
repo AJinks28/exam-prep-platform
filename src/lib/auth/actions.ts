@@ -11,6 +11,7 @@ import {
 } from "@/lib/auth/device";
 import { homePath, safeNextPath } from "@/lib/auth/redirect";
 import { releaseLockIfOwner } from "@/lib/auth/session-health";
+import { signUpData } from "@/lib/auth/signup-data";
 import {
   classifyExistingSignup,
   STALE_SIGNUP_MINUTES,
@@ -140,14 +141,14 @@ export async function register(
     password,
     // The signup trigger copies these into profiles (migrations 2, 3 and 17).
     options: {
-      data: {
-        full_name: fullName,
+      data: signUpData({
+        fullName,
         mobile,
-        college_name: collegeName,
+        collegeName,
         city,
         state,
-        referral_code: referralCode ?? "",
-      },
+        referralCode,
+      }),
     },
   });
 
