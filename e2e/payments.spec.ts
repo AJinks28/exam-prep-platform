@@ -337,6 +337,59 @@ test.describe("payments", () => {
       expect(asText.status()).toBe(415);
     });
 
+    // DEC-74: refused before any order is made at Razorpay, so made-up keys are enough.
+    test("a plan that can be bought once, which the student already has, is refused with 409 and no order is made", async () => {
+      const { data: once, error } = await admin
+        .from("plans")
+        .insert({
+          name: "E2E once plan",
+          price_paise: 100,
+          duration_days: 7,
+          one_per_student: true,
+        })
+        .select("id")
+        .single();
+      if (error) throw new Error(`creating a plan: ${error.code}`);
+      try {
+        const { data: paid, error: payError } = await admin
+          .from("payments")
+          .insert({
+            user_id: student.id,
+            plan_id: once.id,
+            razorpay_order_id: `e2e_once_${Math.random().toString(16).slice(2, 12)}`,
+            amount_paise: 100,
+            status: "paid",
+            paid_at: new Date().toISOString(),
+          })
+          .select("id")
+          .single();
+        if (payError) throw new Error(`creating a payment: ${payError.code}`);
+        const { error: subError } = await admin.from("subscriptions").insert({
+          user_id: student.id,
+          plan_id: once.id,
+          payment_id: paid.id,
+          status: "active",
+          starts_at: new Date(Date.now() - 86_400_000).toISOString(),
+          ends_at: new Date(Date.now() + 6 * 86_400_000).toISOString(),
+        });
+        if (subError) throw new Error(`creating a plan: ${subError.code}`);
+
+        const before = await paymentsOf(admin, student.id);
+        const answer = await create(studentContext, { planId: once.id });
+        expect(answer.status()).toBe(409);
+        expect(await answer.json()).toEqual({
+          error:
+            "You have already bought this plan. It can be bought once per student.",
+        });
+        // No order, so no new payment row.
+        expect(await paymentsOf(admin, student.id)).toHaveLength(before.length);
+      } finally {
+        await admin.from("subscriptions").delete().eq("plan_id", once.id);
+        await admin.from("payments").delete().eq("plan_id", once.id);
+        await admin.from("plans").delete().eq("id", once.id);
+      }
+    });
+
     test("a missing, malformed, unknown or retired plan is refused and nothing is made", async () => {
       expect((await create(studentContext, {})).status()).toBe(400);
       expect((await create(studentContext, { planId: "nope" })).status()).toBe(
