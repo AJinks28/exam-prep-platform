@@ -3,11 +3,13 @@
 import Link from "next/link";
 import { useActionState } from "react";
 import { FormField } from "@/components/auth/form-field";
+import { SelectField } from "@/components/auth/select-field";
 import { useSavedFields } from "@/components/auth/use-saved-fields";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { register } from "@/lib/auth/actions";
+import { INDIAN_STATES_AND_UTS } from "@/lib/india-states";
 
 export function RegisterForm() {
   const [state, action, pending] = useActionState(register, undefined);
@@ -15,6 +17,9 @@ export function RegisterForm() {
     "fullName",
     "email",
     "mobile",
+    "collegeName",
+    "city",
+    "state",
     "referralCode",
     "acceptTerms",
   ]);
@@ -63,6 +68,29 @@ export function RegisterForm() {
         hint="10-digit Indian number, for example 98765 43210."
         defaultValue={saved.mobile}
         errors={errors?.mobile}
+      />
+      <FormField
+        name="collegeName"
+        label="College name"
+        autoComplete="organization"
+        defaultValue={saved.collegeName}
+        errors={errors?.collegeName}
+      />
+      <FormField
+        name="city"
+        label="City"
+        autoComplete="address-level2"
+        defaultValue={saved.city}
+        errors={errors?.city}
+      />
+      <SelectField
+        name="state"
+        label="State"
+        placeholder="Choose your state"
+        options={INDIAN_STATES_AND_UTS}
+        autoComplete="address-level1"
+        defaultValue={saved.state}
+        errors={errors?.state}
       />
       <FormField
         name="password"

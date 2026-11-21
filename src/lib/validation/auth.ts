@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { INDIAN_STATES_AND_UTS } from "@/lib/india-states";
 
 const email = z
   .string()
@@ -39,6 +40,27 @@ const referralCode = z
   .transform((value) => (value === "" ? undefined : value))
   .optional();
 
+// A student detail typed as one line (DEC-72): every run of spaces, tabs or line
+// breaks becomes one space and the ends are trimmed, so the admin's later download has
+// one spelling. The length is measured after that, as the database check is (migration 17).
+function oneLineText(label: string, min: number, max: number) {
+  return z
+    .string({ error: `Enter your ${label}.` })
+    .transform((value) => value.replace(/\s+/g, " ").trim())
+    .pipe(
+      z
+        .string()
+        .min(min, `Enter your ${label}.`)
+        .max(max, `Use at most ${max} characters.`),
+    );
+}
+
+const collegeName = oneLineText("college name", 2, 150);
+const city = oneLineText("city", 2, 80);
+// Exactly one of the list's own spellings: the select sends them, and a direct post
+// with anything else is refused.
+const state = z.enum(INDIAN_STATES_AND_UTS, { error: "Choose your state." });
+
 // The box on the register form (OQ-26, DEC-68). A browser sends "on" for a ticked
 // checkbox and nothing for an unticked one, so anything but "on" is refused.
 const ACCEPT_TERMS_MESSAGE =
@@ -56,6 +78,9 @@ export const registerSchema = z
       .max(100, "Use at most 100 characters."),
     email,
     mobile: mobileSchema,
+    collegeName,
+    city,
+    state,
     password,
     confirmPassword: z.string(),
     referralCode,

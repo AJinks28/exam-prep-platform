@@ -13,6 +13,9 @@ const valid = {
   mobile: "98765 43210",
   password: "password1",
   confirmPassword: "password1",
+  collegeName: "  Government College of Pharmacy ",
+  city: " Pune ",
+  state: "Maharashtra",
   referralCode: "  REF 1 ",
   acceptTerms: "on",
 };
@@ -191,5 +194,112 @@ describe("readFields", () => {
     expect(fields.password).toBeUndefined();
     expect(fields.file).toBeUndefined();
     expect("$ACTION_ID_abc" in fields).toBe(false);
+  });
+});
+
+describe("registerSchema: student details (DEC-72)", () => {
+  it("trims the college and city and keeps the chosen state", () => {
+    const result = registerSchema.parse(valid);
+    expect(result.collegeName).toBe("Government College of Pharmacy");
+    expect(result.city).toBe("Pune");
+    expect(result.state).toBe("Maharashtra");
+  });
+
+  it("collapses runs of spaces and line breaks to one space", () => {
+    const result = registerSchema.parse({
+      ...valid,
+      collegeName: "  COP \n\t  Pune   East ",
+      city: "New\r\n  Delhi",
+    });
+    expect(result.collegeName).toBe("COP Pune East");
+    expect(result.city).toBe("New Delhi");
+  });
+
+  it.each(["collegeName", "city", "state"] as const)(
+    "requires %s: missing, empty and blank are refused with a message on the field",
+    (field) => {
+      for (const value of [undefined, "", "   ", "\n"]) {
+        const result = registerSchema.safeParse({ ...valid, [field]: value });
+        expect(result.success, `${field}=${JSON.stringify(value)}`).toBe(false);
+        if (!result.success) {
+          expect(result.error.flatten().fieldErrors[field]?.length).toBe(1);
+        }
+      }
+    },
+  );
+
+  it("refuses a one-letter college or city", () => {
+    expect(
+      registerSchema.safeParse({ ...valid, collegeName: "A" }).success,
+    ).toBe(false);
+    expect(registerSchema.safeParse({ ...valid, city: "P" }).success).toBe(
+      false,
+    );
+  });
+
+  it("allows exactly 150 characters of college and 80 of city, and no more", () => {
+    expect(
+      registerSchema.safeParse({ ...valid, collegeName: "c".repeat(150) })
+        .success,
+    ).toBe(true);
+    expect(
+      registerSchema.safeParse({ ...valid, collegeName: "c".repeat(151) })
+        .success,
+    ).toBe(false);
+    expect(
+      registerSchema.safeParse({ ...valid, city: "y".repeat(80) }).success,
+    ).toBe(true);
+    expect(
+      registerSchema.safeParse({ ...valid, city: "y".repeat(81) }).success,
+    ).toBe(false);
+  });
+
+  it("measures the length after the spaces are collapsed, as the database does", () => {
+    // 150 letters with padding and doubled spaces is still 150 once normalised.
+    const padded = `  ${"c".repeat(70)}   ${"c".repeat(79)}  `;
+    const result = registerSchema.parse({ ...valid, collegeName: padded });
+    expect(result.collegeName).toBe(`${"c".repeat(70)} ${"c".repeat(79)}`);
+    expect(result.collegeName.length).toBe(150);
+  });
+
+  it.each([
+    "Maharashtra",
+    "Delhi",
+    "Jammu and Kashmir",
+    "Dadra and Nagar Haveli and Daman and Diu",
+  ])("accepts the state %s", (state) => {
+    expect(registerSchema.parse({ ...valid, state }).state).toBe(state);
+  });
+
+  it.each([
+    "maharashtra", // the list is case-exact: the select sends the list's own spelling
+    " Maharashtra",
+    "Maharastra",
+    "Atlantis",
+    "Choose your state",
+  ])("refuses the state %j", (state) => {
+    const result = registerSchema.safeParse({ ...valid, state });
+    expect(result.success).toBe(false);
+    if (!result.success) {
+      expect(result.error.flatten().fieldErrors.state?.[0]).toBe(
+        "Choose your state.",
+      );
+    }
+  });
+
+  it("reports the new fields with the other errors, not instead of them", () => {
+    const result = registerSchema.safeParse({
+      ...valid,
+      email: "nope",
+      collegeName: "",
+      state: "",
+    });
+    expect(result.success).toBe(false);
+    if (!result.success) {
+      const fields = result.error.flatten().fieldErrors;
+      expect(fields.email).toBeDefined();
+      expect(fields.collegeName).toBeDefined();
+      expect(fields.state).toBeDefined();
+    }
   });
 });
