@@ -3075,6 +3075,13 @@ begin
        or position('pg_advisory_xact_lock' in op_def) = 0 then
       raise exception 'FAIL: activate_payment must take the per-user lock before the per-person lock';
     end if;
+    -- The person lock is keyed by the person (the normalised email), not by the account:
+    -- two accounts of one person have different user locks, so only this one stops both
+    -- of their purchases passing the check.
+    if position('v_person := public.person_key(v_pay.user_id)' in op_def) = 0
+       or position('coalesce(v_person' in op_def) = 0 then
+      raise exception 'FAIL: the per-person lock of activate_payment is not keyed by the person';
+    end if;
     n := n + 1;
   end;
 
