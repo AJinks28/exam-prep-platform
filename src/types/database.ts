@@ -361,6 +361,7 @@ export type Database = {
           id: string;
           is_active: boolean;
           name: string;
+          one_per_student: boolean;
           price_paise: number;
         };
         Insert: {
@@ -372,6 +373,7 @@ export type Database = {
           id?: string;
           is_active?: boolean;
           name: string;
+          one_per_student?: boolean;
           price_paise: number;
         };
         Update: {
@@ -383,6 +385,7 @@ export type Database = {
           id?: string;
           is_active?: boolean;
           name?: string;
+          one_per_student?: boolean;
           price_paise?: number;
         };
         Relationships: [];
@@ -798,8 +801,14 @@ export type Database = {
       };
       has_active_subscription: { Args: { uid: string }; Returns: boolean };
       is_admin: { Args: never; Returns: boolean };
+      normalised_email: { Args: { p_email: string }; Returns: string };
       options_are_valid: {
         Args: { p_correct: string; p_options: Json };
+        Returns: boolean;
+      };
+      person_key: { Args: { p_user_id: string }; Returns: string };
+      plan_bought_by_same_person: {
+        Args: { p_plan_id: string; p_user_id: string };
         Returns: boolean;
       };
       record_payment_failure: {
