@@ -38,4 +38,15 @@ describe("per-student limits", () => {
     expect(limits.createOrderAllowed("u1")).toBe(false);
     expect(limits.reportAllowed("u1")).toBe(true);
   });
+
+  it("allows 20 downloads of student data per hour per admin and refuses the 21st", () => {
+    const { limits, advance } = setup();
+    expect(USER_LIMITS.studentExport.limit).toBe(20);
+    for (let i = 0; i < 20; i += 1)
+      expect(limits.studentExportAllowed("a1")).toBe(true);
+    expect(limits.studentExportAllowed("a1")).toBe(false);
+    expect(limits.studentExportAllowed("a2")).toBe(true);
+    advance(USER_LIMITS.studentExport.windowMs);
+    expect(limits.studentExportAllowed("a1")).toBe(true);
+  });
 });
