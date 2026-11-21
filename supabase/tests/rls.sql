@@ -2382,7 +2382,10 @@ begin
 
     -- Closed to users: the grants, and a call as a signed-in student, an admin and a visitor.
     foreach ad_state in array array[
-      'public.admin_list_students(text, integer, integer)',
+      'public.admin_list_students(text, integer, integer, text, text, text)',
+      'public.admin_students_matching(text, text, text, text)',
+      'public.admin_validate_student_filters(text, text, text, text)',
+      'public.admin_export_students(uuid, text, text, text, text)',
       'public.admin_list_subscriptions(text, integer, integer)',
       'public.admin_set_mobile(uuid, text)'] loop
       if has_function_privilege('authenticated', ad_state, 'execute')
@@ -2393,7 +2396,7 @@ begin
         raise exception 'FAIL: service_role cannot execute %', ad_state;
       end if;
     end loop;
-    n := n + 3;
+    n := n + 6;
     foreach ad_state in array array['student', 'admin', 'visitor'] loop
       if ad_state = 'student' then
         perform set_config('request.jwt.claims', json_build_object('sub', ad_act::text, 'role', 'authenticated')::text, true);
@@ -2438,9 +2441,10 @@ begin
     end if;
     select array_agg((el->>'id')::uuid order by ord) into ad_ids from jsonb_array_elements(ad_r->'rows') with ordinality t(el, ord);
     if ad_ids <> ad_order then raise exception 'FAIL: the students are not newest first'; end if;
-    -- Exactly these fields and no more: the email is the only thing taken from auth.users.
+    -- Exactly these fields and no more (migration 19 added the college, city, home state, referral code and
+    -- plan name): the email is the only thing taken from auth.users.
     if (select array_agg(k order by k) from jsonb_object_keys(ad_r->'rows'->0) k)
-       is distinct from array['email', 'ends_at', 'full_name', 'id', 'joined', 'mobile', 'state'] then
+       is distinct from array['city', 'college_name', 'email', 'ends_at', 'full_name', 'home_state', 'id', 'joined', 'mobile', 'plan_name', 'referral_code_used', 'state'] then
       raise exception 'FAIL: a student row has other fields than expected: %', ad_r->'rows'->0;
     end if;
     n := n + 1;
@@ -3108,6 +3112,218 @@ begin
       raise exception 'FAIL: the per-person lock of activate_payment is not keyed by the person';
     end if;
     n := n + 1;
+  end;
+
+  -- ===== Student data and its download (migration 19, DEC-75) =====
+  declare
+    ex1 uuid := gen_random_uuid();   -- Alpha: Maharashtra, an active plan
+    ex2 uuid := gen_random_uuid();   -- Beta: Maharashtra, no plan
+    ex3 uuid := gen_random_uuid();   -- Gamma: Kerala, a plan that ended
+    ex4 uuid := gen_random_uuid();   -- Delta: no college, city or state, no plan
+    exadm uuid := gen_random_uuid(); -- an admin
+    ex_plan uuid := gen_random_uuid();
+    ex_tag text := substr(md5(random()::text), 1, 8);
+    ex_pay uuid;
+    ex_r jsonb;
+    ex_row jsonb;
+    ex_cnt bigint;
+    ex_logs bigint;
+    ex_keys text;
+  begin
+    insert into auth.users (id, email, raw_user_meta_data) values
+      (ex1, 'rls-ex1-' || ex_tag || '@example.test', jsonb_build_object('full_name', 'Exp ' || ex_tag || ' Alpha', 'mobile', '+919350000001',
+         'college_name', 'Govt College of Pharmacy', 'city', 'Pune', 'state', 'Maharashtra', 'referral_code', 'REF' || ex_tag)),
+      (ex2, 'rls-ex2-' || ex_tag || '@example.test', jsonb_build_object('full_name', 'Exp ' || ex_tag || ' Beta', 'mobile', '+919350000002',
+         'college_name', 'City Institute of Pharmacy', 'city', 'Mumbai', 'state', 'Maharashtra')),
+      (ex3, 'rls-ex3-' || ex_tag || '@example.test', jsonb_build_object('full_name', 'Exp ' || ex_tag || ' Gamma', 'mobile', '+919350000003',
+         'college_name', 'govt college of pharmacy', 'city', 'Kochi', 'state', 'Kerala')),
+      (ex4, 'rls-ex4-' || ex_tag || '@example.test', jsonb_build_object('full_name', 'Exp ' || ex_tag || ' Delta', 'mobile', '+919350000004')),
+      (exadm, 'rls-exadm-' || ex_tag || '@example.test', jsonb_build_object('full_name', 'Exp ' || ex_tag || ' Admin'));
+    update public.profiles set role = 'admin' where id = exadm;
+    insert into public.plans (id, name, price_paise, duration_days) values (ex_plan, 'RLS export plan', 100, 30);
+    insert into public.payments (user_id, plan_id, razorpay_order_id, razorpay_payment_id, amount_paise, status, paid_at)
+      values (ex1, ex_plan, 'order_ex1_' || ex_tag, 'pay_ex1_' || ex_tag, 100, 'paid', now()) returning id into ex_pay;
+    insert into public.subscriptions (user_id, plan_id, payment_id, status, starts_at, ends_at)
+      values (ex1, ex_plan, ex_pay, 'active', now() - interval '1 day', now() + interval '29 days');
+    insert into public.payments (user_id, plan_id, razorpay_order_id, razorpay_payment_id, amount_paise, status, paid_at)
+      values (ex3, ex_plan, 'order_ex3_' || ex_tag, 'pay_ex3_' || ex_tag, 100, 'paid', now() - interval '35 days') returning id into ex_pay;
+    insert into public.subscriptions (user_id, plan_id, payment_id, status, starts_at, ends_at)
+      values (ex3, ex_plan, ex_pay, 'active', now() - interval '35 days', now() - interval '5 days');
+
+    -- The matching rule: each filter against the number the fixtures make it, the tag in
+    -- the search keeping every count to these four students.
+    if (select count(*) from public.admin_students_matching(ex_tag)) <> 4 then
+      raise exception 'FAIL: the search by the tag should match the four fixture students';
+    end if;
+    if (select count(*) from public.admin_students_matching(ex_tag, 'Maharashtra')) <> 2
+       or (select count(*) from public.admin_students_matching(ex_tag, 'Kerala')) <> 1
+       or (select count(*) from public.admin_students_matching(ex_tag, '  Kerala  ')) <> 1
+       or (select count(*) from public.admin_students_matching(ex_tag, 'Atlantis')) <> 0 then
+      raise exception 'FAIL: the state filter does not match exactly';
+    end if;
+    if (select count(*) from public.admin_students_matching(ex_tag, null, 'govt college')) <> 2
+       or (select count(*) from public.admin_students_matching(ex_tag, null, 'PHARMACY')) <> 3
+       or (select count(*) from public.admin_students_matching(ex_tag, null, '   ')) <> 4 then
+      raise exception 'FAIL: the college filter is not a case-insensitive part of the name (or a blank one is not ignored)';
+    end if;
+    if (select count(*) from public.admin_students_matching(ex_tag, null, null, 'active')) <> 1
+       or (select count(*) from public.admin_students_matching(ex_tag, null, null, 'none')) <> 2
+       or (select count(*) from public.admin_students_matching(ex_tag, null, null, 'ended')) <> 1 then
+      raise exception 'FAIL: the plan state filter does not follow the date rule';
+    end if;
+    if (select count(*) from public.admin_students_matching(ex_tag, 'Maharashtra', null, 'none')) <> 1
+       or (select count(*) from public.admin_students_matching(ex_tag, 'Maharashtra', 'govt', 'active')) <> 1
+       or (select count(*) from public.admin_students_matching(ex_tag, 'Kerala', 'govt', 'active')) <> 0 then
+      raise exception 'FAIL: the filters do not combine';
+    end if;
+    if (select count(*) from public.admin_students_matching('Exp ' || upper(ex_tag) || ' ALPHA')) <> 1
+       or (select count(*) from public.admin_students_matching('rls-ex2-' || ex_tag || '@')) <> 1
+       or (select count(*) from public.admin_students_matching('9350000003')) <> 1 then
+      raise exception 'FAIL: the search by name, email and mobile is not as before';
+    end if;
+    -- An admin is never listed.
+    if exists (select 1 from public.admin_students_matching(ex_tag) where id = exadm) then
+      raise exception 'FAIL: an admin is listed as a student';
+    end if;
+    n := n + 6;
+
+    -- Bad filters are refused by the list and by the export (the matcher behind them is internal),
+    -- not turned into an empty list.
+    foreach stmt in array array[
+      'select public.admin_list_students(null, 5, 0, null, null, ' || quote_literal('bogus') || ')',
+      'select public.admin_list_students(null, 5, 0, null, ' || quote_literal(repeat('c', 151)) || ', null)',
+      'select public.admin_list_students(null, 5, 0, ' || quote_literal(repeat('s', 61)) || ', null, null)',
+      'select public.admin_list_students(' || quote_literal(repeat('x', 201)) || ', 5, 0)'
+    ] loop
+      ok := false;
+      begin
+        execute stmt;
+      exception when invalid_parameter_value then ok := true;
+      end;
+      if not ok then raise exception 'FAIL: a bad filter was accepted (%)', stmt; end if;
+      n := n + 1;
+    end loop;
+
+    -- The list: the new fields, the old keys, and the total follows the filters.
+    ex_r := public.admin_list_students(ex_tag, 25, 0, 'Maharashtra');
+    if (ex_r->>'total')::int <> 2 or jsonb_array_length(ex_r->'rows') <> 2 then
+      raise exception 'FAIL: the list with a state filter shows % of % rows', jsonb_array_length(ex_r->'rows'), ex_r->>'total';
+    end if;
+    select r into ex_row from jsonb_array_elements(ex_r->'rows') r where (r->>'id')::uuid = ex1;
+    if ex_row->>'college_name' is distinct from 'Govt College of Pharmacy' or ex_row->>'city' is distinct from 'Pune'
+       or ex_row->>'home_state' is distinct from 'Maharashtra' or ex_row->>'referral_code_used' is distinct from 'REF' || ex_tag
+       or ex_row->>'plan_name' is distinct from 'RLS export plan' or ex_row->>'state' is distinct from 'active' then
+      raise exception 'FAIL: the list row of a student lacks the new fields (%)', ex_row;
+    end if;
+    select string_agg(k, ',' order by k) into ex_keys from jsonb_object_keys(ex_row) k;
+    if ex_keys is distinct from 'city,college_name,email,ends_at,full_name,home_state,id,joined,mobile,plan_name,referral_code_used,state' then
+      raise exception 'FAIL: the list row has other keys than expected (%)', ex_keys;
+    end if;
+    n := n + 3;
+
+    -- The download: exactly the matching students, with the fields of the file, and one log
+    -- row per successful call.
+    select count(*) into ex_logs from public.student_exports where admin_id = exadm;
+    if ex_logs <> 0 then raise exception 'FAIL: the export log should start empty for the fixture admin'; end if;
+    ex_r := public.admin_export_students(exadm, ex_tag, 'Maharashtra');
+    if (ex_r->>'count')::int <> 2 or jsonb_array_length(ex_r->'rows') <> 2 then
+      raise exception 'FAIL: the export of a state returned % rows, count %', jsonb_array_length(ex_r->'rows'), ex_r->>'count';
+    end if;
+    select r into ex_row from jsonb_array_elements(ex_r->'rows') r where r->>'email' = 'rls-ex1-' || ex_tag || '@example.test';
+    select string_agg(k, ',' order by k) into ex_keys from jsonb_object_keys(ex_row) k;
+    if ex_keys is distinct from 'city,college_name,email,full_name,home_state,joined,mobile,plan_ends_at,plan_name,plan_starts_at,plan_state,referral_code_used'
+       or ex_row->>'mobile' is distinct from '+919350000001' or ex_row->>'plan_state' is distinct from 'active' then
+      raise exception 'FAIL: an export row has other fields than expected (%)', ex_row;
+    end if;
+    -- It is the same set the list shows.
+    if (public.admin_list_students(ex_tag, 25, 0, 'Maharashtra')->>'total')::int <> (ex_r->>'count')::int then
+      raise exception 'FAIL: the export and the list disagree on how many students match';
+    end if;
+    n := n + 3;
+
+    select count(*), min(row_count), (array_agg(filters))[1] into ex_cnt, ex_logs, ex_row
+      from public.student_exports where admin_id = exadm;
+    if ex_cnt <> 1 or ex_logs <> 2 or ex_row is distinct from jsonb_build_object('search_used', true, 'state', 'Maharashtra') then
+      raise exception 'FAIL: the export log row is wrong (% rows, row_count %, filters %)', ex_cnt, ex_logs, ex_row;
+    end if;
+    -- The text of a search is never kept (it can be an email or a number).
+    if exists (select 1 from public.student_exports where filters::text like '%' || ex_tag || '%') then
+      raise exception 'FAIL: the export log holds the text of a search';
+    end if;
+    n := n + 2;
+
+    perform public.admin_export_students(exadm, null, null, 'pharmacy', 'none');
+    select count(*) into ex_cnt from public.student_exports where admin_id = exadm;
+    if ex_cnt <> 2 or not exists (
+         select 1 from public.student_exports
+         where admin_id = exadm
+           and filters = jsonb_build_object('search_used', false, 'college', 'pharmacy', 'plan_state', 'none')) then
+      raise exception 'FAIL: the second export was not logged with its own filters (% rows)', ex_cnt;
+    end if;
+    n := n + 1;
+
+    -- A call that fails writes nothing, and only an admin can export.
+    foreach stmt in array array[
+      'select public.admin_export_students(' || quote_literal(exadm::text) || '::uuid, null, null, null, ' || quote_literal('bogus') || ')'
+    ] loop
+      ok := false;
+      begin
+        execute stmt;
+      exception when invalid_parameter_value then ok := true;
+      end;
+      if not ok then raise exception 'FAIL: an export with a bad filter was accepted'; end if;
+    end loop;
+    ok := false;
+    begin
+      perform public.admin_export_students(ex1);
+    exception when insufficient_privilege then ok := true;
+    end;
+    if not ok then raise exception 'FAIL: a student id was allowed to export'; end if;
+    ok := false;
+    begin
+      perform public.admin_export_students(null);
+    exception when insufficient_privilege then ok := true;
+    end;
+    if not ok then raise exception 'FAIL: a null id was allowed to export'; end if;
+    select count(*) into ex_cnt from public.student_exports where admin_id = exadm;
+    if ex_cnt <> 2 then raise exception 'FAIL: a refused export left a log row (% rows)', ex_cnt; end if;
+    n := n + 4;
+
+    -- The log table: RLS on, nothing written through the API, read only by an admin.
+    if not (select relrowsecurity from pg_class where oid = 'public.student_exports'::regclass) then
+      raise exception 'FAIL: student_exports has no row level security';
+    end if;
+    if has_table_privilege('authenticated', 'public.student_exports', 'insert')
+       or has_table_privilege('authenticated', 'public.student_exports', 'update')
+       or has_table_privilege('authenticated', 'public.student_exports', 'delete')
+       or has_table_privilege('anon', 'public.student_exports', 'select')
+       or has_table_privilege('anon', 'public.student_exports', 'insert') then
+      raise exception 'FAIL: student_exports is writable through the API or readable by anon';
+    end if;
+    n := n + 2;
+    perform set_config('request.jwt.claims', json_build_object('sub', ex1::text, 'role', 'authenticated')::text, true);
+    set local role authenticated;
+    select count(*) into ex_cnt from public.student_exports;
+    if ex_cnt <> 0 then raise exception 'FAIL: a student can read the export log (% rows)', ex_cnt; end if;
+    ok := false;
+    begin
+      insert into public.student_exports (admin_id, row_count) values (ex1, 1);
+    exception when insufficient_privilege then ok := true;
+    end;
+    if not ok then raise exception 'FAIL: a student could write the export log'; end if;
+    reset role;
+    perform set_config('request.jwt.claims', json_build_object('sub', exadm::text, 'role', 'authenticated')::text, true);
+    set local role authenticated;
+    select count(*) into ex_cnt from public.student_exports where admin_id = exadm;
+    if ex_cnt <> 2 then raise exception 'FAIL: an admin cannot read the export log (% rows)', ex_cnt; end if;
+    ok := false;
+    begin
+      insert into public.student_exports (admin_id, row_count) values (exadm, 1);
+    exception when insufficient_privilege then ok := true;
+    end;
+    if not ok then raise exception 'FAIL: an admin could write the export log through the API'; end if;
+    reset role;
+    n := n + 4;
   end;
 
   raise exception 'PASS: % RLS checks passed (transaction rolled back, no data kept)', n;
