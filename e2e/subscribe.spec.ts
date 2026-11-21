@@ -222,8 +222,10 @@ test.describe("a plan that can be bought once per person", () => {
     ]);
   });
 
-  const card = (page: Page) =>
-    page.getByRole("listitem").filter({ hasText: planName });
+  // Inside the list of plans only: the page has other lists (the menu) that are not plans.
+  const plansList = (page: Page) =>
+    page.getByRole("region", { name: "Available plans" }).getByRole("listitem");
+  const card = (page: Page) => plansList(page).filter({ hasText: planName });
 
   test("the student who has it sees the message and no Buy button on that plan", async () => {
     await buyerPage.goto("/subscribe");
@@ -243,12 +245,13 @@ test.describe("a plan that can be bought once per person", () => {
 
   test("the message is on that plan only: a plan that is not bought-once is unchanged for the buyer", async () => {
     await buyerPage.goto("/subscribe");
-    const others = buyerPage
-      .getByRole("listitem")
-      .filter({ hasNotText: planName })
-      .filter({ has: buyerPage.getByRole("button") });
+    const others = plansList(buyerPage).filter({ hasNotText: planName });
+    const total = await others.count();
+    expect(total).toBeGreaterThan(0);
     // Every other plan keeps its button (the seeded plans can be bought again).
-    expect(await others.count()).toBeGreaterThan(0);
+    await expect(
+      others.filter({ has: buyerPage.getByRole("button") }),
+    ).toHaveCount(total);
     await expect(buyerPage.getByText("already bought")).toHaveCount(1);
   });
 });

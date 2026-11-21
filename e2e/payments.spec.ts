@@ -35,6 +35,65 @@ const keys = checkoutKeys();
 
 type Rzp = { mode: string; opened: { order_id: string; amount: number }[] };
 
+// A plan that can be bought once per person (DEC-74), made for one test. display_order 99
+// keeps it behind the seeded plans, which other helpers pick "the first" from, and a run that
+// is killed leaves a plan named "E2E ..." that the next run's start-up sweep removes.
+async function insertOncePlan(admin: Admin) {
+  const { data, error } = await admin
+    .from("plans")
+    .insert({
+      name: `E2E once ${Math.random().toString(16).slice(2, 8)}`,
+      price_paise: 100,
+      duration_days: 7,
+      one_per_student: true,
+      display_order: 99,
+    })
+    .select("id, price_paise, duration_days")
+    .single();
+  if (error) throw new Error(`creating a plan: ${error.code}`);
+  return data;
+}
+
+// The student's earlier purchase of that plan: a paid payment and its subscription.
+async function insertPaidSubscription(
+  admin: Admin,
+  userId: string,
+  plan: { id: string; price_paise: number },
+) {
+  const { data: paid, error } = await admin
+    .from("payments")
+    .insert({
+      user_id: userId,
+      plan_id: plan.id,
+      razorpay_order_id: `e2e_once_${Math.random().toString(16).slice(2, 12)}`,
+      amount_paise: plan.price_paise,
+      status: "paid",
+      paid_at: new Date().toISOString(),
+    })
+    .select("id")
+    .single();
+  if (error) throw new Error(`creating a payment: ${error.code}`);
+  const { error: subError } = await admin.from("subscriptions").insert({
+    user_id: userId,
+    plan_id: plan.id,
+    payment_id: paid.id,
+    status: "active",
+    starts_at: new Date(Date.now() - 86_400_000).toISOString(),
+    ends_at: new Date(Date.now() + 6 * 86_400_000).toISOString(),
+  });
+  if (subError) throw new Error(`creating a subscription: ${subError.code}`);
+}
+
+// Neither the payments nor the subscriptions cascade from the plan.
+async function removeOncePlan(admin: Admin, planId: string) {
+  for (const table of ["subscriptions", "payments"] as const) {
+    const { error } = await admin.from(table).delete().eq("plan_id", planId);
+    if (error) throw new Error(`removing ${table}: ${error.code}`);
+  }
+  const { error } = await admin.from("plans").delete().eq("id", planId);
+  if (error) throw new Error(`removing the plan: ${error.code}`);
+}
+
 test.describe("payments", () => {
   test.skip(
     !keys,
@@ -188,6 +247,46 @@ test.describe("payments", () => {
       expect(await subscriptionsOf(admin, student.id)).toHaveLength(1);
     });
 
+    // DEC-74: the last check is in the database. A second payment for a plan that can be
+    // bought once (an order made before the first was paid, or two accounts of one person)
+    // is recorded as paid, starts no plan, and the student is told it will be refunded.
+    test("a second payment for a plan that can be bought once is recorded, starts no plan and is answered 409", async () => {
+      const once = await insertOncePlan(admin);
+      try {
+        const first = await insertOrder(admin, student.id, once);
+        expect(
+          (
+            await verify(studentContext, signedPayment(first.orderId, secret))
+          ).status(),
+        ).toBe(200);
+
+        const second = await insertOrder(admin, student.id, once);
+        const secondBody = signedPayment(second.orderId, secret);
+        const answer = await verify(studentContext, secondBody);
+        expect(answer.status()).toBe(409);
+        const { error } = (await answer.json()) as { error: string };
+        expect(error).toMatch(/already bought this plan/);
+        expect(error).toMatch(/payment was received/);
+
+        // The money is on record, with its payment id; no second plan was made.
+        expect(await paymentByOrder(admin, second.orderId)).toMatchObject({
+          status: "paid",
+          razorpay_payment_id: secondBody.razorpay_payment_id,
+        });
+        const ofThatPlan = async () =>
+          (await subscriptionsOf(admin, student.id)).filter(
+            (sub) => sub.plan_id === once.id,
+          );
+        expect(await ofThatPlan()).toHaveLength(1);
+
+        // The same confirmation again gives the same answer and still no plan.
+        expect((await verify(studentContext, secondBody)).status()).toBe(409);
+        expect(await ofThatPlan()).toHaveLength(1);
+      } finally {
+        await removeOncePlan(admin, once.id);
+      }
+    });
+
     test("a changed signature, a wrong secret or another order's signature activates nothing (AC-PAY-04)", async () => {
       const { orderId } = await insertOrder(admin, student.id, plan);
       const good = signedPayment(orderId, secret);
@@ -339,41 +438,9 @@ test.describe("payments", () => {
 
     // DEC-74: refused before any order is made at Razorpay, so made-up keys are enough.
     test("a plan that can be bought once, which the student already has, is refused with 409 and no order is made", async () => {
-      const { data: once, error } = await admin
-        .from("plans")
-        .insert({
-          name: "E2E once plan",
-          price_paise: 100,
-          duration_days: 7,
-          one_per_student: true,
-        })
-        .select("id")
-        .single();
-      if (error) throw new Error(`creating a plan: ${error.code}`);
+      const once = await insertOncePlan(admin);
       try {
-        const { data: paid, error: payError } = await admin
-          .from("payments")
-          .insert({
-            user_id: student.id,
-            plan_id: once.id,
-            razorpay_order_id: `e2e_once_${Math.random().toString(16).slice(2, 12)}`,
-            amount_paise: 100,
-            status: "paid",
-            paid_at: new Date().toISOString(),
-          })
-          .select("id")
-          .single();
-        if (payError) throw new Error(`creating a payment: ${payError.code}`);
-        const { error: subError } = await admin.from("subscriptions").insert({
-          user_id: student.id,
-          plan_id: once.id,
-          payment_id: paid.id,
-          status: "active",
-          starts_at: new Date(Date.now() - 86_400_000).toISOString(),
-          ends_at: new Date(Date.now() + 6 * 86_400_000).toISOString(),
-        });
-        if (subError) throw new Error(`creating a plan: ${subError.code}`);
-
+        await insertPaidSubscription(admin, student.id, once);
         const before = await paymentsOf(admin, student.id);
         const answer = await create(studentContext, { planId: once.id });
         expect(answer.status()).toBe(409);
@@ -384,9 +451,7 @@ test.describe("payments", () => {
         // No order, so no new payment row.
         expect(await paymentsOf(admin, student.id)).toHaveLength(before.length);
       } finally {
-        await admin.from("subscriptions").delete().eq("plan_id", once.id);
-        await admin.from("payments").delete().eq("plan_id", once.id);
-        await admin.from("plans").delete().eq("id", once.id);
+        await removeOncePlan(admin, once.id);
       }
     });
 
