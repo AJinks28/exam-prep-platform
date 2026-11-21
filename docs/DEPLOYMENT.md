@@ -21,9 +21,11 @@ For the person who creates the production Supabase project and puts the app on t
 4. **Create the plans** (the SQL editor, one insert; replace the values; `price_paise` is rupees times 100; `duration_days` is 30 for a month, 365 for a year; they are active by default). Not `seed.sql`: it holds sample questions and placeholder plans.
 
    ```sql
-   insert into public.plans (name, description, price_paise, duration_days, display_order) values
-     ('<plan name>', '<one line>', <price in paise>, <days>, 1);
+   insert into public.plans (name, description, price_paise, duration_days, display_order, one_per_student) values
+     ('<plan name>', '<one line>', <price in paise>, <days>, 1, false);
    ```
+
+   `one_per_student` is `true` for a plan that one person may buy only once (the short intro plan: DEC-74); a person is one email, so `a.b+x@gmail.com` and `ab@gmail.com` are the same. A plan cannot cost 0 (`price_paise` must be above zero). A student who pays for such a plan a second time gets the money recorded and no plan: find it in the Razorpay dashboard (the host's log shows `[payments:webhook:attention]` with `duplicate_plan`, and the student was told on the page) and refund it by hand.
 5. **The first admin**: register normally through the site, verify the email, then in the SQL editor `update public.profiles set role = 'admin' where id = '<that user's id>';` (section 10.1 of the approach doc). There is no other way to become an admin.
 6. **The content**: subjects and chapters through the admin console, then the questions through the bulk upload (the template is on `/admin/questions/import`). The 100 questions in the development database were imported from the client's file (DEC-57); import them again here.
 7. **Keys**: from Project Settings, API Keys: the project URL, the publishable key and the secret key go into the host's environment (section 2), nowhere else.
