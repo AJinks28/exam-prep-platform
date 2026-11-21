@@ -97,7 +97,7 @@ export function studentsCsv(rows: readonly ExportRow[]): string {
     );
   }
   // CRLF between lines, as the format says, and the byte order mark first.
-  return `﻿${lines.join("\r\n")}\r\n`;
+  return `\uFEFF${lines.join("\r\n")}\r\n`;
 }
 
 export function exportFileName(now: Date = new Date()): string {

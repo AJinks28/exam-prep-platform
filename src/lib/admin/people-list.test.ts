@@ -396,6 +396,16 @@ describe("the student filters (DEC-75)", () => {
     );
   });
 
+  it("leaves the page out of the download's link even when the page hands over all it parsed", () => {
+    // The students page passes everything parseStudentParams returned, the page number
+    // included: the file is every student that matches, never one page of them.
+    const parsed = parseStudentParams({ q: "a", state: "Kerala", page: "3" });
+    expect(parsed.page).toBe(3);
+    expect(studentsExportHref(parsed)).toBe(
+      "/admin/students/export?q=a&state=Kerala",
+    );
+  });
+
   it("takes the new fields of a list row, nullable, and refuses a row without them", () => {
     const row = {
       id: "0fdce553-9add-4088-8a7a-68634290acff",

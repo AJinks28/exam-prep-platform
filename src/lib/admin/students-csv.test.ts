@@ -170,7 +170,7 @@ describe("studentsCsv", () => {
   });
 
   it("is only the header for no students", () => {
-    expect(studentsCsv([])).toBe(`﻿${CSV_HEADER.join(",")}\r\n`);
+    expect(studentsCsv([])).toBe(`\uFEFF${CSV_HEADER.join(",")}\r\n`);
   });
 });
 
