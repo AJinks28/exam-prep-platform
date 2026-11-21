@@ -10,8 +10,6 @@ const valid = {
   testType: "chapter",
   subjectId,
   chapterId,
-  durationMinutes: "30",
-  questionCount: "20",
   difficulty: "",
   status: "draft",
 };
@@ -30,8 +28,8 @@ describe("testSchema", () => {
       testType: "chapter",
       subjectId,
       chapterId,
-      durationMinutes: 30,
-      questionCount: 20,
+      durationMinutes: 180,
+      questionCount: 125,
       difficulty: null,
       isPublished: false,
     });
@@ -103,56 +101,34 @@ describe("testSchema", () => {
     });
   });
 
-  describe("duration and question count", () => {
-    it("accepts the limits and rejects one outside them", () => {
-      for (const durationMinutes of ["1", "300"]) {
-        expect(
-          testSchema.safeParse({ ...valid, durationMinutes }).success,
-        ).toBe(true);
-      }
-      for (const durationMinutes of ["0", "301"]) {
-        expect(fieldsWithErrors({ ...valid, durationMinutes })).toEqual([
-          "durationMinutes",
-        ]);
-      }
-      for (const questionCount of ["1", "200"]) {
-        expect(testSchema.safeParse({ ...valid, questionCount }).success).toBe(
-          true,
-        );
-      }
-      for (const questionCount of ["0", "201"]) {
-        expect(fieldsWithErrors({ ...valid, questionCount })).toEqual([
-          "questionCount",
-        ]);
+  describe("the GPAT pattern is fixed (DEC-73)", () => {
+    it("is 180 minutes and 125 questions, with no field to give them", () => {
+      const parsed = testSchema.parse(valid);
+      expect(parsed.durationMinutes).toBe(180);
+      expect(parsed.questionCount).toBe(125);
+    });
+
+    it("ignores whatever a form posts for them, even a valid-looking number", () => {
+      for (const [durationMinutes, questionCount] of [
+        ["15", "5"],
+        ["300", "200"],
+        ["1", "1"],
+        ["abc", ""],
+        ["-5", "1e2"],
+        ["9".repeat(400), "0"],
+      ]) {
+        const parsed = testSchema.parse({
+          ...valid,
+          durationMinutes,
+          questionCount,
+        });
+        expect(parsed.durationMinutes, durationMinutes).toBe(180);
+        expect(parsed.questionCount, questionCount).toBe(125);
       }
     });
 
-    it("rejects text that is not a whole number", () => {
-      for (const value of ["", "  ", "abc", "1.5", "-5", "1e2", "0x10"]) {
-        expect(fieldsWithErrors({ ...valid, durationMinutes: value })).toEqual([
-          "durationMinutes",
-        ]);
-        expect(fieldsWithErrors({ ...valid, questionCount: value })).toEqual([
-          "questionCount",
-        ]);
-      }
-    });
-
-    it("gives the range message for a number too long to be a number", () => {
-      const result = testSchema.safeParse({
-        ...valid,
-        durationMinutes: "9".repeat(400),
-      });
-      expect(result.success).toBe(false);
-      expect(result.error?.issues[0]?.message).toBe(
-        "The duration must be at most 300.",
-      );
-    });
-
-    it("rejects a missing field", () => {
-      expect(
-        fieldsWithErrors({ ...valid, durationMinutes: undefined }),
-      ).toEqual(["durationMinutes"]);
+    it("does not report the two as missing", () => {
+      expect(fieldsWithErrors(valid)).toEqual([]);
     });
   });
 

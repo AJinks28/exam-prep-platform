@@ -34,8 +34,6 @@ export default async function EditTestPage(
     testType: test.test_type,
     subjectId: test.subject_id ?? "",
     chapterId: test.chapter_id ?? "",
-    durationMinutes: String(test.duration_minutes),
-    questionCount: String(test.question_count),
     difficulty: test.difficulty ?? "",
     status: test.is_published ? "published" : "draft",
   };
