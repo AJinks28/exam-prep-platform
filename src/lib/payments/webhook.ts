@@ -195,6 +195,9 @@ const ATTENTION_RESULTS = new Set([
   "unknown_order",
   "amount_mismatch",
   "not_payable",
+  // A second purchase of a plan that can be bought once: the money was taken and no plan
+  // was made, so a person refunds it by hand (DEC-74). A retry cannot change it.
+  "duplicate_plan",
 ]);
 
 // What the route answers for what the SQL function returned. Razorpay retries any answer

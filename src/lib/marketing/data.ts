@@ -21,7 +21,9 @@ export async function getActivePlans() {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("plans")
-    .select("id, name, description, price_paise, duration_days")
+    .select(
+      "id, name, description, price_paise, duration_days, one_per_student",
+    )
     .eq("is_active", true)
     .order("display_order")
     .order("price_paise");

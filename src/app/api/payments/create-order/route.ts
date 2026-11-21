@@ -1,7 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import { getApiUser } from "@/lib/auth/require-user";
+import { boughtBySamePerson } from "@/lib/payments/bought-before";
 import { readJsonBody, type JsonAnswer } from "@/lib/payments/http";
+import {
+  ALREADY_BOUGHT_MESSAGE,
+  purchaseRefusal,
+} from "@/lib/payments/one-per-student";
 import {
   createRazorpayOrder,
   PaymentGatewayError,
@@ -66,7 +71,7 @@ export async function POST(request: Request) {
     const supabase = await createClient();
     const { data: plan, error: planError } = await supabase
       .from("plans")
-      .select("id, name, price_paise")
+      .select("id, name, price_paise, one_per_student")
       .eq("id", input.data.planId)
       .eq("is_active", true)
       .maybeSingle();
@@ -84,6 +89,22 @@ export async function POST(request: Request) {
       return reply({
         status: 404,
         body: { error: "That plan is not available." },
+      });
+    }
+
+    // A plan that can be bought once per person (DEC-74): refused here, before any order is
+    // made at Razorpay. If the database cannot be asked the answer is no, not yes.
+    const refusal = purchaseRefusal(
+      plan,
+      plan.one_per_student ? await boughtBySamePerson(user.id, plan.id) : null,
+    );
+    if (refusal === "already-bought") {
+      return reply({ status: 409, body: { error: ALREADY_BOUGHT_MESSAGE } });
+    }
+    if (refusal === "check-failed") {
+      return reply({
+        status: 500,
+        body: { error: "We could not start the payment. Please try again." },
       });
     }
 

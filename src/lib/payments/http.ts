@@ -38,6 +38,18 @@ export function activationResponse(result: unknown): JsonAnswer {
       body: { error: "This payment cannot be used to start a plan." },
     };
   }
+  // A plan that can be bought once, bought a second time by the same person (a race past
+  // the check at create-order, or two accounts of one person): the money was taken and
+  // recorded, no second plan was made, and a person refunds it by hand (DEC-74).
+  if (kind === "duplicate_plan") {
+    return {
+      status: 409,
+      body: {
+        error:
+          "You have already bought this plan, so this payment could not start another one. Your payment was received: contact us with the payment id to have it refunded.",
+      },
+    };
+  }
   return SERVER_PROBLEM;
 }
 
