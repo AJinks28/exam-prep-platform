@@ -252,7 +252,8 @@ test.describe("student data for the admin", () => {
       .eq("admin_id", adminUser.id)
       .order("created_at", { ascending: true });
     expect(error).toBeNull();
-    // Two downloads in this spec: the whole set of four, then the Maharashtra two.
+    // Two downloads so far in this spec: the whole set of four, then the Maharashtra two
+    // (the next test adds two more, and a refused one adds none).
     expect(data).toHaveLength(logRowsBefore + 2);
     const [first, second] = (data ?? []).slice(logRowsBefore);
     expect(first).toMatchObject({
@@ -264,6 +265,35 @@ test.describe("student data for the admin", () => {
       filters: { search_used: true, state: "Maharashtra" },
     });
     expect(JSON.stringify(data)).not.toContain(tag);
+  });
+
+  test("a download started from another site is refused and leaves no record", async () => {
+    const before = await admin
+      .from("student_exports")
+      .select("id", { count: "exact", head: true })
+      .eq("admin_id", adminUser.id);
+    for (const site of ["cross-site", "same-site"]) {
+      const refused = await adminPage.request.get(
+        `/admin/students/export?q=sd${tag}`,
+        { headers: { "sec-fetch-site": site } },
+      );
+      expect(refused.status(), site).toBe(403);
+      expect(refused.headers()["content-type"] ?? "").not.toContain("text/csv");
+    }
+    // The same request from this site, or typed into the address bar, is served.
+    for (const site of ["same-origin", "none"]) {
+      const served = await adminPage.request.get(
+        `/admin/students/export?q=sd${tag}`,
+        { headers: { "sec-fetch-site": site } },
+      );
+      expect(served.status(), site).toBe(200);
+    }
+    const after = await admin
+      .from("student_exports")
+      .select("id", { count: "exact", head: true })
+      .eq("admin_id", adminUser.id);
+    // Only the two that were served were recorded.
+    expect(after.count).toBe((before.count ?? 0) + 2);
   });
 
   test("a student and a visitor get no file and leave no record", async ({

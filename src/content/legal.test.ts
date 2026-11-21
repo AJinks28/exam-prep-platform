@@ -161,7 +161,7 @@ describe("the template-text rule (DEC-67)", () => {
     // DEC-72: the database lets administrators read the three student details, so the
     // sentence about what they can see names them (the console shows them with item 7).
     expect(privacy).toMatch(
-      /Administrators of the platform can see your name, email address, mobile number, college name, city and state/,
+      /Administrators of the platform can see your name, email address, mobile number, college name, city and state, the referral code you entered/,
     );
     // DEC-75: the admin can download the student details, and each download is recorded.
     expect(privacy).toMatch(/download these student details/);
