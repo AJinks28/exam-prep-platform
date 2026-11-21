@@ -469,6 +469,8 @@ test.describe("practice start modes, results and the dashboard", () => {
       const recent = page.getByRole("region", { name: "Recent tests" });
       await expect(recent).toContainText(testRow.title);
       await expect(recent).toContainText("3 of 6 correct (60% accuracy)");
+      // DEC-73: the same attempt as 10 of 24 marks (3 right, 2 wrong).
+      await expect(recent).toContainText("10 of 24 marks");
       await expect(
         recent.getByRole("link", { name: "Result" }),
       ).toHaveAttribute("href", `/results/${attemptId}`);
