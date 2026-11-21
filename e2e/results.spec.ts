@@ -275,6 +275,11 @@ test.describe("practice start modes, results and the dashboard", () => {
       await expect(page.getByText("Score").locator("..")).toContainText(
         "3 of 6",
       );
+      // DEC-73: +4 for each of 3 right, -1 for each of 2 wrong, 0 for the skipped one,
+      // out of 4 x 6 = 24 (every figure differs, so a swap of the two rates shows).
+      await expect(
+        page.getByText("Marks", { exact: true }).locator(".."),
+      ).toContainText("10 out of 24");
       // Every figure differs from the others, so swapping two of them is noticed.
       await expect(figure("Correct")).toHaveText("3");
       await expect(figure("Incorrect")).toHaveText("2");
