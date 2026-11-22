@@ -4,16 +4,21 @@ import { adminClient, type Admin } from "./helpers/admin";
 import { openSession } from "./helpers/app";
 import { createUser, deleteUser, type TestUser } from "./helpers/users";
 
-// The six static pages (W5-01, AC-STATIC-01, DEC-67). The list is written out here on
+// The eight static pages (W5-01, AC-STATIC-01, DEC-67, DEC-76). The list is written out here on
 // purpose: if the spec read it from the app, removing a footer link would also remove
 // its test.
 const PAGES = [
+  { name: "About Us", path: "/about" },
   { name: "Terms & Conditions", path: "/terms" },
   { name: "Privacy Policy", path: "/privacy" },
+  { name: "Cookie Policy", path: "/cookies" },
   { name: "Refund & Cancellation Policy", path: "/refund-policy" },
   { name: "Disclaimer", path: "/disclaimer" },
   { name: "Contact Us", path: "/contact" },
-  { name: "Copyright", path: "/copyright" },
+  {
+    name: "Copyright & Intellectual Property Rights Policy",
+    path: "/copyright",
+  },
 ] as const;
 
 async function expectStaticPage(
