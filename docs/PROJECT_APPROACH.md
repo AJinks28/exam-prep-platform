@@ -144,6 +144,7 @@ It is a responsive web app, not a native app. The previous developer's proposal 
 | Payments | Razorpay (UPI, cards, netbanking), plan selection, payment confirmation, automatic subscription activation |
 | Admin: Content & Ops | Add/edit/delete subjects and chapters; add/edit/delete MCQs (manual entry with explanations); bulk MCQ upload via Excel/CSV; create tests (difficulty and scope; every test is the GPAT pattern of 180 minutes and 125 questions, DEC-73)); view registered students; view active/expired subscriptions |
 | Admin: Dashboard | Registered users, paid users, active subscriptions, revenue, questions attempted, average accuracy, test-performance view |
+| Blog | **Added by the client's revision request (item 2, DEC-78):** public blog posts (a list, a page for each post, the latest three on the homepage); admins create, edit, publish, unpublish and delete them; text only (headings, lists, tables and bold, no pictures or links) |
 | Static pages | Terms & Conditions, Privacy Policy, Refund/Cancellation Policy, Disclaimer, Contact Us, Copyright notice; **added by DEC-76:** About Us, Cookie Policy, and the Copyright page as the Copyright & Intellectual Property Rights Policy |
 
 ### 3.2 Explicitly out of scope
@@ -291,9 +292,9 @@ exam-prep-platform/
 
 | Area | Routes |
 |---|---|
-| Public | `/`, `/login`, `/register`, `/forgot-password`, `/reset-password`, `/terms`, `/privacy`, `/refund-policy`, `/disclaimer`, `/contact`, `/copyright` |
+| Public | `/`, `/login`, `/register`, `/forgot-password`, `/reset-password`, `/terms`, `/privacy`, `/refund-policy`, `/disclaimer`, `/contact`, `/copyright`, `/about`, `/cookies`, `/blog`, `/blog/[slug]` (DEC-76, DEC-78) |
 | Student (login required) | `/dashboard`, `/practice`, `/practice/[attemptId]`, `/tests`, `/tests/[testId]`, `/attempts/[attemptId]` (in progress), `/results/[attemptId]`, `/bookmarks`, `/subscribe`, `/account` |
-| Admin (role = admin) | `/admin`, `/admin/subjects`, `/admin/subjects/[id]`, `/admin/questions`, `/admin/questions/new`, `/admin/questions/[id]`, `/admin/questions/import` (and `/admin/questions/import/template`, the CSV download), `/admin/tests`, `/admin/students`, `/admin/students/export` (the CSV download, DEC-75), `/admin/subscriptions`, `/admin/reports` |
+| Admin (role = admin) | `/admin`, `/admin/subjects`, `/admin/subjects/[id]`, `/admin/questions`, `/admin/questions/new`, `/admin/questions/[id]`, `/admin/questions/import` (and `/admin/questions/import/template`, the CSV download), `/admin/tests`, `/admin/students`, `/admin/students/export` (the CSV download, DEC-75), `/admin/subscriptions`, `/admin/reports`, `/admin/blogs`, `/admin/blogs/new`, `/admin/blogs/[id]` (DEC-78) |
 
 ---
 
@@ -334,6 +335,7 @@ This section is the design. The migrations in `supabase/migrations/` are the sou
 | `plans` | Subscription plans (seeded, DEC-18) | `name`, `description`, `price_paise`, `currency`, `duration_days`, `is_active`, `display_order`, `one_per_student` (default false, DEC-74: the plan can be bought once per person) |
 | `payments` | One row per Razorpay order | `user_id`, `plan_id`, `razorpay_order_id` (unique), `razorpay_payment_id` (unique, nullable), `amount_paise`, `currency`, `status`, `created_at`, `paid_at` |
 | `student_exports` | One row per download of student data (DEC-75): who, when, how many rows, which filters (no search text). Written only by `admin_export_students` | `admin_id` (nullable, set null on delete), `created_at`, `row_count`, `filters` (jsonb) |
+| `blog_posts` | Blog posts (DEC-78, migration 23). The body is plain text in a small format that the page renders as React text | `title` (1 to 150), `slug` (unique, made from the title at creation, never changes), `summary` (1 to 300), `body` (1 to 60,000), `is_published`, `published_at` (a published post must have one; the first date is kept), `created_by` (nullable, set null on delete), `created_at`, `updated_at` |
 | `payment_events` | Webhook log for idempotency | `razorpay_event_id` (unique), `event_type`, `payload` (jsonb), `processed_at` |
 | `subscriptions` | Access periods | `user_id`, `plan_id`, `payment_id` (unique), `status`, `starts_at`, `ends_at`, `created_at` |
 | `device_sessions` | Single-device lock (§10) | `user_id`, `token_hash`, `user_agent`, `created_at`, `last_seen_at`, `revoked_at` |
@@ -397,6 +399,7 @@ This section is the design. The migrations in `supabase/migrations/` are the sou
 | `subscriptions`, `payments` | Select own. No client writes | Select all |
 | `payment_events` | None | Select |
 | `student_exports` | None | Select. No API writes (DEC-75) |
+| `blog_posts` | Visitors (anonymous too) read **published** rows only, through column lists that leave `created_by` out. No writes | Select all; insert (`created_by` must be their own id); update only `title`, `summary`, `body`, `is_published` and `published_at` (column grants: `slug` and `created_by` never change); delete (DEC-78) |
 | `device_sessions` | Select own. No client writes | None needed |
 
 **Further rules**
@@ -550,6 +553,7 @@ All `/admin/*` routes require `role = 'admin'`, checked in the layout and again 
 | Students | List registered students with name, email, mobile, joined date, subscription state |
 | Subscriptions | List with filter for active and expired; plan, start and end dates, payment reference |
 | Reports | List question reports; mark resolved or dismissed |
+| Blogs | List posts with their status; create, edit, publish, unpublish and delete (with a confirm). The form has a title, a summary, the text and a status; the edit page shows the saved post as readers see it (DEC-78) |
 | Dashboard | Registered users, paid users, active subscriptions, revenue, questions attempted, average accuracy, test-performance view (per test: attempts, average score, average completion time) |
 
 **Bulk upload specification**
@@ -565,7 +569,7 @@ All `/admin/*` routes require `role = 'admin'`, checked in the layout and again 
 
 ## 14. Homepage & static pages
 
-**Homepage sections, in order:** header (logo, nav, Login, Register), hero with Start Preparing / Buy Subscription CTAs, platform description, prep tips, subjects list (from the database, active subjects), how-it-works, pricing (from `plans`), testimonials, FAQ, final CTA, footer with legal links.
+**Homepage sections, in order:** header (logo, nav, Login, Register), hero with Start Preparing / Buy Subscription CTAs, platform description, prep tips, subjects list (from the database, active subjects), how-it-works, pricing (from `plans`), testimonials, **"From the blog" (the latest three published posts; left out when there are none, DEC-78)**, FAQ, final CTA, footer with legal links. The header has a Blog link.
 
 - Copy for testimonials, FAQ, and prep tips is **placeholder** until the client supplies it (OQ-12). Keep it in a single content file so it is easy to replace.
 - CTAs go to `/register` for visitors and `/subscribe` for logged-in students.
@@ -765,7 +769,7 @@ Legend: `[ ]` to do · `[~]` in progress · `[x]` done. *Agents: tick items and 
 
 - [x] W5-01 (2026-11-12) Static pages (template text, DEC-67)
 - [x] W5-02 (2026-11-14) Full QA pass against §18 (committed specs for the manual-only criteria, DEC-69)
-- [~] W5-03 Bug fixes and the one included revision round: six of the client's ten requests (`docs/CLIENT_REVISION_REQUESTS.pdf`) are built, reviewed and merged into `main` (items 4, 6, 9, 7, 10 and 1: DEC-72 to DEC-77); not built: item 2 blogs (buildable), item 3 previous year papers, item 5 students create tests and item 8 the referral program (each waits on the client's answers); none of the browser specs written in the round has been run
+- [~] W5-03 Bug fixes and the one included revision round: six of the client's ten requests (`docs/CLIENT_REVISION_REQUESTS.pdf`) are built, reviewed and merged into `main` (items 4, 6, 9, 7, 10 and 1: DEC-72 to DEC-77); not built: item 2 blogs (buildable), item 3 previous year papers, item 5 students create tests and item 8 the referral program (each waits on the client's answers); the browser specs of the round ran on 2026-11-22 (one defect found and fixed, pull request 37)
 - [x] W5-04 (2026-11-17) Security review (DEC-71): RLS audit, secrets, headers, dependency check, and abuse protection (RISK-13, RISK-18): per-IP throttling of register, forwarding visitor IPs to Supabase Auth, a CAPTCHA, rate limits sized for exam-day traffic
 - [~] W5-05 Production Supabase project (client account), migrations applied, SMTP configured: the checklist and steps are ready (`docs/DEPLOYMENT.md` section 1, `docs/SECURITY_REVIEW.md` section 7); needs the client's Supabase account (OQ-16) and SMTP (OQ-15)
 - [~] W5-06 Deployment preparation (Hostinger plan, env vars, domain, webhook URL): the runbook is ready (`docs/DEPLOYMENT.md`); needs the Hostinger plan, the domain (OQ-10) and the Razorpay live account (OQ-22, OQ-24)
