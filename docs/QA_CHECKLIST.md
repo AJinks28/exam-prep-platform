@@ -37,7 +37,7 @@ Automated checks that must stay green: `npm run lint`, `npm run typecheck`, `npm
 | AC-HOME-01 | Section menu on screens under 768 px opens, lists four sections, closes on tap | Pass |
 | AC-HOME-02 | Visitor buttons go to `/register`; logged-in student to `/subscribe`; admin to `/admin`; header shows Log in and Register, Dashboard, or Admin | Pass |
 | AC-HOME-03 | Subjects and pricing come from the database (₹ en-IN formatting, plan lengths) | Pass |
-| AC-STATIC-01 | Six static pages linked from the footer | Pass (2026-11-12): see "Static pages" below; the text is template text, not reviewed by the client or a lawyer |
+| AC-STATIC-01 | Six static pages linked from the footer (eight since DEC-76: About Us and the Cookie Policy added; the "Static pages" rows below are the W5-01 record, six pages) | Pass (2026-11-12, eight on 2026-11-22: specs not run): see "Static pages" below; the text is template text, not reviewed by the client or a lawyer |
 
 ### Security and quality
 
@@ -567,7 +567,8 @@ Not verified in this pass: the production Supabase project and the host (they do
 | DEC-76 content | `src/content/legal.test.ts` (17 tests in all, the generic ones now cover the eight pages: no email, web address or phone number, well-formed placeholders, headings unique, route file present, footer label equals the title): About Us has the GPAT numbers of `GPAT` (180 minutes, 125 questions, 4 marks, 1 mark off, nothing for a skipped question), says plans are paid once through Razorpay and carries the placeholder for who runs the platform; the Cookie Policy says sign-in cookies, a device cookie of about 13 months, not readable by scripts, sent only to this site, no analytics, advertising or tracking, Razorpay's own cookies, and its cookie facts are the ones the Privacy page states and the code sets; the Copyright page is titled Copyright & Intellectual Property Rights Policy at `/copyright`; the footer lists the eight pages in order | Pass |
 | Mutation checks | 10 breaks each failed a test: the About minutes hard-coded, the skipped rule dropped, plans said to renew, the device cookie at 24 months, cookies said to be readable by scripts, the no-analytics line dropped, the Copyright title reverted, the automated-tools rule dropped, the footer order changed, a footer link removed | Pass |
 | Browser | `e2e/static-pages.spec.ts`: each of the eight footer links leads to its page with the right heading, the review notice, the layout and the footer; `e2e/phone.spec.ts`: the eight pages at phone width without sideways scroll | **Edited and typechecked, not run** |
-| Not verified | The browser specs; the footer at 320 px with the long Copyright & Intellectual Property Rights Policy label (no screenshot taken); the client's real text; whether a cookie notice is needed (a decision for the client's adviser) | Open |
+| Content review | One independent content review: found a spec that would have failed (a position in the list), a claim of no analytics broader than the code shows, a device cookie said to apply to everyone, a cookie not listed, and an About Us omission: all fixed and pinned | Done |
+| Not verified | The browser specs; the name and lifetime of the cookie the sign-up and reset flows keep (look in the browser's Application tab); the footer at 320 px with the long Copyright & Intellectual Property Rights Policy label (no screenshot taken); the client's real text; whether a cookie notice is needed (a decision for the client's adviser) | Open |
 
 ### UPI (2026-11-22, DEC-77)
 

@@ -113,8 +113,8 @@ src/lib/security/      abuse limits (W5-04, DEC-71): rate-limit.ts (counters), c
 src/lib/format.ts      formatRupees (en-IN), formatDuration, dates in IST;  src/lib/env.ts validated env, server-only;  src/lib/client-errors.ts
 src/components/ui/     shadcn (radix, neutral): alert, button, card, input, label; hand-written select and textarea
 src/components/admin/, practice/, dashboard/, tests/, auth/, marketing/ (site-header, site-footer, mobile-nav, section), subscribe/ (buy-button)
-src/content/home.ts    all homepage copy (placeholder), brand name and tagline, footer.legalLinks (the six static page links)
-src/content/legal.ts   the text of the six static pages (template text, DEC-67); components/marketing/legal-page.tsx renders it; the pages are src/app/(marketing)/{terms,privacy,refund-policy,disclaimer,contact,copyright}/page.tsx
+src/content/home.ts    all homepage copy (placeholder), brand name and tagline, footer.legalLinks (the eight static page links)
+src/content/legal.ts   the text of the eight static pages (template text, DEC-67, DEC-76); components/marketing/legal-page.tsx renders it; the pages are src/app/(marketing)/{about,terms,privacy,cookies,refund-policy,disclaimer,contact,copyright}/page.tsx
 src/types/database.ts  generated; do not edit
 supabase/migrations/   22 migrations: 1 tables, 2 policies and functions, 3 and 4 hardening, 5 admin_save_question, 6 admin_import_questions, 7 practice,
                        8 review fixes, 9 test engine, 10 student_dashboard_stats, 11 activate_payment, 12 its clock fix, 13 record_payment_failure,
