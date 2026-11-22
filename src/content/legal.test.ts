@@ -7,6 +7,7 @@ import {
 } from "@/lib/auth/device-token";
 import { authCookieOptions } from "@/lib/supabase/cookie-options";
 import { footer } from "@/content/home";
+import { GPAT } from "@/lib/tests/gpat";
 import {
   legalPages,
   placeholder,
@@ -262,5 +263,81 @@ describe("the pages still match the code they describe (DEC-67)", () => {
     const months = DEVICE_COOKIE_MAX_AGE_SECONDS / (60 * 60 * 24 * 30.44);
     expect(months).toBeGreaterThan(12);
     expect(months).toBeLessThan(14);
+  });
+});
+
+describe("About Us, the Cookie Policy and the Copyright and Intellectual Property Rights Policy (DEC-76)", () => {
+  it("About Us states the GPAT pattern with the numbers the product uses", () => {
+    const about = textOf(legalPages.about);
+    expect(about).toContain(`${GPAT.durationMinutes} minutes`);
+    expect(about).toContain(`${GPAT.questionCount} questions`);
+    expect(about).toContain(`${GPAT.correctMarks} marks for a correct answer`);
+    expect(about).toContain(
+      `${Math.abs(GPAT.incorrectMarks)} mark off for an incorrect answer`,
+    );
+    expect(about).toMatch(/nothing for a skipped question/);
+    // It says who runs the platform only through a placeholder: that is the client's text.
+    expect(about).toMatch(/\[Client to provide:/);
+  });
+
+  it("About Us says the plans are paid once, through Razorpay", () => {
+    const about = textOf(legalPages.about);
+    expect(about).toMatch(/pay for once/);
+    expect(about).toMatch(/Razorpay/);
+  });
+
+  it("the Cookie Policy says what the code does: sign-in cookies, a device cookie of about 13 months, not readable by scripts, sent only to this site", () => {
+    const cookies = textOf(legalPages.cookies);
+    expect(cookies).toMatch(/sign-in cookies/i);
+    expect(cookies).toMatch(/about 13 months/);
+    expect(cookies).toMatch(/not readable by scripts/);
+    expect(cookies).toMatch(/sent only to this site/);
+    expect(cookies).toMatch(/does not use analytics, advertising or tracking/i);
+    expect(cookies).toMatch(/Razorpay may set its own cookies/);
+    // The same facts as the code (the privacy page's test above reads the options).
+    expect(authCookieOptions.httpOnly).toBe(true);
+    expect(deviceCookieOptions.httpOnly).toBe(true);
+    const months = DEVICE_COOKIE_MAX_AGE_SECONDS / (60 * 60 * 24 * 30.44);
+    expect(months).toBeGreaterThan(12);
+    expect(months).toBeLessThan(14);
+  });
+
+  it("the Cookie Policy and the Privacy Policy tell the same story about cookies", () => {
+    const cookies = textOf(legalPages.cookies);
+    const privacy = textOf(legalPages.privacy);
+    for (const fact of [
+      "about 13 months",
+      "not readable by scripts",
+      "Razorpay may set its own cookies",
+    ]) {
+      expect(cookies, fact).toContain(fact);
+      expect(privacy, fact).toContain(fact);
+    }
+  });
+
+  it("the Copyright page is the Copyright and Intellectual Property Rights Policy, at its old address", () => {
+    expect(legalPages.copyright.title).toBe(
+      "Copyright & Intellectual Property Rights Policy",
+    );
+    const copyright = textOf(legalPages.copyright);
+    expect(copyright).toMatch(/intellectual property rights/i);
+    expect(copyright).toMatch(/Your licence to use the content/);
+    expect(copyright).toMatch(/automated tools/);
+    expect(
+      footer.legalLinks.find((link) => link.href === "/copyright")?.label,
+    ).toBe("Copyright & Intellectual Property Rights Policy");
+  });
+
+  it("the footer lists the eight pages the client asked for, About Us first", () => {
+    expect(footer.legalLinks.map((link) => link.label)).toEqual([
+      "About Us",
+      "Terms & Conditions",
+      "Privacy Policy",
+      "Cookie Policy",
+      "Refund & Cancellation Policy",
+      "Disclaimer",
+      "Contact Us",
+      "Copyright & Intellectual Property Rights Policy",
+    ]);
   });
 });

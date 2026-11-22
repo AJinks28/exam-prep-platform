@@ -1,4 +1,4 @@
-// The text of the six static pages (section 14, DEC-67). It is TEMPLATE TEXT for review by
+// The text of the eight static pages (section 14, DEC-67, DEC-76). It is TEMPLATE TEXT for review by
 // the client and their legal adviser, not reviewed legal advice, and every page says so.
 // The statements about what the platform does were checked against the code (the list is
 // in DEC-67); anything that is a business or legal decision is a placeholder for the
@@ -6,6 +6,7 @@
 // text here; the pages and the footer links need no change.
 
 import { brand } from "@/content/home";
+import { GPAT } from "@/lib/tests/gpat";
 
 export const placeholder = "[to be provided]";
 
@@ -257,22 +258,110 @@ const contact: LegalPageContent = {
   ],
 };
 
+const about: LegalPageContent = {
+  title: "About Us",
+  description: `What ${platform} is and who is behind it.`,
+  intro: `${platform} is a place to practise multiple-choice questions and take timed mock tests.`,
+  blocks: [
+    {
+      heading: "Who we are",
+      paragraphs: [
+        "[Client to provide: who runs the platform, a short story of how it began and what it aims to do for students.]",
+      ],
+    },
+    {
+      heading: "What the platform offers",
+      items: [
+        "Practice questions by subject, by chapter or at random, with the correct answer and an explanation.",
+        `Timed mock tests that follow the GPAT pattern: ${GPAT.durationMinutes} minutes, ${GPAT.questionCount} questions, ${GPAT.correctMarks} marks for a correct answer, ${Math.abs(GPAT.incorrectMarks)} mark off for an incorrect answer and nothing for a skipped question.`,
+        "Your results after every test, with a review of each question, and a dashboard that shows how you are doing.",
+        "Bookmarks for the questions you want to come back to, and a way to report a question that looks wrong.",
+        "Plans that you pay for once, for a fixed period, through Razorpay.",
+      ],
+    },
+    {
+      heading: "Get in touch",
+      paragraphs: [
+        "Questions, feedback or a problem with your account or a payment: use the Contact Us page.",
+      ],
+    },
+  ],
+};
+
+const cookies: LegalPageContent = {
+  title: "Cookie Policy",
+  description: `The cookies ${platform} sets and why.`,
+  intro: `This page explains the cookies ${platform} sets in your browser, what each is for and how to remove them.`,
+  blocks: [
+    {
+      heading: "What a cookie is",
+      paragraphs: [
+        "A cookie is a small piece of text that a website asks your browser to keep and send back. This platform uses them only so that you can log in and stay logged in.",
+      ],
+    },
+    {
+      heading: "The cookies this platform sets",
+      items: [
+        "The sign-in cookies: they keep you logged in while you use the platform.",
+        "A device cookie: it identifies your browser for the one-device rule (one login at a time). It lasts about 13 months unless you log out or clear it.",
+        "These cookies are not readable by scripts on the page and are sent only to this site.",
+      ],
+    },
+    {
+      heading: "What the platform does not use",
+      paragraphs: [
+        "The platform does not use analytics, advertising or tracking cookies or scripts. [Client to confirm: whether a notice or a choice about cookies is needed before launch.]",
+      ],
+    },
+    {
+      heading: "The payment screen",
+      paragraphs: [
+        "On the plans page the platform loads Razorpay's payment script, and Razorpay may set its own cookies or similar storage for the payment. Their handling is described in Razorpay's own privacy policy.",
+      ],
+    },
+    {
+      heading: "Removing cookies",
+      paragraphs: [
+        "You can delete or block cookies in your browser's settings. If you delete the sign-in or device cookie you are logged out, and if you block them you cannot log in.",
+      ],
+    },
+  ],
+};
+
 const copyright: LegalPageContent = {
-  title: "Copyright",
-  description: `Who owns the content of ${platform}.`,
-  intro: `The content of ${platform} is protected by copyright.`,
+  title: "Copyright & Intellectual Property Rights Policy",
+  description: `Who owns the content of ${platform} and what you may do with it.`,
+  intro: `The content of ${platform} is protected by copyright and other intellectual property rights.`,
   blocks: [
     {
       heading: "Ownership",
       paragraphs: [
-        `The questions, answers, explanations, text, design and software of ${platform} belong to [owner or licensor: to be provided] or are used with permission. [Client to confirm the owner and any licensed content.]`,
+        `The questions, answers, explanations, text, design, name, logo and software of ${platform} belong to [owner or licensor: to be provided] or are used with permission. [Client to confirm the owner and any licensed content.]`,
         "All rights are reserved.",
+      ],
+    },
+    {
+      heading: "Your licence to use the content",
+      paragraphs: [
+        "While you have access, you may use the content for your own study. This permission is personal: you may not pass it on to anyone else.",
       ],
     },
     {
       heading: "What you may and may not do",
       paragraphs: [
-        "You may use the content for your own study while you have access. You may not copy, republish, sell, share or build a collection of it without written permission.",
+        "You may not copy, republish, sell, share or build a collection of the content without written permission, and you may not use automated tools to copy it.",
+      ],
+    },
+    {
+      heading: "Content from other sources",
+      paragraphs: [
+        "[Client to confirm: whether any question or previous year paper comes from a third party, and the permission it is used under.]",
+      ],
+    },
+    {
+      heading: "What you send us",
+      paragraphs: [
+        "When you report a question, you allow us to use what you wrote to check and correct it. [Client to confirm.]",
       ],
     },
     {
@@ -285,8 +374,10 @@ const copyright: LegalPageContent = {
 };
 
 export const legalPages = {
+  about,
   terms,
   privacy,
+  cookies,
   "refund-policy": refundPolicy,
   disclaimer,
   contact,
