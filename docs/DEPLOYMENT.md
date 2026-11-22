@@ -59,6 +59,8 @@ For the person who creates the production Supabase project and puts the app on t
 3. HTTPS only (the app sends `Strict-Transport-Security: max-age=2592000`, 30 days; raise it to a year in `next.config.ts` after a month of stable HTTPS); redirect http to https.
 4. No cache in front of the app: pages are `Cache-Control: no-store` and signed-in pages must never be shared.
 
+**UPI (DEC-77):** the platform restricts no payment method: Checkout shows what the Razorpay account allows. Before opening payments, check in the dashboard that **UPI is switched on**, make one UPI payment in test mode and, when the live keys are in, one small live UPI payment, and see the plan activate each time (unverified: nobody has tried UPI against this account yet).
+
 **Razorpay dashboard:** Settings, Webhooks, add `https://<domain>/api/webhooks/razorpay` with its own secret (put in `RAZORPAY_WEBHOOK_SECRET`) and the events `payment.captured`, `order.paid` and `payment.failed` only. Make one **test-mode** payment first and watch it arrive (the host's log shows no `[payments:webhook]` error and the plan is active); only then put the live keys in and repeat once with a small real payment (refunded by hand in the dashboard: refunds are manual and do not end the plan, OQ-13, RISK-28b).
 
 ## 3. Smoke test after every deploy
@@ -66,7 +68,7 @@ For the person who creates the production Supabase project and puts the app on t
 Run it in this order; stop at the first failure and use the off switch or the rollback below.
 
 1. `https://<domain>/` loads over HTTPS; the response headers include `Strict-Transport-Security: max-age=2592000`, `X-Content-Type-Options`, `X-Frame-Options` and `Referrer-Policy`, and no `X-Powered-By`.
-2. The footer's six pages open and show the "template text" notice (until the client's text replaces it).
+2. The footer's eight pages (About Us, Terms, Privacy, Cookie Policy, Refund, Disclaimer, Contact, Copyright & Intellectual Property Rights Policy) open and show the "template text" notice (until the client's text replaces it).
 3. Register with a real mailbox; the verification email arrives; its link lands on the login page with "Email verified"; log in.
 4. The plans page lists the real plans with the right prices.
 5. Buy a plan with a small real payment; the plan is active within seconds; refund it in the Razorpay dashboard.

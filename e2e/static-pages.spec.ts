@@ -4,17 +4,30 @@ import { adminClient, type Admin } from "./helpers/admin";
 import { openSession } from "./helpers/app";
 import { createUser, deleteUser, type TestUser } from "./helpers/users";
 
-// The six static pages (W5-01, AC-STATIC-01, DEC-67). The list is written out here on
+// The eight static pages (W5-01, AC-STATIC-01, DEC-67, DEC-76). The list is written out here on
 // purpose: if the spec read it from the app, removing a footer link would also remove
 // its test.
 const PAGES = [
+  { name: "About Us", path: "/about" },
   { name: "Terms & Conditions", path: "/terms" },
   { name: "Privacy Policy", path: "/privacy" },
+  { name: "Cookie Policy", path: "/cookies" },
   { name: "Refund & Cancellation Policy", path: "/refund-policy" },
   { name: "Disclaimer", path: "/disclaimer" },
   { name: "Contact Us", path: "/contact" },
-  { name: "Copyright", path: "/copyright" },
+  {
+    name: "Copyright & Intellectual Property Rights Policy",
+    path: "/copyright",
+  },
 ] as const;
+
+// An entry by its address, not by its position: a page added to the list must not move the
+// others (the list gained About Us at the front and a position pointed at the wrong page).
+function pageAt(path: (typeof PAGES)[number]["path"]) {
+  const entry = PAGES.find((candidate) => candidate.path === path);
+  if (!entry) throw new Error(`no entry for ${path}`);
+  return entry;
+}
 
 async function expectStaticPage(
   page: Page,
@@ -65,7 +78,7 @@ test.describe("static pages: a visitor", () => {
       .getByRole("contentinfo")
       .getByRole("link", { name: "Privacy Policy", exact: true })
       .click();
-    await expectStaticPage(page, PAGES[1], "visitor from /terms");
+    await expectStaticPage(page, pageAt("/privacy"), "visitor from /terms");
   });
   test("the contact details are placeholders, not a real address", async ({
     page,

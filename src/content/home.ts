@@ -164,12 +164,17 @@ export const finalCta = {
 
 export const footer = {
   legalLinks: [
+    { label: "About Us", href: "/about" },
     { label: "Terms & Conditions", href: "/terms" },
     { label: "Privacy Policy", href: "/privacy" },
+    { label: "Cookie Policy", href: "/cookies" },
     { label: "Refund & Cancellation Policy", href: "/refund-policy" },
     { label: "Disclaimer", href: "/disclaimer" },
     { label: "Contact Us", href: "/contact" },
-    { label: "Copyright", href: "/copyright" },
+    {
+      label: "Copyright & Intellectual Property Rights Policy",
+      href: "/copyright",
+    },
   ],
 };
 

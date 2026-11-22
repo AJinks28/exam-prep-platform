@@ -141,14 +141,16 @@ test.describe("every page fits a phone", () => {
     ]);
   });
 
-  test("public pages: the homepage, login, register, forgot password and the six static pages", async () => {
+  test("public pages: the homepage, login, register, forgot password and the eight static pages", async () => {
     await check(visitor, "(marketing)", "/");
     await check(visitor, "(auth)/login", "/login");
     await check(visitor, "(auth)/register", "/register");
     await check(visitor, "(auth)/forgot-password", "/forgot-password");
     for (const name of [
+      "about",
       "terms",
       "privacy",
+      "cookies",
       "refund-policy",
       "disclaimer",
       "contact",
