@@ -14,7 +14,7 @@ export function PostCard({
 }) {
   const Heading = headingLevel === 2 ? "h2" : "h3";
   return (
-    <Card className="h-full min-w-0">
+    <Card className="h-full">
       <CardContent className="space-y-2">
         <Heading className="text-lg leading-snug font-semibold break-words">
           <Link
