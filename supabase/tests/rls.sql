@@ -3378,6 +3378,232 @@ begin
     n := n + 4;
   end;
 
+  -- ===== Blogs (migration 23, DEC-78) =====
+  -- Visitors and students read published posts only and never created_by; an admin does
+  -- everything the content needs and nothing to slug, created_by or the dates the database
+  -- keeps; every limit and the date rule refuse with their own SQLSTATE.
+  declare
+    bg_tag text := replace(gen_random_uuid()::text, '-', '');
+    bg_pub uuid := gen_random_uuid();       -- a published post
+    bg_draft uuid := gen_random_uuid();     -- a draft
+    bg_new uuid;                            -- a post an admin inserts through the API
+    bg_case text[];
+    bg_stmt text;
+    bg_code text;
+    bg_rows integer;
+    bg_cnt bigint;
+  begin
+    insert into public.blog_posts (id, title, slug, summary, body, is_published, published_at, created_by)
+    values
+      (bg_pub, 'RLS published', 'rls-pub-' || bg_tag, 'S', 'B', true, now(), adm),
+      (bg_draft, 'RLS draft', 'rls-draft-' || bg_tag, 'S', 'B', false, null, adm);
+
+    -- The table itself: RLS on, the trigger, the five policies, the column lists.
+    if not (select relrowsecurity from pg_class where oid = 'public.blog_posts'::regclass) then
+      raise exception 'FAIL: blog_posts has no row level security';
+    end if;
+    if not exists (
+      select 1 from pg_trigger
+      where tgrelid = 'public.blog_posts'::regclass
+        and tgname = 'blog_posts_set_updated_at' and not tgisinternal
+    ) then
+      raise exception 'FAIL: blog_posts does not keep updated_at';
+    end if;
+    select count(*) into bg_cnt from pg_policies
+      where schemaname = 'public' and tablename = 'blog_posts';
+    if bg_cnt <> 5 then raise exception 'FAIL: blog_posts has % policies, expected 5', bg_cnt; end if;
+    if has_table_privilege('anon', 'public.blog_posts', 'insert')
+       or has_table_privilege('anon', 'public.blog_posts', 'update')
+       or has_table_privilege('anon', 'public.blog_posts', 'delete')
+       or has_column_privilege('anon', 'public.blog_posts', 'created_by', 'select')
+       or has_column_privilege('anon', 'public.blog_posts', 'created_at', 'select')
+       or has_column_privilege('authenticated', 'public.blog_posts', 'created_by', 'select')
+       or has_column_privilege('authenticated', 'public.blog_posts', 'slug', 'update')
+       or has_column_privilege('authenticated', 'public.blog_posts', 'created_by', 'update')
+       or has_column_privilege('authenticated', 'public.blog_posts', 'created_at', 'update')
+       or has_column_privilege('authenticated', 'public.blog_posts', 'id', 'insert')
+       or not has_column_privilege('anon', 'public.blog_posts', 'body', 'select')
+       or not has_column_privilege('authenticated', 'public.blog_posts', 'is_published', 'update') then
+      raise exception 'FAIL: the blog_posts column privileges are not as designed';
+    end if;
+    n := n + 5;
+
+    -- A visitor: published only, no created_by, no writes.
+    set local role anon;
+    select count(*) into bg_cnt from public.blog_posts where id in (bg_pub, bg_draft);
+    if bg_cnt <> 1 then raise exception 'FAIL: a visitor sees % of the two posts, expected 1', bg_cnt; end if;
+    select count(*) into bg_cnt from public.blog_posts where id = bg_draft;
+    if bg_cnt <> 0 then raise exception 'FAIL: a visitor can see a draft'; end if;
+    select count(*) into bg_cnt from public.blog_posts where id = bg_pub and title = 'RLS published';
+    if bg_cnt <> 1 then raise exception 'FAIL: a visitor cannot read a published post'; end if;
+    n := n + 3;
+    foreach bg_stmt in array array[
+      'select created_by from public.blog_posts',
+      'select created_at from public.blog_posts',
+      'select * from public.blog_posts',
+      format('insert into public.blog_posts (title, slug, summary, body) values (''T'', %L, ''S'', ''B'')', 'rls-anon-' || bg_tag),
+      format('update public.blog_posts set title = ''x'' where id = %L', bg_pub),
+      format('delete from public.blog_posts where id = %L', bg_pub)
+    ] loop
+      bg_code := null;
+      begin
+        execute bg_stmt;
+      exception when others then bg_code := sqlstate;
+      end;
+      if bg_code is distinct from '42501' then
+        raise exception 'FAIL: a visitor was not refused (%): %', coalesce(bg_code, 'no error'), bg_stmt;
+      end if;
+      n := n + 1;
+    end loop;
+    reset role;
+
+    -- A student: the same rows as a visitor, no created_by, no writes (an update or delete of a
+    -- row they can see matches no policy: no error, no row).
+    perform set_config('request.jwt.claims', json_build_object('sub', a::text, 'role', 'authenticated')::text, true);
+    set local role authenticated;
+    select count(*) into bg_cnt from public.blog_posts where id in (bg_pub, bg_draft);
+    if bg_cnt <> 1 then raise exception 'FAIL: a student sees % of the two posts, expected 1', bg_cnt; end if;
+    select count(*) into bg_cnt from public.blog_posts where id = bg_draft;
+    if bg_cnt <> 0 then raise exception 'FAIL: a student can see a draft'; end if;
+    n := n + 2;
+    foreach bg_stmt in array array[
+      'select created_by from public.blog_posts',
+      format('insert into public.blog_posts (title, slug, summary, body, created_by) values (''T'', %L, ''S'', ''B'', %L)', 'rls-stu-' || bg_tag, a)
+    ] loop
+      bg_code := null;
+      begin
+        execute bg_stmt;
+      exception when others then bg_code := sqlstate;
+      end;
+      if bg_code is distinct from '42501' then
+        raise exception 'FAIL: a student was not refused (%): %', coalesce(bg_code, 'no error'), bg_stmt;
+      end if;
+      n := n + 1;
+    end loop;
+    update public.blog_posts set title = 'changed by a student' where id in (bg_pub, bg_draft);
+    get diagnostics bg_rows = row_count;
+    if bg_rows <> 0 then raise exception 'FAIL: a student updated % posts', bg_rows; end if;
+    delete from public.blog_posts where id in (bg_pub, bg_draft);
+    get diagnostics bg_rows = row_count;
+    if bg_rows <> 0 then raise exception 'FAIL: a student deleted % posts', bg_rows; end if;
+    reset role;
+    if (select title from public.blog_posts where id = bg_pub) <> 'RLS published'
+       or not exists (select 1 from public.blog_posts where id = bg_draft) then
+      raise exception 'FAIL: a student changed or removed a post';
+    end if;
+    n := n + 3;
+
+    -- An admin: reads both, inserts as themselves, changes only the content columns.
+    perform set_config('request.jwt.claims', json_build_object('sub', adm::text, 'role', 'authenticated')::text, true);
+    set local role authenticated;
+    select count(*) into bg_cnt from public.blog_posts where id in (bg_pub, bg_draft);
+    if bg_cnt <> 2 then raise exception 'FAIL: an admin sees % of the two posts, expected 2', bg_cnt; end if;
+    insert into public.blog_posts (title, slug, summary, body, created_by)
+      values ('Admin post', 'rls-adm-' || bg_tag, 'S', 'B', adm)
+      returning id into bg_new;
+    if bg_new is null then raise exception 'FAIL: an admin could not insert a post'; end if;
+    n := n + 2;
+
+    -- Each refusal has its own SQLSTATE: 23514 a check, 23505 the slug, 42501 a policy or a grant.
+    -- Columns: title, slug, summary, body, is_published, published_at, created_by (a SQL fragment).
+    foreach bg_case slice 1 in array array[
+      array['a slug with a space', 'T', 'rls bad', 'S', 'B', 'false', 'null', 'adm', '23514'],
+      array['a slug with capitals', 'T', 'Rls-Bad', 'S', 'B', 'false', 'null', 'adm', '23514'],
+      array['a slug with a double hyphen', 'T', 'rls--bad', 'S', 'B', 'false', 'null', 'adm', '23514'],
+      array['a slug that starts with a hyphen', 'T', '-rls', 'S', 'B', 'false', 'null', 'adm', '23514'],
+      array['a slug of 101 characters', 'T', repeat('a', 101), 'S', 'B', 'false', 'null', 'adm', '23514'],
+      array['a title of 151 characters', repeat('a', 151), 'rls-t-' || bg_tag, 'S', 'B', 'false', 'null', 'adm', '23514'],
+      array['a title of spaces and a tab', E'  \t', 'rls-t2-' || bg_tag, 'S', 'B', 'false', 'null', 'adm', '23514'],
+      array['a summary of 301 characters', 'T', 'rls-s-' || bg_tag, repeat('a', 301), 'B', 'false', 'null', 'adm', '23514'],
+      array['an empty summary', 'T', 'rls-s2-' || bg_tag, '', 'B', 'false', 'null', 'adm', '23514'],
+      array['a body of 60001 characters', 'T', 'rls-b-' || bg_tag, 'S', repeat('a', 60001), 'false', 'null', 'adm', '23514'],
+      array['an empty body', 'T', 'rls-b2-' || bg_tag, 'S', '', 'false', 'null', 'adm', '23514'],
+      array['a published post without a date', 'T', 'rls-p-' || bg_tag, 'S', 'B', 'true', 'null', 'adm', '23514'],
+      array['a slug that is taken', 'T', 'rls-pub-' || bg_tag, 'S', 'B', 'false', 'null', 'adm', '23505'],
+      array['created_by of another user', 'T', 'rls-o-' || bg_tag, 'S', 'B', 'false', 'null', 'a', '42501'],
+      array['created_by empty', 'T', 'rls-n-' || bg_tag, 'S', 'B', 'false', 'null', 'null', '42501']
+    ] loop
+      bg_stmt := format(
+        'insert into public.blog_posts (title, slug, summary, body, is_published, published_at, created_by) values (%L, %L, %L, %L, %s, %s, %s)',
+        bg_case[2], bg_case[3], bg_case[4], bg_case[5], bg_case[6], bg_case[7],
+        case bg_case[8] when 'adm' then quote_literal(adm::text) when 'a' then quote_literal(a::text) else 'null' end);
+      bg_code := null;
+      begin
+        execute bg_stmt;
+      exception when others then bg_code := sqlstate;
+      end;
+      if bg_code is distinct from bg_case[9] then
+        raise exception 'FAIL: an admin insert with % gave % (expected %)', bg_case[1], coalesce(bg_code, 'no error'), bg_case[9];
+      end if;
+      n := n + 1;
+    end loop;
+
+    -- The limits themselves are allowed (150, 100, 300 and 60,000 characters).
+    insert into public.blog_posts (title, slug, summary, body, created_by)
+      values (repeat('a', 150), repeat('a', 100), repeat('a', 300), repeat('a', 60000), adm);
+    n := n + 1;
+
+    foreach bg_stmt in array array[
+      format('update public.blog_posts set slug = ''changed'' where id = %L', bg_pub),
+      format('update public.blog_posts set created_by = %L where id = %L', a, bg_pub),
+      format('update public.blog_posts set created_at = now() where id = %L', bg_pub),
+      format('update public.blog_posts set id = gen_random_uuid() where id = %L', bg_pub)
+    ] loop
+      bg_code := null;
+      begin
+        execute bg_stmt;
+      exception when others then bg_code := sqlstate;
+      end;
+      if bg_code is distinct from '42501' then
+        raise exception 'FAIL: an admin was not refused (%): %', coalesce(bg_code, 'no error'), bg_stmt;
+      end if;
+      n := n + 1;
+    end loop;
+    foreach bg_case slice 1 in array array[
+      array['publishing without a date', 'update public.blog_posts set is_published = true, published_at = null where id = %L'],
+      array['a title of 151 characters', 'update public.blog_posts set title = repeat(''a'', 151) where id = %L'],
+      array['an empty body', 'update public.blog_posts set body = '''' where id = %L']
+    ] loop
+      bg_code := null;
+      begin
+        execute format(bg_case[2], bg_draft);
+      exception when others then bg_code := sqlstate;
+      end;
+      if bg_code is distinct from '23514' then
+        raise exception 'FAIL: an admin update with % gave % (expected 23514)', bg_case[1], coalesce(bg_code, 'no error');
+      end if;
+      n := n + 1;
+    end loop;
+
+    update public.blog_posts
+      set title = 'Edited', summary = 'S2', body = 'B2', is_published = true, published_at = now()
+      where id = bg_draft;
+    get diagnostics bg_rows = row_count;
+    if bg_rows <> 1 then raise exception 'FAIL: an admin could not edit and publish a post'; end if;
+    update public.blog_posts set is_published = false where id = bg_draft;
+    get diagnostics bg_rows = row_count;
+    if bg_rows <> 1 then raise exception 'FAIL: an admin could not unpublish a post'; end if;
+    delete from public.blog_posts where id = bg_new;
+    get diagnostics bg_rows = row_count;
+    if bg_rows <> 1 then raise exception 'FAIL: an admin could not delete a post'; end if;
+    reset role;
+    if exists (select 1 from public.blog_posts where id = bg_new) then
+      raise exception 'FAIL: a deleted post is still there';
+    end if;
+    if (select slug from public.blog_posts where id = bg_pub) <> 'rls-pub-' || bg_tag then
+      raise exception 'FAIL: an admin changed a slug';
+    end if;
+    n := n + 6;
+
+    -- A post that is unpublished stops being public at once, and the one that was published is
+    -- public with its edit.
+    set local role anon;
+    select count(*) into bg_cnt from public.blog_posts where id = bg_draft;
+    if bg_cnt <> 0 then raise exception 'FAIL: an unpublished post is still public'; end if;
+    reset role;
+    n := n + 1;
+  end;
+
   raise exception 'PASS: % RLS checks passed (transaction rolled back, no data kept)', n;
 end;
 $$;
