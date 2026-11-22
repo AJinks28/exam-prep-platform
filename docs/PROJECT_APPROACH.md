@@ -116,7 +116,7 @@ This document is the shared reference for everyone working on this repo, includi
 
 **W5-03 revision round, item 1: UPI: no code change (DEC-77), one guard test, merged into `main` with items 10 (pull request 34).** Razorpay Checkout shows the methods the client's account allows and our options restrict none; a test now fails if one is added. **Not verified:** that UPI is switched on in the client's Razorpay account, and any UPI payment (test or live); UPI first, a QR and AutoPay are not built.
 
-**Next action:** (1) the revision round's browser specs and the whole suite ran on 2026-11-22 (one defect fixed on `fix/auth-register-state-kept`, to be merged; the webhook spec was not run); (2) build item 2, blogs, which needs nothing from the client; (3) the client's side of Week 5: the production Supabase project, the Hostinger plan with account sharing, SMTP, DNS access and the live Razorpay account (see `docs/DEPLOYMENT.md` and `docs/SESSION_HANDOFF.md` section 11); (4) items 3, 5 and 8 when the client answers the questions in the PDF. Delivery is Tuesday 1 December 2026.
+**Next action:** (1) build item 2, blogs, which needs nothing from the client (in progress on `feat/blog-posts`; the revision round's browser specs and the whole suite ran on 2026-11-22, one defect fixed in pull request 37, the webhook spec was not run); (2) the client's side of Week 5: the production Supabase project, the Hostinger plan with account sharing, SMTP, DNS access and the live Razorpay account (see `docs/DEPLOYMENT.md` and `docs/SESSION_HANDOFF.md` section 11); (3) items 3, 5 and 8 when the client answers the questions in the PDF. Delivery is Tuesday 1 December 2026.
 
 ---
 
