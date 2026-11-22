@@ -12,7 +12,7 @@ Automated checks that must stay green: `npm run lint`, `npm run typecheck`, `npm
 
 | Criterion | Check | Result |
 |---|---|---|
-| AC-AUTH-01 | Registration rejects an empty form, bad mobile, short password, mismatched confirmation, bad email; keeps typed values after an error; password fields cleared | Pass |
+| AC-AUTH-01 | Registration rejects an empty form, bad mobile, short password, mismatched confirmation, bad email; keeps typed values after an error; password fields cleared. **Extended by DEC-72** (college, city, state): see "Student details at sign-up" below | Pass (the original checks; the DEC-72 browser specs are written, not yet run) |
 | AC-AUTH-01 | Duplicate mobile of a confirmed account gives "already registered"; a recent unconfirmed signup gives a "waiting for verification" message and is not deleted; one unconfirmed for 2 hours or more (twice the email link lifetime) is replaced | Pass |
 | AC-AUTH-01 | An email address Supabase cannot deliver to shows a message on the email field | Pass |
 | AC-AUTH-01 | Password limit counts bytes (25 euro signs = 75 bytes is rejected) | Pass |
@@ -442,7 +442,7 @@ How it was done: every acceptance criterion of section 18 was walked against the
 
 | Criterion | Committed test | Other evidence |
 |---|---|---|
-| AC-AUTH-01 | `auth.spec.ts` (bad input, the terms box), `auth.test.ts` | Manual W1 (duplicate mobile, a stale unconfirmed sign-up, an undeliverable address). **A successful registration through the form is not in the suite** (it makes an account and sends mail) |
+| AC-AUTH-01 | `auth.spec.ts` (bad input, the terms box, the student details), `auth.test.ts` | Manual W1 (duplicate mobile, a stale unconfirmed sign-up, an undeliverable address). **A successful registration through the form is not in the suite** (it makes an account and sends mail) |
 | AC-AUTH-02, 03 | `verification.spec.ts` (unverified login, the link, a reused and an invalid link) | Real email delivery not tested (OQ-15); the resend button's answer not exercised (it spends the mail allowance) |
 | AC-AUTH-04 | `auth.spec.ts` (reset link), `device-lock.spec.ts` (a reset ends sessions) | Email delivery not tested |
 | AC-AUTH-05, 06 | `device-lock.spec.ts`, `auth.spec.ts` | Manual W1 (cookies replayed after logout) |
@@ -514,6 +514,19 @@ The full record, with how each check was run, is `docs/SECURITY_REVIEW.md`. In s
 | Mutation checks | 22 deliberate breaks of the new code (the headers, every limit, the address reader, the eviction, the counting order, the HSTS value), each failed a test; four did not apply the first time and were redone | Pass |
 
 Not verified in this pass: the production Supabase project and the host (they do not exist yet); what the host's proxy sends in `X-Forwarded-For` and how many workers its Node hosting starts; the Supabase Auth dashboard settings of any project; a load test of sign-in and registration; a penetration test; the Razorpay dashboard. The limits cannot stop a direct call to Supabase's sign-up endpoint or a botnet (OQ-28, RISK-32).
+
+### Student details at sign-up (2026-11-21, DEC-72, OQ-29)
+
+| Criterion | Check | Result |
+|---|---|---|
+| DEC-72 database | `supabase/tests/rls.sql`, 18 new checks (455 in all, run twice against the dev project): the trigger copies college, city and state, trims, truncates to 150, 80 and 60 and turns empty or spaces-only into null (distinct values, so a swapped column fails); a user made without them gets nulls; each length check refuses 151, 81, 61 and an empty value; a student cannot update any of the three (`permission denied`, and the value is unchanged after) and can read their own; the admin can read a student's; anon has no column privilege on them | Pass |
+| Mutation checks (database) | Nine breaks inside rolled-back runs each failed the proof: the trigger not copying the college, not truncating, not trimming; a student update grant on the college and on the state; an anon select grant on the city; each of the three length checks dropped. The live grants and constraints were read back afterwards (unchanged) | Pass |
+| DEC-72 validation | `auth.test.ts`, `india-states.test.ts`, `signup-data.test.ts` (608 unit tests in all): required (missing, empty, blank), trimmed, runs of whitespace collapsed, 150 and 80 allowed and one more refused, the length measured after collapsing, zero width characters removed and an invisible-only value refused, control characters made spaces, the joiners kept, a lone surrogate replaced, only the 36 listed states accepted (case-exact), the list has no duplicate and nothing over the database limit; the keys sent at sign-up equal the keys the live trigger reads | Pass |
+| Mutation checks (code) | 25 breaks each failed a test: the state accepting any text, whitespace not collapsed, each limit moved by one, the minimum lowered, a field made optional or dropped, a state removed, duplicated or misordered, a key renamed, two values swapped, the referral default removed, the trigger no longer reading the city or the state, each rule of the invisible-character handling removed, both wording pins and the administrator sentence changed. **One break survived** (the matcher that finds the trigger's definition lost its tolerance for spacing): the matcher is now tested on its own and both breaks of it fail | Pass |
+| Terms and Privacy | `legal.test.ts` pins the three fields in the Terms, in the Privacy list of what is collected and in the sentence on what administrators can see | Pass |
+| Browser | `e2e/auth.spec.ts`: the bad-input test also expects the three messages; the terms test fills the three fields so the box is the only thing wrong, and checks that they (the state too) survive a failed submit; a new test counts the 37 options of the select (the empty choice, 28 states, 8 union territories) and, with a state added to the select from the page, expects the server to refuse it and nothing else. `e2e/phone.spec.ts`: the empty-form layout check also expects the state message | **Written and typechecked, not run** (the assistant could not load `.env.local`); not mutation-checked |
+| Independent review | Two lenses (security and data access; correctness and delivery). No high finding. Fixed: invisible-only text, a lone surrogate, stale descriptions of registration (this file, the approach doc), the Privacy sentence on administrators, DEC-72's wording, a test helper. Kept: `autoComplete="organization"` | Done |
+| Not verified | The browser specs above (not run); a successful registration through the form (it would create an account and send mail, so no spec does it): the key mapping is covered by `signup-data.test.ts` and the trigger by the proof, not end to end; real browser autofill for the three fields; the page in Safari or with a screen reader; that a direct call to Supabase's sign-up endpoint stores unvalidated text (RISK-32, OQ-28; also a value of only tabs or newlines, because `btrim` removes spaces only) | Open |
 
 ## Not verified yet
 

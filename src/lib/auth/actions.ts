@@ -11,6 +11,7 @@ import {
 } from "@/lib/auth/device";
 import { homePath, safeNextPath } from "@/lib/auth/redirect";
 import { releaseLockIfOwner } from "@/lib/auth/session-health";
+import { signUpData } from "@/lib/auth/signup-data";
 import {
   classifyExistingSignup,
   STALE_SIGNUP_MINUTES,
@@ -63,6 +64,9 @@ export async function register(
       "fullName",
       "email",
       "mobile",
+      "collegeName",
+      "city",
+      "state",
       "password",
       "confirmPassword",
       "referralCode",
@@ -70,7 +74,16 @@ export async function register(
     ]),
   );
   if (!parsed.success) return invalid(parsed.error);
-  const { fullName, email, mobile, password, referralCode } = parsed.data;
+  const {
+    fullName,
+    email,
+    mobile,
+    collegeName,
+    city,
+    state,
+    password,
+    referralCode,
+  } = parsed.data;
 
   // Anonymous visitors cannot read profiles, so check with the admin client.
   const admin = createAdminClient();
@@ -126,13 +139,16 @@ export async function register(
   const { error } = await supabase.auth.signUp({
     email,
     password,
-    // The signup trigger copies these into profiles (migration 2).
+    // The signup trigger copies these into profiles (migrations 2, 3 and 17).
     options: {
-      data: {
-        full_name: fullName,
+      data: signUpData({
+        fullName,
         mobile,
-        referral_code: referralCode ?? "",
-      },
+        collegeName,
+        city,
+        state,
+        referralCode,
+      }),
     },
   });
 

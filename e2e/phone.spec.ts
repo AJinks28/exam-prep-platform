@@ -165,6 +165,8 @@ test.describe("every page fits a phone", () => {
     await expect(
       visitor.getByText("Please fix the highlighted fields."),
     ).toBeVisible();
+    // The three student details (DEC-72) are among the errors the layout is checked with.
+    await expect(visitor.getByText("Choose your state.")).toBeVisible();
     expect(await sideways(visitor)).toBeLessThanOrEqual(0);
   });
 

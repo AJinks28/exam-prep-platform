@@ -35,6 +35,9 @@ declare
   msg text;                      -- error message of an expected denial
   stmt text;
   e uuid := gen_random_uuid();   -- user whose signup metadata is oversized
+  sd1 uuid := gen_random_uuid();  -- signup metadata with oversized student details
+  sd2 uuid := gen_random_uuid();  -- signup metadata with empty or blank student details
+  sd3 uuid := gen_random_uuid();  -- signup metadata with normal student details
   s_off uuid := gen_random_uuid();       -- retired (inactive) subject
   c_for_off uuid := gen_random_uuid();   -- chapter of the retired subject
   c_off uuid := gen_random_uuid();       -- retired chapter of the active subject
@@ -180,6 +183,74 @@ begin
   end if;
   n := n + 2;
 
+  -- Student details (migration 17, DEC-72): the signup trigger copies college_name, city
+  -- and state, trims them, truncates to 150, 80 and 60 characters and turns an empty or
+  -- blank value into null; a user made without them (e above) gets nulls; the length
+  -- checks refuse an oversized or empty value; only the owner's own reads and no student
+  -- writes are granted (the column grant stays update (full_name, mobile)).
+  insert into auth.users (id, email, raw_user_meta_data) values
+    (sd1, 'rls-sd1-' || sd1 || '@example.test',
+       jsonb_build_object('college_name', '  ' || repeat('c', 200), 'city', repeat('y', 200), 'state', repeat('s', 100))),
+    (sd2, 'rls-sd2-' || sd2 || '@example.test',
+       jsonb_build_object('college_name', '', 'city', '   ', 'state', '')),
+    (sd3, 'rls-sd3-' || sd3 || '@example.test',
+       jsonb_build_object('college_name', ' Government College of Pharmacy ', 'city', 'Pune', 'state', 'Maharashtra'));
+  select char_length(college_name)::text || '/' || char_length(city)::text || '/' || char_length(state)::text
+    into txt from public.profiles where id = sd1;
+  if txt is distinct from '150/80/60' then
+    raise exception 'FAIL: signup trigger did not trim and truncate the student details (got %)', txt;
+  end if;
+  if not exists (select 1 from public.profiles where id = sd2
+                 and college_name is null and city is null and state is null) then
+    raise exception 'FAIL: empty or blank student details were not stored as null';
+  end if;
+  select college_name || '|' || city || '|' || state into txt from public.profiles where id = sd3;
+  if txt is distinct from 'Government College of Pharmacy|Pune|Maharashtra' then
+    raise exception 'FAIL: signup trigger did not copy the student details (got %)', txt;
+  end if;
+  if not exists (select 1 from public.profiles where id = e
+                 and college_name is null and city is null and state is null) then
+    raise exception 'FAIL: a signup without student details should leave them null';
+  end if;
+  n := n + 4;
+
+  foreach stmt in array array[
+    'update public.profiles set college_name = repeat(''x'', 151) where id = ' || quote_literal(a::text),
+    'update public.profiles set city = repeat(''x'', 81) where id = ' || quote_literal(a::text),
+    'update public.profiles set state = repeat(''x'', 61) where id = ' || quote_literal(a::text),
+    'update public.profiles set college_name = '''' where id = ' || quote_literal(a::text),
+    'update public.profiles set city = '''' where id = ' || quote_literal(a::text),
+    'update public.profiles set state = '''' where id = ' || quote_literal(a::text)
+  ] loop
+    ok := false;
+    begin
+      execute stmt;
+    exception when check_violation then ok := true;
+    end;
+    if not ok then raise exception 'FAIL: an oversized or empty student detail was accepted (%)', stmt; end if;
+    n := n + 1;
+  end loop;
+
+  if has_column_privilege('authenticated', 'public.profiles', 'college_name', 'update')
+     or has_column_privilege('authenticated', 'public.profiles', 'city', 'update')
+     or has_column_privilege('authenticated', 'public.profiles', 'state', 'update')
+     or has_column_privilege('anon', 'public.profiles', 'college_name', 'select')
+     or has_column_privilege('anon', 'public.profiles', 'city', 'select')
+     or has_column_privilege('anon', 'public.profiles', 'state', 'select') then
+    raise exception 'FAIL: the student details can be changed by a student or read by anon';
+  end if;
+  if not (has_column_privilege('authenticated', 'public.profiles', 'college_name', 'select')
+          and has_column_privilege('authenticated', 'public.profiles', 'city', 'select')
+          and has_column_privilege('authenticated', 'public.profiles', 'state', 'select')) then
+    raise exception 'FAIL: a student cannot read their own student details';
+  end if;
+  n := n + 2;
+
+  -- Known values on student A, to read back as A and as the admin below (a null would
+  -- prove nothing about who can read what).
+  update public.profiles
+    set college_name = 'College A', city = 'City A', state = 'Kerala' where id = a;
+
   -- ===== Student A =====
   perform set_config('request.jwt.claims', json_build_object('sub', a::text, 'role', 'authenticated')::text, true);
   set local role authenticated;
@@ -280,6 +351,32 @@ begin
   update public.profiles set full_name = 'Student A2' where id = a;
   get diagnostics rc = row_count;
   if rc <> 1 then raise exception 'FAIL: A cannot update own full_name'; end if;
+
+  select college_name || '|' || city || '|' || state into txt from public.profiles where id = a;
+  if txt is distinct from 'College A|City A|Kerala' then
+    raise exception 'FAIL: A cannot read own student details (got %)', txt;
+  end if;
+  foreach stmt in array array[
+    'update public.profiles set college_name = ''x'' where id = ' || quote_literal(a::text),
+    'update public.profiles set city = ''x'' where id = ' || quote_literal(a::text),
+    'update public.profiles set state = ''x'' where id = ' || quote_literal(a::text)
+  ] loop
+    ok := false;
+    begin
+      execute stmt;
+    exception when insufficient_privilege then ok := true; msg := sqlerrm;
+    end;
+    if not ok then raise exception 'FAIL: A could change own student details (%)', stmt; end if;
+    if msg not like 'permission denied%' then
+      raise exception 'FAIL: changing a student detail should be closed by privileges, got: %', msg;
+    end if;
+    n := n + 1;
+  end loop;
+  select college_name || '|' || city || '|' || state into txt from public.profiles where id = a;
+  if txt is distinct from 'College A|City A|Kerala' then
+    raise exception 'FAIL: A''s student details changed (got %)', txt;
+  end if;
+  n := n + 2;
   update public.profiles set full_name = 'hacked' where id = b;
   get diagnostics rc = row_count;
   if rc <> 0 then raise exception 'FAIL: A could update B''s profile'; end if;
@@ -588,6 +685,11 @@ begin
 
   select count(*) into cnt from public.profiles where id in (a, b, d, adm);
   if cnt <> 4 then raise exception 'FAIL: admin should read all 4 test profiles, saw %', cnt; end if;
+  select college_name || '|' || city || '|' || state into txt from public.profiles where id = a;
+  if txt is distinct from 'College A|City A|Kerala' then
+    raise exception 'FAIL: admin cannot read a student''s details (got %)', txt;
+  end if;
+  n := n + 1;
   select count(*) into cnt from public.questions where id in (q1, q2, q_off_s, q_off_c);
   if cnt <> 4 then raise exception 'FAIL: admin should see draft, published and retired-content questions, saw %', cnt; end if;
   select count(*) into cnt from public.questions where id = q2;

@@ -25,7 +25,7 @@ git remote -v                            # must be this repo's own SSH remote (t
 git fetch origin && git status && git log --oneline -5
 node -v                                  # 22 or newer (engine-strict is on)
 test -e .env.local && echo exists        # existence only; never open it
-npx supabase migration list --linked     # sixteen migrations, local and remote the same
+npx supabase migration list --linked     # seventeen migrations (sixteen on `main`), local and remote the same
 uptime                                   # a load average above about 8 means wait before any browser run
 npm audit --omit=dev                     # 0 vulnerabilities expected; an advisory published since is a finding
 ```
@@ -34,6 +34,7 @@ Then run each check **on its own and read its exit code** (never through a pipe,
 
 - If any identity line does not match, stop and tell the owner. Never repair it by editing global git config, the remote or the identity.
 - If `node_modules` is missing or older than `package.json`: `npm ci` (the owner's folder had Next 16.4.3 until W5-04 and needs `npm ci` and a restart of `next dev` after pulling it). If `.env.local` is missing, the owner creates it from `.env.example` (README step 3).
+- **Baseline on the DEC-72 branch (2026-11-21, `feat/auth-student-details`):** 17 migrations; 608 unit tests in 41 files; the RLS proof has 455 checks (passed twice); the browser suite lists 219 tests (the two edited specs and the new one were not run); lint, typecheck, format check and build pass; `npm audit --omit=dev` is 0. The numbers below are the baseline on `main` before it.
 - **Baseline at `39a74e1` (2026-11-17):** 16 migrations; 568 unit tests in 39 files; the RLS proof has 437 checks (`npm run test:rls`, development project only; last run 2026-11-14, no migration since); the browser suite lists 218 tests in 20 files, of which 21 are `e2e/webhook.spec.ts` (needs `RAZORPAY_WEBHOOK_SECRET`; last run on 2026-11-11 in W4-03, passing). The last full run, `--grep-invert webhook` (it also skips one header test that has "webhook" in its title), against a production build of the upgraded app: **196 passed in 17.7 minutes**. Lint, typecheck, format check and build pass; `npm audit --omit=dev` is 0. The development database: 118 questions (the 18 samples and 100 from the client, DEC-57), 4 subjects, 7 chapters, 3 plans, the three demo accounts of `scripts/demo-accounts.mjs`, no `E2E` rows (a leftover check script prints only counts).
 - **Run the whole browser suite once at the start, on a quiet machine, and write down the real numbers** (section 6 says how). `admin-people.spec.ts:118` failed once at the end of Week 4 and never again in more than six full runs; its cause is still unknown. If anything fails, read the first failure, rerun that spec alone, and do not call a failure environmental until a rerun on a quiet machine passes.
 - Then branch from an up-to-date `main` for the first task: `git switch main && git pull --ff-only` is fine for syncing, merging into `main` is not. **A branch made with `git switch -c <name> origin/main` tracks `origin/main`: do not run a bare `git push` from it.**
@@ -84,7 +85,7 @@ Then run each check **on its own and read its exit code** (never through a pipe,
 5. Verify in a real browser against the dev project with throwaway users. Extend the committed suite (`e2e/`, section 6) for what you build; use the manual recipe only to look at something. Do not stop at "the tests pass".
 6. Get an independent review before the owner sees a non-trivial change (section 7), verify each finding yourself, fix, re-test. Payments get this without exception; a small task can use two lenses.
 7. Mutation-check what you add: break the protection on purpose, run the test, confirm it fails, restore. **Commit first**: `git checkout <file>` throws away uncommitted work in that file. Restore a mutation by reversing the edit, in a `finally`. **A mutation that survives is a gap in the test, not a success**: W4-06's first spec passed with the "active" tile showing the paid figure (one fixture student was both) and with the first test card dropped; the spec was strengthened until both failed.
-8. Update the docs in the same branch: section 1 and the section 19 checkboxes, new `DEC-` entries (section 22; the next is **DEC-72**), new risks (the next is **RISK-33**) and open questions (the next is **OQ-29**), `docs/QA_CHECKLIST.md` (say plainly what was not verified), `docs/DEMO.md` when a screen changes, and this file if a rule or trap changed.
+8. Update the docs in the same branch: section 1 and the section 19 checkboxes, new `DEC-` entries (section 22; the next is **DEC-73**), new risks (the next is **RISK-33**) and open questions (the next is **OQ-30**), `docs/QA_CHECKLIST.md` (say plainly what was not verified), `docs/DEMO.md` when a screen changes, and this file if a rule or trap changed.
 9. Push only when asked. The owner opens the PR; CI must be green; the owner merges.
 
 Definition of done is section 17. AC ids in section 18 are the acceptance criteria to cite.
@@ -115,9 +116,9 @@ src/components/admin/, practice/, dashboard/, tests/, auth/, marketing/ (site-he
 src/content/home.ts    all homepage copy (placeholder), brand name and tagline, footer.legalLinks (the six static page links)
 src/content/legal.ts   the text of the six static pages (template text, DEC-67); components/marketing/legal-page.tsx renders it; the pages are src/app/(marketing)/{terms,privacy,refund-policy,disclaimer,contact,copyright}/page.tsx
 src/types/database.ts  generated; do not edit
-supabase/migrations/   16 migrations: 1 tables, 2 policies and functions, 3 and 4 hardening, 5 admin_save_question, 6 admin_import_questions, 7 practice,
+supabase/migrations/   17 migrations: 1 tables, 2 policies and functions, 3 and 4 hardening, 5 admin_save_question, 6 admin_import_questions, 7 practice,
                        8 review fixes, 9 test engine, 10 student_dashboard_stats, 11 activate_payment, 12 its clock fix, 13 record_payment_failure,
-                       14 admin students and subscriptions, 15 admin_dashboard_stats, 16 its review fixes;  seed.sql;  tests/rls.sql
+                       14 admin students and subscriptions, 15 admin_dashboard_stats, 16 its review fixes, 17 college, city and state on profiles (on the DEC-72 branch);  seed.sql;  tests/rls.sql
 scripts/rls-check.mjs  runs the RLS proof and turns PASS or FAIL into an exit code;  scripts/demo-accounts.mjs  demo accounts (create|remove --yes, DEC-54)
 playwright.config.ts, e2e/  the browser suite, 20 spec files (admin-content, admin-dashboard, admin-import, admin-people, auth, device-lock, gating, home, navigation,
                        payments, phone, practice, rate-limits, results, security-headers, static-pages, subscribe, test-engine, verification, webhook),
@@ -189,6 +190,11 @@ Tell them: read-only, no `gh`, no database calls, no builds or state-changing gi
 - **Every page that counts finished attempts must finish expired ones first** (`finaliseExpiredAttempts`). The admin overview does not (RISK-30a): a test a student walked away from counts as timed out only when that student next opens the site.
 - **Never send the whole page state as "final answers"**: a stale second tab would overwrite newer data. `Date.now()` is not a clock for a countdown (use the server's time plus `performance.now()`).
 
+- **`btrim(x)` removes spaces only**, not tabs or newlines: `nullif(btrim(x), '')` keeps a value of only those. Use `btrim(x, E' \t\r\n')` when blank must mean null. The sign-up trigger and the form agree only on the form path (DEC-72).
+- **The sign-up metadata keys are a contract with `handle_new_user`**: a key spelled differently stores nothing and nothing says so. They live in `src/lib/auth/signup-data.ts`, and its test reads the newest migration that defines the function and checks both directions. A new profile field means a new migration that replaces the function, a key there, and the test stays green only if both agree.
+- **A change to the sign-up form breaks the specs that fill it** (`auth`, `phone`, `rate-limits`, `home` visit it): `signUp` rejects `example.test` addresses and real ones send mail, so no spec completes a registration; the specs stop at the server's refusal.
+- **`npx supabase migration new` can hang** after it has created the empty file (an update check): stop the process, the file is there, write it by hand. `db push --linked --yes` and `gen types` need the output formatted with Prettier before it is compared with the committed file.
+
 **Uploads**
 - **A hostile `.xlsx` is a decompression bomb until proven otherwise.** Only call `read-excel-file` through `readTable` (it rebuilds the zip with `sanitizeXlsx` and measures the sheet first). Keep the checks in `file.test.ts` green. The separator of a CSV is decided from the header line (`detectDelimiter`).
 
@@ -243,7 +249,7 @@ Weeks 1 to 4 are merged into `main`; every task had an independent review. The p
 | W5-01 static pages | Done, merged (PR 23, DEC-67, DEC-68) | The client's real text and contact details replace the template text (OQ-11) |
 | W5-02 QA pass | Done, merged (PR 25, DEC-69, DEC-70) | Nothing, apart from what could not be tested (Safari, a real mailbox, a file saved from Excel) |
 | W5-04 security review | Done, merged (PR 26, DEC-71) | OQ-28 (CAPTCHA) and the production settings below |
-| W5-03 bug fixes and the one included revision round | **Not started** | **Ask the owner what the revision round is before assuming.** No bug is known to be open |
+| W5-03 bug fixes and the one included revision round | **Started** (2026-11-21) | The client's requests are in `docs/CLIENT_REVISION_REQUESTS.pdf` (ten items; the client has not answered its questions). **Item 4 is built** on `feat/auth-student-details` (DEC-72): push when the owner says, after they run the two browser specs. The others, easiest first: the policy pages, UPI (a Razorpay setting), one purchase per plan, student data and download (needs item 4), the GPAT pattern, blogs, student-created tests, previous year papers, the referral program. No bug is known to be open |
 | W5-05 production Supabase | Prepared, not done | The client's Supabase account (OQ-16) and SMTP (OQ-15); follow `docs/DEPLOYMENT.md` section 1 |
 | W5-06 deployment preparation | Prepared, not done | The Hostinger plan and domain (OQ-10), the Razorpay live account (OQ-22) and one real webhook delivery seen working (OQ-24) |
 | WD-01 production deploy, WD-02 final smoke test | Blocked | The two rows above; the smoke test and the two-network check are in `docs/DEPLOYMENT.md` section 3 |

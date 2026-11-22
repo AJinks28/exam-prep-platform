@@ -38,7 +38,7 @@ const terms: LegalPageContent = {
     {
       heading: "Your account",
       paragraphs: [
-        "To register you give your full name, email address, an Indian mobile number and a password. You must verify your email address before you can log in. Keep your details correct and your password private: your account is for you alone and must not be shared.",
+        "To register you give your full name, email address, an Indian mobile number, your college name, city and state, and a password. You must verify your email address before you can log in. Keep your details correct and your password private: your account is for you alone and must not be shared.",
         "Your account can be used on one device at a time. If you log in on a new device, the device you used before is signed out the next time it makes a request.",
         "An account whose email address was never verified can be replaced if someone else registers with the same mobile number.",
         "[Client to confirm: minimum age and any rules for students under 18.]",
@@ -103,7 +103,7 @@ const privacy: LegalPageContent = {
     {
       heading: "What we collect",
       items: [
-        "Your full name, email address and mobile number, and a referral code if you enter one when you register.",
+        "Your full name, email address and mobile number, your college name, city and state, and a referral code if you enter one when you register.",
         "Your password, and a copy of your email address and registration details, are held by our sign-in provider, together with your sign-in sessions. The password is not stored in the platform's own tables.",
         "Your practice and test history: the sessions you start, the answers you give, your scores and totals, your bookmarks and the questions you report, with your reason.",
         "Your payment records: the plan, the Razorpay order and payment numbers, the amount and the status. An order is recorded each time you start a payment, even if you do not finish. We do not keep your card, UPI or bank details, or the email and phone number you give on the payment screen.",
@@ -134,7 +134,7 @@ const privacy: LegalPageContent = {
     {
       heading: "Who can see your information",
       paragraphs: [
-        "Administrators of the platform can see your name, email address, mobile number, plan and payment records, and the questions you report, with your name and reason, in order to run the service and help you. The admin console shows test results only as combined figures, but the database allows administrators to read individual answers and bookmarks.",
+        "Administrators of the platform can see your name, email address, mobile number, college name, city and state, plan and payment records, and the questions you report, with your name and reason, in order to run the service and help you. The admin console shows test results only as combined figures, but the database allows administrators to read individual answers and bookmarks.",
         "We use these services to run the platform: Razorpay (payments), a database and sign-in provider (Supabase), [email provider: to be provided] and [hosting provider: to be provided]. They handle your information on our behalf. [Client to confirm: the countries where data is stored, and the server logs kept by the hosting provider, which can include IP addresses.]",
         "We do not sell your information. [Client to confirm: any other sharing, and what is disclosed if the law requires it.]",
       ],

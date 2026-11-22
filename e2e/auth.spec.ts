@@ -158,7 +158,61 @@ test.describe("auth", () => {
     await expect(
       page.getByText("Please fix the highlighted fields."),
     ).toBeVisible();
+    await expect(page.getByText("Enter your college name.")).toBeVisible();
+    await expect(page.getByText("Enter your city.")).toBeVisible();
+    await expect(page.getByText("Choose your state.")).toBeVisible();
     await expect(page).toHaveURL(/\/register/);
+  });
+
+  // DEC-72. Nothing here is accepted by the server, so no account is made and nothing is
+  // sent to Supabase (validation fails first).
+  test("registration asks for college, city and state, and the server holds the list of states", async ({
+    page,
+  }) => {
+    await page.goto("/register");
+    const state = page.getByLabel("State", { exact: true });
+    await expect(
+      page.getByLabel("College name", { exact: true }),
+    ).toBeVisible();
+    await expect(page.getByLabel("City", { exact: true })).toBeVisible();
+    // The empty choice, the 28 states and the 8 union territories.
+    await expect(state.locator("option")).toHaveCount(37);
+    for (const name of ["Maharashtra", "Delhi", "Ladakh"]) {
+      await expect(state.locator("option", { hasText: name })).toHaveCount(1);
+    }
+
+    const suffix = Math.random().toString(16).slice(2, 10);
+    await page.getByLabel("Full name", { exact: true }).fill("State Tester");
+    await page
+      .getByLabel("Email", { exact: true })
+      .fill(`e2e-state-${suffix}@example.test`);
+    await page.getByLabel("Mobile number", { exact: true }).fill("9000012346");
+    await page
+      .getByLabel("College name", { exact: true })
+      .fill("State College of Pharmacy");
+    await page.getByLabel("City", { exact: true }).fill("Pune");
+    await page.getByLabel("Password", { exact: true }).fill("password-1234");
+    await page
+      .getByLabel("Confirm password", { exact: true })
+      .fill("password-1234");
+    await page.getByRole("checkbox", { name: /I accept the/ }).check();
+    // A value that is not in the list, put into the select from the page: only the
+    // server can refuse it.
+    await state.evaluate((element) => {
+      const select = element as HTMLSelectElement;
+      const option = document.createElement("option");
+      option.value = "Atlantis";
+      option.text = "Atlantis";
+      select.add(option);
+      select.value = "Atlantis";
+    });
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.getByText("Choose your state.")).toBeVisible();
+    // The state alone is refused: the other fields were fine.
+    await expect(page.getByText("Enter your college name.")).toHaveCount(0);
+    await expect(page.getByText("Enter your city.")).toHaveCount(0);
+    await expect(page.getByText("Enter a valid email address.")).toHaveCount(0);
+    await expect(page.getByText("Check your email")).toHaveCount(0);
   });
 
   // OQ-26, DEC-68. Nothing here submits a valid registration, so no account is made.
@@ -183,6 +237,13 @@ test.describe("auth", () => {
       await page
         .getByLabel("Mobile number", { exact: true })
         .fill("9000012345");
+      await page
+        .getByLabel("College name", { exact: true })
+        .fill("Box College of Pharmacy");
+      await page.getByLabel("City", { exact: true }).fill("Pune");
+      await page
+        .getByLabel("State", { exact: true })
+        .selectOption("Maharashtra");
       await page.getByLabel("Password", { exact: true }).fill("password-1234");
       await page
         .getByLabel("Confirm password", { exact: true })
@@ -202,6 +263,10 @@ test.describe("auth", () => {
     await expect(box).toHaveAttribute("aria-invalid", "true");
     await expect(page.getByText("Check your email")).toHaveCount(0);
     await expect(page.getByText("Enter a valid email address.")).toHaveCount(0);
+    // The three student details were filled, so none of them is refused.
+    await expect(page.getByText("Enter your college name.")).toHaveCount(0);
+    await expect(page.getByText("Enter your city.")).toHaveCount(0);
+    await expect(page.getByText("Choose your state.")).toHaveCount(0);
 
     // Box ticked, one field wrong: the field is refused and the box is not. This proves
     // the server reads the box (an action that never read it would refuse every time).
@@ -216,5 +281,14 @@ test.describe("auth", () => {
     await expect(message).toHaveCount(0);
     // A failed field does not make the student tick the box again.
     await expect(box).toBeChecked();
+    // Nor type the student details again, the state included (React does not restore
+    // a select by itself).
+    await expect(page.getByLabel("College name", { exact: true })).toHaveValue(
+      "Box College of Pharmacy",
+    );
+    await expect(page.getByLabel("City", { exact: true })).toHaveValue("Pune");
+    await expect(page.getByLabel("State", { exact: true })).toHaveValue(
+      "Maharashtra",
+    );
   });
 });

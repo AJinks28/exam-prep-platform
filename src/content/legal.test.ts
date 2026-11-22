@@ -133,6 +133,8 @@ describe("the template-text rule (DEC-67)", () => {
     const terms = textOf(legalPages.terms);
     expect(terms).toMatch(/one device at a time/i);
     expect(terms).toMatch(/ticking a box on the register page/i);
+    // DEC-72: the register form asks for these, so the Terms say so.
+    expect(terms).toMatch(/college name, city and state/i);
     expect(terms).toMatch(/Razorpay/);
     expect(terms).toMatch(/not received or stored by the platform/i);
 
@@ -141,12 +143,18 @@ describe("the template-text rule (DEC-67)", () => {
       "full name",
       "email address",
       "mobile number",
+      "college name, city and state",
       "referral code",
       "user-agent",
       "order and payment numbers",
     ]) {
       expect(privacy.toLowerCase(), stored).toContain(stored);
     }
+    // DEC-72: the database lets administrators read the three student details, so the
+    // sentence about what they can see names them (the console shows them with item 7).
+    expect(privacy).toMatch(
+      /Administrators of the platform can see your name, email address, mobile number, college name, city and state/,
+    );
     expect(privacy).toMatch(/does not use analytics, advertising or tracking/i);
     expect(privacy).toMatch(/Razorpay may set its own cookies/i);
     // Students cannot edit or delete their account in the app yet.
