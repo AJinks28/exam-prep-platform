@@ -269,12 +269,14 @@ describe("the pages still match the code they describe (DEC-67)", () => {
 describe("About Us, the Cookie Policy and the Copyright and Intellectual Property Rights Policy (DEC-76)", () => {
   it("About Us states the GPAT pattern with the numbers the product uses", () => {
     const about = textOf(legalPages.about);
+    // The numbers written out, so the test fails if the pattern or the sentence changes (the
+    // constants are pinned to these numbers in gpat.test.ts).
+    expect(about).toContain(
+      "180 minutes, 125 questions, 4 marks for a correct answer",
+    );
+    expect(about).toContain("1 mark off for an incorrect answer");
     expect(about).toContain(`${GPAT.durationMinutes} minutes`);
     expect(about).toContain(`${GPAT.questionCount} questions`);
-    expect(about).toContain(`${GPAT.correctMarks} marks for a correct answer`);
-    expect(about).toContain(
-      `${Math.abs(GPAT.incorrectMarks)} mark off for an incorrect answer`,
-    );
     expect(about).toMatch(/nothing for a skipped question/);
     // It says who runs the platform only through a placeholder: that is the client's text.
     expect(about).toMatch(/\[Client to provide:/);
@@ -283,6 +285,10 @@ describe("About Us, the Cookie Policy and the Copyright and Intellectual Propert
   it("About Us says the plans are paid once, through Razorpay", () => {
     const about = textOf(legalPages.about);
     expect(about).toMatch(/pay for once/);
+    // The review of a question needs a plan, as the Terms say.
+    expect(about).toMatch(
+      /review of each question \(this needs an active plan\)/,
+    );
     expect(about).toMatch(/Razorpay/);
   });
 
@@ -292,7 +298,16 @@ describe("About Us, the Cookie Policy and the Copyright and Intellectual Propert
     expect(cookies).toMatch(/about 13 months/);
     expect(cookies).toMatch(/not readable by scripts/);
     expect(cookies).toMatch(/sent only to this site/);
-    expect(cookies).toMatch(/does not use analytics, advertising or tracking/i);
+    // Own pages only: the payment screen is Razorpay's and is said to be the exception.
+    expect(cookies).toMatch(
+      /own pages do not use analytics, advertising or tracking cookies or scripts\. The payment screen is the one exception/,
+    );
+    expect(cookies).not.toMatch(/The platform does not use analytics/);
+    // Students only: administrators are exempt from the one-device rule (DEC-13).
+    expect(cookies).toMatch(/For students, a device cookie/);
+    expect(cookies).toMatch(/Administrators are not under that rule/);
+    // The code the sign-up and reset flows use keeps a short code in a cookie.
+    expect(cookies).toMatch(/short code in a cookie/);
     expect(cookies).toMatch(/Razorpay may set its own cookies/);
     // The same facts as the code (the privacy page's test above reads the options).
     expect(authCookieOptions.httpOnly).toBe(true);
@@ -323,6 +338,9 @@ describe("About Us, the Cookie Policy and the Copyright and Intellectual Propert
     expect(copyright).toMatch(/intellectual property rights/i);
     expect(copyright).toMatch(/Your licence to use the content/);
     expect(copyright).toMatch(/automated tools/);
+    expect(copyright).toMatch(
+      /When you report a question, you allow us to use what you wrote to check and correct it/,
+    );
     expect(
       footer.legalLinks.find((link) => link.href === "/copyright")?.label,
     ).toBe("Copyright & Intellectual Property Rights Policy");

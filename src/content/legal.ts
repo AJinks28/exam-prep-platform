@@ -274,7 +274,7 @@ const about: LegalPageContent = {
       items: [
         "Practice questions by subject, by chapter or at random, with the correct answer and an explanation.",
         `Timed mock tests that follow the GPAT pattern: ${GPAT.durationMinutes} minutes, ${GPAT.questionCount} questions, ${GPAT.correctMarks} marks for a correct answer, ${Math.abs(GPAT.incorrectMarks)} mark off for an incorrect answer and nothing for a skipped question.`,
-        "Your results after every test, with a review of each question, and a dashboard that shows how you are doing.",
+        "Your results after every test, a review of each question (this needs an active plan) and a dashboard that shows how you are doing.",
         "Bookmarks for the questions you want to come back to, and a way to report a question that looks wrong.",
         "Plans that you pay for once, for a fixed period, through Razorpay.",
       ],
@@ -303,14 +303,15 @@ const cookies: LegalPageContent = {
       heading: "The cookies this platform sets",
       items: [
         "The sign-in cookies: they keep you logged in while you use the platform.",
-        "A device cookie: it identifies your browser for the one-device rule (one login at a time). It lasts about 13 months unless you log out or clear it.",
+        "For students, a device cookie: it identifies your browser for the one-device rule (one login at a time). It lasts about 13 months unless you log out or clear it. Administrators are not under that rule and have no device cookie.",
+        "While you register or ask for a password reset, the sign-in library may also keep a short code in a cookie, so that the link in the email you receive is matched to your browser.",
         "These cookies are not readable by scripts on the page and are sent only to this site.",
       ],
     },
     {
       heading: "What the platform does not use",
       paragraphs: [
-        "The platform does not use analytics, advertising or tracking cookies or scripts. [Client to confirm: whether a notice or a choice about cookies is needed before launch.]",
+        "The platform's own pages do not use analytics, advertising or tracking cookies or scripts. The payment screen is the one exception to look at: it is Razorpay's, described below. [Client to confirm: whether a notice or a choice about cookies is needed before launch.]",
       ],
     },
     {
@@ -322,7 +323,7 @@ const cookies: LegalPageContent = {
     {
       heading: "Removing cookies",
       paragraphs: [
-        "You can delete or block cookies in your browser's settings. If you delete the sign-in or device cookie you are logged out, and if you block them you cannot log in.",
+        "You can delete or block cookies in your browser's settings. If you delete the sign-in cookies you are logged out, and a student who deletes the device cookie is logged out too. If you block them you cannot log in.",
       ],
     },
   ],
