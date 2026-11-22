@@ -17,6 +17,8 @@ Read-only queries through `npx supabase db query --linked`, independent of `supa
 | Functions in `public` (24) | none executable by `anon`; `authenticated` can run only `is_admin` and `current_user_has_active_subscription` (the policies need them); every other function is `service_role` only; every function has `search_path = ''` |
 | Default privileges | Supabase's own defaults grant new objects created by `supabase_admin` to `anon` and `authenticated`; objects the migrations create (as `postgres`) get `service_role` only, and the RLS proof fails if a table or function is left open. **A table created by hand in the dashboard SQL editor would be exposed**: create tables only through migrations |
 
+**Update 2026-11-21:** migration 19 added `student_exports` (the record of each download of student data: RLS on, an admin can read it, nobody can write it through the API), so the count is now 16 of 16; the proof (`supabase/tests/rls.sql`) covers its grants and policy, and the functions that read other accounts' emails are `service_role` only.
+
 Not checked: the Supabase Auth settings of the project (they are not readable from the database; section 5), and the production project (it does not exist yet).
 
 ## 2. Secrets
@@ -84,7 +86,7 @@ An independent security review of the finished branch found nothing that blocks 
 
 Supabase project, in the client's account, region near the users (Mumbai, OQ-16), paid plan:
 
-1. Apply the 16 migrations with `supabase db push`; never run the RLS proof or the browser suite against it; create no table by hand (section 1).
+1. Apply every migration with `supabase db push`, before the app is deployed; never run the RLS proof or the browser suite against it; create no table by hand (section 1).
 2. Authentication, Sign In / Providers, Email: **Confirm email on**, minimum password length 8, **Secure password change on**.
 3. Authentication, URL Configuration: Site URL = the production domain; Redirect URLs = `https://<domain>/**` only (not localhost).
 4. Project Settings, JWT Keys: **asymmetric signing keys** (the other-device message depends on it).

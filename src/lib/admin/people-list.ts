@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { PAGE_SIZE } from "@/lib/admin/question-list";
 import { formatDateIst } from "@/lib/format";
+import { INDIAN_STATES_AND_UTS } from "@/lib/india-states";
 import { mobileSchema } from "@/lib/validation/auth";
 
 // Pure rules for the admin lists of students and subscriptions (W4-05, AC-ADM-06). The
@@ -9,6 +10,8 @@ import { mobileSchema } from "@/lib/validation/auth";
 
 export { PAGE_SIZE };
 const MAX_SEARCH_LENGTH = 100;
+// The same limit as the database check on profiles.college_name (migration 17).
+const MAX_COLLEGE_LENGTH = 150;
 
 type RawParams = Record<string, string | string[] | undefined>;
 
@@ -26,9 +29,37 @@ function parsePage(value: string | undefined): number {
     : 1;
 }
 
+// The first value of each key of an address, as the page reads them (`?state=Kerala&state=Goa`
+// is Kerala). The download route uses it too, so the file holds what the page showed.
+export function firstValues(search: URLSearchParams): Record<string, string> {
+  const values: Record<string, string> = {};
+  for (const [key, value] of search) {
+    if (!(key in values)) values[key] = value;
+  }
+  return values;
+}
+
+export type PlanStateFilter = "none" | "active" | "ended";
+
+const STATE_NAMES: ReadonlySet<string> = new Set(INDIAN_STATES_AND_UTS);
+
+// The students list (DEC-75): a search, a home state, part of a college name, the state of
+// the plan, and a page. A state or a plan state that is not one of the listed values is
+// dropped, like anything else invalid in the address bar.
 export function parseStudentParams(raw: RawParams) {
   const q = first(raw, "q")?.trim().slice(0, MAX_SEARCH_LENGTH);
-  return { q: q ? q : undefined, page: parsePage(first(raw, "page")) };
+  const stateRaw = first(raw, "state")?.trim();
+  const college = first(raw, "college")?.trim().slice(0, MAX_COLLEGE_LENGTH);
+  const planRaw = first(raw, "plan");
+  return {
+    q: q ? q : undefined,
+    state: stateRaw && STATE_NAMES.has(stateRaw) ? stateRaw : undefined,
+    college: college ? college : undefined,
+    plan: (planRaw === "none" || planRaw === "active" || planRaw === "ended"
+      ? planRaw
+      : undefined) as PlanStateFilter | undefined,
+    page: parsePage(first(raw, "page")),
+  };
 }
 
 export type SubscriptionFilter = "all" | "active" | "ended";
@@ -43,12 +74,36 @@ export function parseSubscriptionParams(raw: RawParams) {
   };
 }
 
-export function studentsHref(params: { q?: string; page?: number }): string {
+type StudentFilters = {
+  q?: string;
+  state?: string;
+  college?: string;
+  plan?: PlanStateFilter;
+};
+
+function filterQuery(params: StudentFilters): URLSearchParams {
   const search = new URLSearchParams();
   if (params.q) search.set("q", params.q);
+  if (params.state) search.set("state", params.state);
+  if (params.college) search.set("college", params.college);
+  if (params.plan) search.set("plan", params.plan);
+  return search;
+}
+
+export function studentsHref(
+  params: StudentFilters & { page?: number },
+): string {
+  const search = filterQuery(params);
   if (params.page && params.page > 1) search.set("page", String(params.page));
   const query = search.toString();
   return query ? `/admin/students?${query}` : "/admin/students";
+}
+
+// The download of what the list shows: the same filters, never a page (the file holds every
+// student that matches, not one page of them).
+export function studentsExportHref(params: StudentFilters): string {
+  const query = filterQuery(params).toString();
+  return query ? `/admin/students/export?${query}` : "/admin/students/export";
 }
 
 export function subscriptionsHref(params: {
@@ -132,6 +187,12 @@ export const studentPageSchema = z.object({
       joined: z.string(),
       state: z.enum(["active", "ended", "none"]),
       ends_at: z.string().nullable(),
+      // Migration 19: what the client asked to see about a student (item 7).
+      plan_name: z.string().nullable(),
+      college_name: z.string().nullable(),
+      city: z.string().nullable(),
+      home_state: z.string().nullable(),
+      referral_code_used: z.string().nullable(),
     }),
   ),
 });

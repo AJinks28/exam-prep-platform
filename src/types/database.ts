@@ -361,6 +361,7 @@ export type Database = {
           id: string;
           is_active: boolean;
           name: string;
+          one_per_student: boolean;
           price_paise: number;
         };
         Insert: {
@@ -372,6 +373,7 @@ export type Database = {
           id?: string;
           is_active?: boolean;
           name: string;
+          one_per_student?: boolean;
           price_paise: number;
         };
         Update: {
@@ -383,6 +385,7 @@ export type Database = {
           id?: string;
           is_active?: boolean;
           name?: string;
+          one_per_student?: boolean;
           price_paise?: number;
         };
         Relationships: [];
@@ -571,6 +574,38 @@ export type Database = {
           },
         ];
       };
+      student_exports: {
+        Row: {
+          admin_id: string | null;
+          created_at: string;
+          filters: Json;
+          id: string;
+          row_count: number;
+        };
+        Insert: {
+          admin_id?: string | null;
+          created_at?: string;
+          filters?: Json;
+          id?: string;
+          row_count: number;
+        };
+        Update: {
+          admin_id?: string | null;
+          created_at?: string;
+          filters?: Json;
+          id?: string;
+          row_count?: number;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "student_exports_admin_id_fkey";
+            columns: ["admin_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       subjects: {
         Row: {
           created_at: string;
@@ -744,12 +779,29 @@ export type Database = {
         Returns: Json;
       };
       admin_dashboard_stats: { Args: never; Returns: Json };
+      admin_export_students: {
+        Args: {
+          p_admin_id: string;
+          p_college?: string;
+          p_plan_state?: string;
+          p_search?: string;
+          p_state?: string;
+        };
+        Returns: Json;
+      };
       admin_import_questions: {
         Args: { p_created_by: string; p_rows: Json };
         Returns: number;
       };
       admin_list_students: {
-        Args: { p_limit?: number; p_offset?: number; p_search?: string };
+        Args: {
+          p_college?: string;
+          p_limit?: number;
+          p_offset?: number;
+          p_plan_state?: string;
+          p_search?: string;
+          p_state?: string;
+        };
         Returns: Json;
       };
       admin_list_subscriptions: {
@@ -775,6 +827,38 @@ export type Database = {
         Args: { p_mobile: string; p_user_id: string };
         Returns: Json;
       };
+      admin_students_matching: {
+        Args: {
+          p_college?: string;
+          p_plan_state?: string;
+          p_search?: string;
+          p_state?: string;
+        };
+        Returns: {
+          city: string;
+          college_name: string;
+          created_at: string;
+          email: string;
+          full_name: string;
+          home_state: string;
+          id: string;
+          mobile: string;
+          plan_ends_at: string;
+          plan_name: string;
+          plan_starts_at: string;
+          plan_state: string;
+          referral_code_used: string;
+        }[];
+      };
+      admin_validate_student_filters: {
+        Args: {
+          p_college: string;
+          p_plan_state: string;
+          p_search: string;
+          p_state: string;
+        };
+        Returns: undefined;
+      };
       close_test_attempt: {
         Args: {
           p_attempt_id: string;
@@ -798,8 +882,14 @@ export type Database = {
       };
       has_active_subscription: { Args: { uid: string }; Returns: boolean };
       is_admin: { Args: never; Returns: boolean };
+      normalised_email: { Args: { p_email: string }; Returns: string };
       options_are_valid: {
         Args: { p_correct: string; p_options: Json };
+        Returns: boolean;
+      };
+      person_key: { Args: { p_user_id: string }; Returns: string };
+      plan_bought_by_same_person: {
+        Args: { p_plan_id: string; p_user_id: string };
         Returns: boolean;
       };
       record_payment_failure: {

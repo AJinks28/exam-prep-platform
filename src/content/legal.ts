@@ -1,4 +1,4 @@
-// The text of the six static pages (section 14, DEC-67). It is TEMPLATE TEXT for review by
+// The text of the eight static pages (section 14, DEC-67, DEC-76). It is TEMPLATE TEXT for review by
 // the client and their legal adviser, not reviewed legal advice, and every page says so.
 // The statements about what the platform does were checked against the code (the list is
 // in DEC-67); anything that is a business or legal decision is a placeholder for the
@@ -6,6 +6,7 @@
 // text here; the pages and the footer links need no change.
 
 import { brand } from "@/content/home";
+import { GPAT } from "@/lib/tests/gpat";
 
 export const placeholder = "[to be provided]";
 
@@ -49,6 +50,7 @@ const terms: LegalPageContent = {
       paragraphs: [
         "Access to practice questions, mock tests and the per-question review of finished tests needs an active plan. A plan is a one-time payment for a fixed period. It does not renew by itself and nothing is charged again unless you buy again.",
         "The price and length of each plan are shown on the plans page. The amount charged is the plan's price at the moment you start the payment, and it is shown on the payment screen before you pay. Payment is made through Razorpay. Your card, UPI or bank details are entered on Razorpay's own payment screen and are not received or stored by the platform.",
+        "Some plans can be bought once per student. The same email address counts as the same student however it is written (capitals, dots in a Gmail address, anything after a plus sign). If you pay for such a plan again, no second plan is started: contact us with the payment id to have that payment refunded.",
         "A plan starts when the payment is confirmed. If you buy another plan while one is still running, the end date moves later by the length of the new plan; the days left on the running plan are not lost.",
         "When a plan ends you keep your results and your totals, but you cannot practice, start tests or open the per-question review until you buy a plan again. Your bookmarks are kept.",
         "[Client to confirm: whether prices include taxes.]",
@@ -75,7 +77,7 @@ const terms: LegalPageContent = {
     {
       heading: "Tests and results",
       paragraphs: [
-        "A timed test is timed by the platform's server. When the time runs out the test is closed: at once if you have it open, or the next time you open the platform if you had closed the browser. What you had saved by then is what is marked. There is no negative marking, and a question you answered and then cleared counts as skipped.",
+        "A timed test is timed by the platform's server. When the time runs out the test is closed: at once if you have it open, or the next time you open the platform if you had closed the browser. What you had saved by then is what is marked. A test is marked out of 500: +4 for each correct answer, -1 for each incorrect answer and 0 for a skipped question, so the marks can be below zero. A question you answered and then cleared counts as skipped.",
       ],
     },
     {
@@ -134,7 +136,7 @@ const privacy: LegalPageContent = {
     {
       heading: "Who can see your information",
       paragraphs: [
-        "Administrators of the platform can see your name, email address, mobile number, college name, city and state, plan and payment records, and the questions you report, with your name and reason, in order to run the service and help you. The admin console shows test results only as combined figures, but the database allows administrators to read individual answers and bookmarks.",
+        "Administrators of the platform can see your name, email address, mobile number, college name, city and state, the referral code you entered, plan and payment records, and the questions you report, with your name and reason, in order to run the service and help you. They can also download these student details (not passwords or payment details) as a spreadsheet file. Each download is recorded with who made it, when and how many students it held. The admin console shows test results only as combined figures, but the database allows administrators to read individual answers and bookmarks.",
         "We use these services to run the platform: Razorpay (payments), a database and sign-in provider (Supabase), [email provider: to be provided] and [hosting provider: to be provided]. They handle your information on our behalf. [Client to confirm: the countries where data is stored, and the server logs kept by the hosting provider, which can include IP addresses.]",
         "We do not sell your information. [Client to confirm: any other sharing, and what is disclosed if the law requires it.]",
       ],
@@ -256,22 +258,111 @@ const contact: LegalPageContent = {
   ],
 };
 
+const about: LegalPageContent = {
+  title: "About Us",
+  description: `What ${platform} is and who is behind it.`,
+  intro: `${platform} is a place to practise multiple-choice questions and take timed mock tests.`,
+  blocks: [
+    {
+      heading: "Who we are",
+      paragraphs: [
+        "[Client to provide: who runs the platform, a short story of how it began and what it aims to do for students.]",
+      ],
+    },
+    {
+      heading: "What the platform offers",
+      items: [
+        "Practice questions by subject, by chapter or at random, with the correct answer and an explanation.",
+        `Timed mock tests that follow the GPAT pattern: ${GPAT.durationMinutes} minutes, ${GPAT.questionCount} questions, ${GPAT.correctMarks} marks for a correct answer, ${Math.abs(GPAT.incorrectMarks)} mark off for an incorrect answer and nothing for a skipped question.`,
+        "Your results after every test, a review of each question (this needs an active plan) and a dashboard that shows how you are doing.",
+        "Bookmarks for the questions you want to come back to, and a way to report a question that looks wrong.",
+        "Plans that you pay for once, for a fixed period, through Razorpay.",
+      ],
+    },
+    {
+      heading: "Get in touch",
+      paragraphs: [
+        "Questions, feedback or a problem with your account or a payment: use the Contact Us page.",
+      ],
+    },
+  ],
+};
+
+const cookies: LegalPageContent = {
+  title: "Cookie Policy",
+  description: `The cookies ${platform} sets and why.`,
+  intro: `This page explains the cookies ${platform} sets in your browser, what each is for and how to remove them.`,
+  blocks: [
+    {
+      heading: "What a cookie is",
+      paragraphs: [
+        "A cookie is a small piece of text that a website asks your browser to keep and send back. This platform uses them only so that you can log in and stay logged in.",
+      ],
+    },
+    {
+      heading: "The cookies this platform sets",
+      items: [
+        "The sign-in cookies: they keep you logged in while you use the platform.",
+        "For students, a device cookie: it identifies your browser for the one-device rule (one login at a time). It lasts about 13 months unless you log out or clear it. Administrators are not under that rule and have no device cookie.",
+        "While you register or ask for a password reset, the sign-in library may also keep a short code in a cookie, so that the link in the email you receive is matched to your browser.",
+        "These cookies are not readable by scripts on the page and are sent only to this site.",
+      ],
+    },
+    {
+      heading: "What the platform does not use",
+      paragraphs: [
+        "The platform's own pages do not use analytics, advertising or tracking cookies or scripts. The payment screen is the one exception to look at: it is Razorpay's, described below. [Client to confirm: whether a notice or a choice about cookies is needed before launch.]",
+      ],
+    },
+    {
+      heading: "The payment screen",
+      paragraphs: [
+        "On the plans page the platform loads Razorpay's payment script, and Razorpay may set its own cookies or similar storage for the payment. Their handling is described in Razorpay's own privacy policy.",
+      ],
+    },
+    {
+      heading: "Removing cookies",
+      paragraphs: [
+        "You can delete or block cookies in your browser's settings. If you delete the sign-in cookies you are logged out, and a student who deletes the device cookie is logged out too. If you block them you cannot log in.",
+      ],
+    },
+  ],
+};
+
 const copyright: LegalPageContent = {
-  title: "Copyright",
-  description: `Who owns the content of ${platform}.`,
-  intro: `The content of ${platform} is protected by copyright.`,
+  title: "Copyright & Intellectual Property Rights Policy",
+  description: `Who owns the content of ${platform} and what you may do with it.`,
+  intro: `The content of ${platform} is protected by copyright and other intellectual property rights.`,
   blocks: [
     {
       heading: "Ownership",
       paragraphs: [
-        `The questions, answers, explanations, text, design and software of ${platform} belong to [owner or licensor: to be provided] or are used with permission. [Client to confirm the owner and any licensed content.]`,
+        `The questions, answers, explanations, text, design, name, logo and software of ${platform} belong to [owner or licensor: to be provided] or are used with permission. [Client to confirm the owner and any licensed content.]`,
         "All rights are reserved.",
+      ],
+    },
+    {
+      heading: "Your licence to use the content",
+      paragraphs: [
+        "While you have access, you may use the content for your own study. This permission is personal: you may not pass it on to anyone else.",
       ],
     },
     {
       heading: "What you may and may not do",
       paragraphs: [
-        "You may use the content for your own study while you have access. You may not copy, republish, sell, share or build a collection of it without written permission.",
+        "You may not copy, republish, sell, share or build a collection of the content without written permission, and you may not use automated tools to copy it.",
+      ],
+    },
+    {
+      heading: "Content from other sources",
+      paragraphs: [
+        "[Client to confirm: whether any question or previous year paper comes from a third party, and the permission it is used under.]",
+      ],
+    },
+    {
+      heading: "What you send us",
+      paragraphs: [
+        "When you report a question, you allow us to use what you wrote to check and correct it. [Client to confirm.]",
       ],
     },
     {
@@ -284,8 +375,10 @@ const copyright: LegalPageContent = {
 };
 
 export const legalPages = {
+  about,
   terms,
   privacy,
+  cookies,
   "refund-policy": refundPolicy,
   disclaimer,
   contact,

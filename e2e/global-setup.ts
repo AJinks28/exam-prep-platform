@@ -49,8 +49,10 @@ export default async function globalSetup() {
     }
   }
 
-  // A plan the homepage spec added and a crashed run left. A plan that has a payment
-  // cannot be deleted (and the suite never makes one for it): that is reported.
+  // A plan a spec added and a crashed run left. A plan that still has a payment or a
+  // subscription cannot be deleted: the payments specs make both for a plan that can be
+  // bought once (DEC-74), but the users they belong to were swept above, and their payments
+  // and subscriptions with them, so the plan can go; one that cannot is reported.
   const { data: plans, error: plansError } = await admin
     .from("plans")
     .select("id, created_at")

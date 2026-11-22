@@ -30,7 +30,7 @@ describe("publishBlockedMessage", () => {
 
   it("says how many match and how many are needed", () => {
     expect(publishBlockedMessage(12, 30)).toBe(
-      "Only 12 published questions match this test, and it needs 30. Add questions or lower the question count.",
+      "Only 12 published questions match this test, and it needs 30. Add questions or choose a wider scope.",
     );
   });
 

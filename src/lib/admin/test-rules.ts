@@ -12,12 +12,6 @@ export const testTypeLabels: Record<TestType, string> = {
   mock: "Mock test",
 };
 
-// Proposed limits, to be confirmed by the owner. The database only requires > 0.
-export const testLimits = {
-  durationMinutes: { min: 1, max: 300 },
-  questionCount: { min: 1, max: 200 },
-} as const;
-
 // A test can go live only when enough published questions match it. The same
 // check runs again when a student starts the test, because questions can be
 // unpublished later.
@@ -33,7 +27,7 @@ export function publishBlockedMessage(
   if (canPublish(matching, needed)) return null;
   const noun = (n: number) =>
     n === 1 ? "question matches" : "questions match";
-  return `Only ${matching} published ${noun(matching)} this test, and it needs ${needed}. Add questions or lower the question count.`;
+  return `Only ${matching} published ${noun(matching)} this test, and it needs ${needed}. Add questions or choose a wider scope.`;
 }
 
 export type TestScope = {

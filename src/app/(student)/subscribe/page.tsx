@@ -13,6 +13,8 @@ import { BuyButton } from "@/components/subscribe/buy-button";
 import { requireUser } from "@/lib/auth/require-user";
 import { subscriptionLine } from "@/lib/dashboard/rules";
 import { getActivePlans } from "@/lib/marketing/data";
+import { boughtBySamePerson } from "@/lib/payments/bought-before";
+import { ALREADY_BOUGHT_MESSAGE } from "@/lib/payments/one-per-student";
 import { razorpayConfig } from "@/lib/payments/razorpay";
 import { createClient } from "@/lib/supabase/server";
 import { planPriceText, summariseSubscription } from "@/lib/subscribe/rules";
@@ -52,6 +54,20 @@ export default async function SubscribePage() {
   if (subscriptions.error) {
     throw new Error(`subscription lookup failed: ${subscriptions.error.code}`);
   }
+
+  // A plan that can be bought once per person, which this person already has (DEC-74):
+  // shown as such instead of a Buy button. A check that cannot be made leaves the button:
+  // create-order checks again and refuses.
+  const alreadyBought = new Set<string>();
+  await Promise.all(
+    plans
+      .filter((plan) => plan.one_per_student)
+      .map(async (plan) => {
+        if ((await boughtBySamePerson(user.id, plan.id)) === true) {
+          alreadyBought.add(plan.id);
+        }
+      }),
+  );
 
   const paymentsOpen = razorpayConfig() !== null;
   const current = subscriptionLine(
@@ -123,7 +139,11 @@ export default async function SubscribePage() {
                       ) : null}
                     </CardHeader>
                     <CardContent className="mt-auto">
-                      {paymentsOpen ? (
+                      {alreadyBought.has(plan.id) ? (
+                        <p role="status" className="text-sm">
+                          {ALREADY_BOUGHT_MESSAGE}
+                        </p>
+                      ) : paymentsOpen ? (
                         <BuyButton planId={plan.id} planName={plan.name} />
                       ) : (
                         <Button

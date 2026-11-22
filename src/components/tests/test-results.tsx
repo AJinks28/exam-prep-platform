@@ -3,6 +3,7 @@ import { BookmarkButton } from "@/components/practice/bookmark-button";
 import { ReportButton } from "@/components/practice/report-button";
 import { Button } from "@/components/ui/button";
 import { accuracyPercent } from "@/lib/practice/rules";
+import { marksFor, MARKING_RULE, maxMarks } from "@/lib/tests/gpat";
 import type { ReviewItem } from "@/lib/tests/review";
 import { cn } from "@/lib/utils";
 
@@ -63,6 +64,17 @@ export function TestResults({
             : "Your test was submitted."}{" "}
           Accuracy counts the questions you answered; skipped ones are left out.
         </p>
+      </div>
+
+      <div className="space-y-1 rounded-lg border p-4">
+        <p className="text-muted-foreground text-xs">Marks</p>
+        <p className="text-4xl font-semibold">
+          {marksFor(correct, incorrect)}{" "}
+          <span className="text-muted-foreground text-xl">
+            out of {maxMarks(total)}
+          </span>
+        </p>
+        <p className="text-muted-foreground text-xs">{MARKING_RULE}</p>
       </div>
 
       <div className="space-y-1 rounded-lg border p-4">

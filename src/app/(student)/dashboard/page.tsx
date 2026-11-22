@@ -12,6 +12,7 @@ import {
 } from "@/lib/dashboard/rules";
 import { formatDateIst } from "@/lib/format";
 import { accuracyPercent } from "@/lib/practice/rules";
+import { marksFor, maxMarks } from "@/lib/tests/gpat";
 import { createClient } from "@/lib/supabase/server";
 import { finaliseExpiredAttempts } from "@/lib/tests/finalise";
 import { cn } from "@/lib/utils";
@@ -229,7 +230,9 @@ export default async function DashboardPage() {
                     attempt.correct_count,
                     attempt.incorrect_count,
                   )}
-                  % accuracy)
+                  % accuracy),{" "}
+                  {marksFor(attempt.correct_count, attempt.incorrect_count)} of{" "}
+                  {maxMarks(attempt.total_questions)} marks
                 </span>
                 <Link
                   href={`/results/${attempt.id}`}

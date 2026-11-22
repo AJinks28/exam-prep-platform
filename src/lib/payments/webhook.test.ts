@@ -293,7 +293,12 @@ describe("webhookOutcome", () => {
   // a person should look at: an order we never made, an amount that is not the order's, a
   // refunded payment that was captured again.
   it("answers 200 but flags what needs attention", () => {
-    for (const result of ["unknown_order", "amount_mismatch", "not_payable"]) {
+    for (const result of [
+      "unknown_order",
+      "amount_mismatch",
+      "not_payable",
+      "duplicate_plan",
+    ]) {
       expect(webhookOutcome({ result })).toEqual({
         status: 200,
         result,

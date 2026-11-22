@@ -11,14 +11,18 @@ const HOUR = 60 * MINUTE;
 export const USER_LIMITS = {
   createOrder: { limit: 10, windowMs: 10 * MINUTE },
   report: { limit: 30, windowMs: HOUR },
+  // An admin's downloads of student data (DEC-75): each is a large query and a log row.
+  studentExport: { limit: 20, windowMs: HOUR },
 } as const;
 
 export function createUserLimits(now?: () => number) {
   const orders = createRateLimiter({ ...USER_LIMITS.createOrder, now });
   const reports = createRateLimiter({ ...USER_LIMITS.report, now });
+  const exports = createRateLimiter({ ...USER_LIMITS.studentExport, now });
   return {
     createOrderAllowed: (userId: string) => orders.hit(userId).allowed,
     reportAllowed: (userId: string) => reports.hit(userId).allowed,
+    studentExportAllowed: (userId: string) => exports.hit(userId).allowed,
   };
 }
 

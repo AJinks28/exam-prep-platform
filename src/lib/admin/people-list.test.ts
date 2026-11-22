@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
+  firstValues,
   mobileChange,
   parseStudentParams,
   parseSubscriptionParams,
   studentPageSchema,
+  studentsExportHref,
   studentsHref,
   subscriptionPageSchema,
   subscriptionReason,
@@ -225,6 +227,12 @@ describe("studentPageSchema", () => {
     joined: "2026-11-01T10:00:00+00:00",
     state: "active",
     ends_at: "2027-01-10T10:00:00+00:00",
+    // Migration 19 (DEC-75).
+    plan_name: "Monthly",
+    college_name: "Govt College of Pharmacy",
+    city: "Pune",
+    home_state: "Maharashtra",
+    referral_code_used: "REF1",
   };
 
   it("accepts what the database returns, with and without a mobile or an end date", () => {
@@ -303,5 +311,153 @@ describe("subscriptionPageSchema", () => {
         rows: [{ ...row, is_active: undefined }],
       }).success,
     ).toBe(false);
+  });
+});
+
+describe("the student filters (DEC-75)", () => {
+  it("reads a listed state, a college, a plan state and the search together", () => {
+    expect(
+      parseStudentParams({
+        q: " asha ",
+        state: " Maharashtra ",
+        college: " Govt College ",
+        plan: "active",
+        page: "2",
+      }),
+    ).toEqual({
+      q: "asha",
+      state: "Maharashtra",
+      college: "Govt College",
+      plan: "active",
+      page: 2,
+    });
+  });
+
+  it("drops a state that is not on the list, however it is spelled", () => {
+    for (const state of [
+      "maharashtra",
+      "Atlantis",
+      "",
+      "  ",
+      "Maharashtra, Goa",
+      "<script>",
+    ]) {
+      expect(parseStudentParams({ state }).state, state).toBeUndefined();
+    }
+  });
+
+  it("accepts every state and union territory on the list", () => {
+    expect(parseStudentParams({ state: "Delhi" }).state).toBe("Delhi");
+    expect(parseStudentParams({ state: "Jammu and Kashmir" }).state).toBe(
+      "Jammu and Kashmir",
+    );
+  });
+
+  it("drops a plan state that is not none, active or ended", () => {
+    for (const plan of ["paused", "ACTIVE", "", "all", "active,ended"]) {
+      expect(parseStudentParams({ plan }).plan, plan).toBeUndefined();
+    }
+    for (const plan of ["none", "active", "ended"]) {
+      expect(parseStudentParams({ plan }).plan).toBe(plan);
+    }
+  });
+
+  it("cuts a long college to the database's 150 and drops a blank one", () => {
+    expect(
+      parseStudentParams({ college: "c".repeat(400) }).college,
+    ).toHaveLength(150);
+    expect(parseStudentParams({ college: "   " }).college).toBeUndefined();
+  });
+
+  it("carries the filters in the list's link and in the download's link, and never a page in the download", () => {
+    expect(
+      studentsHref({
+        q: "a",
+        state: "Kerala",
+        college: "govt college",
+        plan: "none",
+        page: 2,
+      }),
+    ).toBe(
+      "/admin/students?q=a&state=Kerala&college=govt+college&plan=none&page=2",
+    );
+    expect(
+      studentsExportHref({
+        q: "a",
+        state: "Kerala",
+        college: "govt college",
+        plan: "none",
+      }),
+    ).toBe(
+      "/admin/students/export?q=a&state=Kerala&college=govt+college&plan=none",
+    );
+    expect(studentsExportHref({})).toBe("/admin/students/export");
+    expect(studentsExportHref({ state: "Jammu and Kashmir" })).toBe(
+      "/admin/students/export?state=Jammu+and+Kashmir",
+    );
+  });
+
+  it("leaves the page out of the download's link even when the page hands over all it parsed", () => {
+    // The students page passes everything parseStudentParams returned, the page number
+    // included: the file is every student that matches, never one page of them.
+    const parsed = parseStudentParams({ q: "a", state: "Kerala", page: "3" });
+    expect(parsed.page).toBe(3);
+    expect(studentsExportHref(parsed)).toBe(
+      "/admin/students/export?q=a&state=Kerala",
+    );
+  });
+
+  it("takes the new fields of a list row, nullable, and refuses a row without them", () => {
+    const row = {
+      id: "0fdce553-9add-4088-8a7a-68634290acff",
+      full_name: "Asha",
+      email: "a@b.c",
+      mobile: null,
+      joined: "2026-11-01T00:00:00Z",
+      state: "none",
+      ends_at: null,
+      plan_name: null,
+      college_name: null,
+      city: null,
+      home_state: null,
+      referral_code_used: null,
+    };
+    expect(studentPageSchema.safeParse({ total: 1, rows: [row] }).success).toBe(
+      true,
+    );
+    const { plan_name: _omit, ...without } = row;
+    void _omit;
+    expect(
+      studentPageSchema.safeParse({ total: 1, rows: [without] }).success,
+    ).toBe(false);
+  });
+});
+
+describe("firstValues (the download reads an address as the page does)", () => {
+  it("takes the first value of a repeated key, like the page", () => {
+    const values = firstValues(
+      new URLSearchParams("state=Kerala&state=Goa&q=a&q=b"),
+    );
+    expect(values).toEqual({ state: "Kerala", q: "a" });
+    expect(parseStudentParams(values).state).toBe("Kerala");
+  });
+
+  it("gives the page and the download the same filters for the same address", () => {
+    const address =
+      "q=a&state=Kerala&state=Goa&plan=active&plan=none&college=x&college=y";
+    const fromPage = parseStudentParams({
+      q: ["a"],
+      state: ["Kerala", "Goa"],
+      plan: ["active", "none"],
+      college: ["x", "y"],
+    });
+    const fromRoute = parseStudentParams(
+      firstValues(new URLSearchParams(address)),
+    );
+    expect(fromRoute).toEqual(fromPage);
+  });
+
+  it("is empty for an address with nothing", () => {
+    expect(firstValues(new URLSearchParams(""))).toEqual({});
   });
 });

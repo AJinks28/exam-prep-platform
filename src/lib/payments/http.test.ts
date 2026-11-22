@@ -63,6 +63,17 @@ describe("activationResponse", () => {
     expect(activationResponse({ result: "not_payable" }).status).toBe(409);
   });
 
+  it("tells a student who paid for a plan they already had that the payment was received (DEC-74)", () => {
+    const answer = activationResponse({ result: "duplicate_plan" });
+    expect(answer.status).toBe(409);
+    const error = String((answer.body as { error: string }).error);
+    expect(error).toMatch(/already bought this plan/);
+    expect(error).toMatch(/payment was received/);
+    expect(error).toMatch(/refunded/);
+    // Not shown as an activation, and not a server problem to retry.
+    expect(answer.body).not.toHaveProperty("status");
+  });
+
   it("treats results that cannot happen on this path as a server problem", () => {
     for (const result of [
       "unknown_order",

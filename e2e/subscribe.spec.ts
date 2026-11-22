@@ -134,3 +134,124 @@ test.describe("plans page", () => {
     await expect(adminPage).toHaveURL(/\/admin$/);
   });
 });
+
+// DEC-74: a plan that can be bought once per person. A student who has it sees the
+// message in place of the Buy button; a student who does not still sees the button. One
+// plan made for the test (named "E2E ...", so a sweep removes it if the run is killed) and
+// the buyer's payment and subscription on it, removed in afterAll.
+test.describe("a plan that can be bought once per person", () => {
+  let admin: Admin;
+  let buyer: TestUser;
+  let newcomer: TestUser;
+  let buyerContext: BrowserContext;
+  let newcomerContext: BrowserContext;
+  let buyerPage: Page;
+  let newcomerPage: Page;
+  let planId: string;
+  const planName = `E2E once ${Math.random().toString(16).slice(2, 8)}`;
+
+  test.beforeAll(async ({ browser }) => {
+    admin = adminClient();
+    buyer = await createUser(admin, { plan: "none", label: "buyer" });
+    newcomer = await createUser(admin, { plan: "none", label: "newcomer" });
+    const { data: plan, error } = await admin
+      .from("plans")
+      .insert({
+        name: planName,
+        price_paise: 100,
+        duration_days: 7,
+        one_per_student: true,
+        display_order: 99,
+      })
+      .select("id")
+      .single();
+    if (error) throw new Error(`creating a plan: ${error.code}`);
+    planId = plan.id;
+    const { data: payment, error: payError } = await admin
+      .from("payments")
+      .insert({
+        user_id: buyer.id,
+        plan_id: planId,
+        razorpay_order_id: `e2e_once_${Math.random().toString(16).slice(2, 12)}`,
+        amount_paise: 100,
+        status: "paid",
+        paid_at: new Date().toISOString(),
+      })
+      .select("id")
+      .single();
+    if (payError) throw new Error(`creating a payment: ${payError.code}`);
+    const { error: subError } = await admin.from("subscriptions").insert({
+      user_id: buyer.id,
+      plan_id: planId,
+      payment_id: payment.id,
+      status: "active",
+      starts_at: new Date(Date.now() - 86_400_000).toISOString(),
+      ends_at: new Date(Date.now() + 6 * 86_400_000).toISOString(),
+    });
+    if (subError) throw new Error(`creating a subscription: ${subError.code}`);
+    ({ context: buyerContext, page: buyerPage } = await openSession(
+      browser,
+      buyer,
+    ));
+    ({ context: newcomerContext, page: newcomerPage } = await openSession(
+      browser,
+      newcomer,
+    ));
+  });
+
+  // The payment and the subscription go first: neither cascades from the plan or the user.
+  async function removePlanRows(table: "subscriptions" | "payments") {
+    if (!planId) return;
+    const { error } = await admin.from(table).delete().eq("plan_id", planId);
+    if (error) throw new Error(`removing ${table}: ${error.code}`);
+  }
+
+  test.afterAll(async () => {
+    await runAll([
+      async () => void (await buyerContext?.close()),
+      async () => void (await newcomerContext?.close()),
+      async () => removePlanRows("subscriptions"),
+      async () => removePlanRows("payments"),
+      async () => buyer && (await deleteUser(admin, buyer.id)),
+      async () => newcomer && (await deleteUser(admin, newcomer.id)),
+      async () => {
+        if (!planId) return;
+        const { error } = await admin.from("plans").delete().eq("id", planId);
+        if (error) throw new Error(`removing the plan: ${error.code}`);
+      },
+    ]);
+  });
+
+  // Inside the list of plans only: the page has other lists (the menu) that are not plans.
+  const plansList = (page: Page) =>
+    page.getByRole("region", { name: "Available plans" }).getByRole("listitem");
+  const card = (page: Page) => plansList(page).filter({ hasText: planName });
+
+  test("the student who has it sees the message and no Buy button on that plan", async () => {
+    await buyerPage.goto("/subscribe");
+    const plan = card(buyerPage);
+    await expect(plan).toContainText(
+      "You have already bought this plan. It can be bought once per student.",
+    );
+    await expect(plan.getByRole("button")).toHaveCount(0);
+  });
+
+  test("another student still sees the Buy button and no message on it", async () => {
+    await newcomerPage.goto("/subscribe");
+    const plan = card(newcomerPage);
+    await expect(plan.getByRole("button")).toHaveCount(1);
+    await expect(plan).not.toContainText("already bought");
+  });
+
+  test("the message is on that plan only: a plan that is not bought-once is unchanged for the buyer", async () => {
+    await buyerPage.goto("/subscribe");
+    const others = plansList(buyerPage).filter({ hasNotText: planName });
+    const total = await others.count();
+    expect(total).toBeGreaterThan(0);
+    // Every other plan keeps its button (the seeded plans can be bought again).
+    await expect(
+      others.filter({ has: buyerPage.getByRole("button") }),
+    ).toHaveCount(total);
+    await expect(buyerPage.getByText("already bought")).toHaveCount(1);
+  });
+});

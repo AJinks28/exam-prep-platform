@@ -17,13 +17,15 @@ For the person who creates the production Supabase project and puts the app on t
 
 1. **Create the project** in the client's organisation, region Mumbai (or the nearest to the students), a strong database password kept by the client. Note the project reference.
 2. **Authentication settings** (dashboard; the full list with reasons is section 7 of `docs/SECURITY_REVIEW.md`): Confirm email on; minimum password length 8; Secure password change on; asymmetric JWT signing keys; Site URL = `https://<domain>`; Redirect URLs = `https://<domain>/**` only; OTP expiry 1 hour or less; custom SMTP with link tracking off, then the two email templates from section 15 of `docs/PROJECT_APPROACH.md` (`{{ .TokenHash }}` links to `/auth/confirm`); the rate limits raised for exam day (sign-in and sign-up, token refresh, verification, emails). Do **not** run `supabase config push` (the local `config.toml` is for development).
-3. **Apply the 16 migrations.** The CLI uses whichever project the folder is linked to, and your folder is linked to the development project: linking it to production would point `npm run test:rls` and the browser suite at production the next time someone runs them. Do the push from a **separate clone** (`git clone` into another folder, `npx supabase link --project-ref <production ref>`, `npx supabase db push --linked`), then delete that clone, or relink your folder to the development project straight afterwards. Check with `npx supabase migration list --linked` that local and remote show the same 16.
+3. **Apply every migration** in `supabase/migrations/` (the count is in `docs/SESSION_HANDOFF.md`), and do it **before the app is deployed**: the app reads columns that later migrations add (for example `plans.one_per_student`, migration 18), so an app deployed first fails on every plans page and on every payment start. The CLI uses whichever project the folder is linked to, and your folder is linked to the development project: linking it to production would point `npm run test:rls` and the browser suite at production the next time someone runs them. Do the push from a **separate clone** (`git clone` into another folder, `npx supabase link --project-ref <production ref>`, `npx supabase db push --linked`), then delete that clone, or relink your folder to the development project straight afterwards. Check with `npx supabase migration list --linked` that local and remote show the same list.
 4. **Create the plans** (the SQL editor, one insert; replace the values; `price_paise` is rupees times 100; `duration_days` is 30 for a month, 365 for a year; they are active by default). Not `seed.sql`: it holds sample questions and placeholder plans.
 
    ```sql
-   insert into public.plans (name, description, price_paise, duration_days, display_order) values
-     ('<plan name>', '<one line>', <price in paise>, <days>, 1);
+   insert into public.plans (name, description, price_paise, duration_days, display_order, one_per_student) values
+     ('<plan name>', '<one line>', <price in paise>, <days>, 1, false);
    ```
+
+   `one_per_student` is `true` for a plan that one person may buy only once (the short intro plan: DEC-74); a person is one email, so `a.b+x@gmail.com` and `ab@gmail.com` are the same. A plan cannot cost 0 (`price_paise` must be above zero). A student who pays for such a plan a second time gets the money recorded and no plan: find it in the Razorpay dashboard (the host's log shows `[payments:webhook:attention]` with `duplicate_plan`, and the student was told on the page) and refund it by hand.
 5. **The first admin**: register normally through the site, verify the email, then in the SQL editor `update public.profiles set role = 'admin' where id = '<that user's id>';` (section 10.1 of the approach doc). There is no other way to become an admin.
 6. **The content**: subjects and chapters through the admin console, then the questions through the bulk upload (the template is on `/admin/questions/import`). The 100 questions in the development database were imported from the client's file (DEC-57); import them again here.
 7. **Keys**: from Project Settings, API Keys: the project URL, the publishable key and the secret key go into the host's environment (section 2), nowhere else.
@@ -57,6 +59,8 @@ For the person who creates the production Supabase project and puts the app on t
 3. HTTPS only (the app sends `Strict-Transport-Security: max-age=2592000`, 30 days; raise it to a year in `next.config.ts` after a month of stable HTTPS); redirect http to https.
 4. No cache in front of the app: pages are `Cache-Control: no-store` and signed-in pages must never be shared.
 
+**UPI (DEC-77):** the platform restricts no payment method: Checkout shows what the Razorpay account allows. Before opening payments, check in the dashboard that **UPI is switched on**, make one UPI payment in test mode and, when the live keys are in, one small live UPI payment, and see the plan activate each time (unverified: nobody has tried UPI against this account yet).
+
 **Razorpay dashboard:** Settings, Webhooks, add `https://<domain>/api/webhooks/razorpay` with its own secret (put in `RAZORPAY_WEBHOOK_SECRET`) and the events `payment.captured`, `order.paid` and `payment.failed` only. Make one **test-mode** payment first and watch it arrive (the host's log shows no `[payments:webhook]` error and the plan is active); only then put the live keys in and repeat once with a small real payment (refunded by hand in the dashboard: refunds are manual and do not end the plan, OQ-13, RISK-28b).
 
 ## 3. Smoke test after every deploy
@@ -64,7 +68,7 @@ For the person who creates the production Supabase project and puts the app on t
 Run it in this order; stop at the first failure and use the off switch or the rollback below.
 
 1. `https://<domain>/` loads over HTTPS; the response headers include `Strict-Transport-Security: max-age=2592000`, `X-Content-Type-Options`, `X-Frame-Options` and `Referrer-Policy`, and no `X-Powered-By`.
-2. The footer's six pages open and show the "template text" notice (until the client's text replaces it).
+2. The footer's eight pages (About Us, Terms, Privacy, Cookie Policy, Refund, Disclaimer, Contact, Copyright & Intellectual Property Rights Policy) open and show the "template text" notice (until the client's text replaces it).
 3. Register with a real mailbox; the verification email arrives; its link lands on the login page with "Email verified"; log in.
 4. The plans page lists the real plans with the right prices.
 5. Buy a plan with a small real payment; the plan is active within seconds; refund it in the Razorpay dashboard.
@@ -83,3 +87,22 @@ Run it in this order; stop at the first failure and use the off switch or the ro
 ## 5. After launch
 
 Watch the host's log for the lines above and for Razorpay's webhook delivery log (Razorpay retries a failed delivery for a while; the app answers 200 to everything a retry cannot change, so a retry only happens when the database failed). Revisit, with a real payment to test against, a Content-Security-Policy (DEC-71 explains why there is none), and the Supabase auth limits against real traffic.
+
+## 6. Money without a plan (a duplicate payment, DEC-74, RISK-33)
+
+A student who pays for a plan that can be bought once, and already has it, has the money taken and no second plan: the payment is recorded as `paid` with no subscription, the page told the student to contact you, and the host's log shows `[payments:webhook:attention]` with `duplicate_plan` (no ids: the log never holds them). No admin page lists such payments, and nothing marks a payment refunded when you refund it in Razorpay, so do both steps below. In the Supabase SQL editor (it runs as the owner and can read emails):
+
+```sql
+-- Paid payments that have no plan, newest first.
+select p.razorpay_order_id, p.razorpay_payment_id, p.amount_paise, p.paid_at, u.email
+from public.payments p
+join auth.users u on u.id = p.user_id
+left join public.subscriptions s on s.payment_id = p.id
+where p.status = 'paid' and s.id is null
+order by p.paid_at desc;
+```
+
+1. Refund that payment in the Razorpay dashboard, by its payment id.
+2. Then mark it, so that revenue is right and a repeated confirmation cannot start a plan from money that was returned (the payment becomes `not_payable`): `update public.payments set status = 'refunded' where razorpay_payment_id = '<the payment id>';`
+
+The same two steps apply to any refund (OQ-13): the app never learns of a refund by itself.

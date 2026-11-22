@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { testLimits, testTypes } from "@/lib/admin/test-rules";
+import { testTypes } from "@/lib/admin/test-rules";
+import { GPAT } from "@/lib/tests/gpat";
 import { difficulties, statuses } from "@/lib/validation/questions";
 
 // An empty form field means "not chosen"; so does null (the live count sends it).
@@ -8,37 +9,12 @@ const emptyToUndefined = (value: unknown) =>
     ? undefined
     : value;
 
-// A whole number from a text field. Number("") is 0 and Number("1e2") is 100, so
-// the text is checked first rather than coerced.
-function wholeNumber(
-  label: string,
-  limits: { readonly min: number; readonly max: number },
-) {
-  return (
-    z
-      .string({ error: `Enter the ${label}.` })
-      .trim()
-      .regex(/^\d+$/, `Enter the ${label} as a whole number.`)
-      // 400 digits is Infinity, which zod reports as "Invalid input": clamp it so the
-      // range message below is shown.
-      .transform((digits) => Math.min(Number(digits), Number.MAX_SAFE_INTEGER))
-      .pipe(
-        z
-          .number()
-          .min(limits.min, `The ${label} must be at least ${limits.min}.`)
-          .max(limits.max, `The ${label} must be at most ${limits.max}.`),
-      )
-  );
-}
-
 export const testFieldNames = [
   "title",
   "description",
   "testType",
   "subjectId",
   "chapterId",
-  "durationMinutes",
-  "questionCount",
   "difficulty",
   "status",
 ] as const;
@@ -85,8 +61,6 @@ export const testSchema = z
     testType: z.enum(testTypes, { error: "Choose a test type." }),
     subjectId: z.preprocess(emptyToUndefined, z.uuid().optional()),
     chapterId: z.preprocess(emptyToUndefined, z.uuid().optional()),
-    durationMinutes: wholeNumber("duration", testLimits.durationMinutes),
-    questionCount: wholeNumber("question count", testLimits.questionCount),
     // Empty means any difficulty; stored as null.
     difficulty: z.preprocess(emptyToUndefined, z.enum(difficulties).optional()),
     status: z.enum(statuses, { error: "Choose draft or published." }),
@@ -109,8 +83,10 @@ export const testSchema = z
     testType: data.testType,
     subjectId: data.subjectId ?? null,
     chapterId: data.testType === "chapter" ? (data.chapterId ?? null) : null,
-    durationMinutes: data.durationMinutes,
-    questionCount: data.questionCount,
+    // Every test follows the GPAT pattern (DEC-73): whatever a form posts for these two,
+    // the server writes the pattern, so a test cannot be saved with another length.
+    durationMinutes: GPAT.durationMinutes,
+    questionCount: GPAT.questionCount,
     difficulty: data.difficulty ?? null,
     isPublished: data.status === "published",
   }));

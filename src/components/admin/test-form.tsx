@@ -21,13 +21,13 @@ import type { ActionResult } from "@/lib/action-result";
 import {
   matchFilters,
   publishBlockedMessage,
-  testLimits,
   testTypeLabels,
   testTypes,
   type TestScope,
   type TestType,
 } from "@/lib/admin/test-rules";
 import { CONNECTION_ERROR, isRedirectError } from "@/lib/client-errors";
+import { GPAT, MARKING_RULE } from "@/lib/tests/gpat";
 import type { testFieldNames } from "@/lib/validation/tests";
 
 export type TestFormValues = Record<(typeof testFieldNames)[number], string>;
@@ -109,7 +109,6 @@ export function TestForm({
   const [subjectId, setSubjectId] = useState(initial.subjectId);
   const [chapterId, setChapterId] = useState(initial.chapterId);
   const [difficulty, setDifficulty] = useState(initial.difficulty);
-  const [questionCount, setQuestionCount] = useState(initial.questionCount);
   const [answer, setAnswer] = useState<{
     key: string;
     count: number | null;
@@ -175,10 +174,10 @@ export function TestForm({
         ? { state: "error" }
         : { state: "ready", count: answer.count };
 
-  // Only for what the server would accept as a number ("1e2" and "5.0" are not).
-  const needed = /^\d+$/.test(questionCount.trim()) ? Number(questionCount) : 0;
+  // Every test has the 125 questions of the GPAT pattern (DEC-73).
+  const needed = GPAT.questionCount;
   const short =
-    preview.state === "ready" && needed > 0
+    preview.state === "ready"
       ? publishBlockedMessage(preview.count, needed)
       : null;
 
@@ -336,40 +335,13 @@ export function TestForm({
         </div>
       ) : null}
 
-      <div className="grid gap-6 sm:grid-cols-2">
-        <Field
-          id={ids("durationMinutes")}
-          label="Duration (minutes)"
-          error={error("durationMinutes")}
-          hint={`${testLimits.durationMinutes.min} to ${testLimits.durationMinutes.max}.`}
-        >
-          <Input
-            id={ids("durationMinutes")}
-            name="durationMinutes"
-            inputMode="numeric"
-            className="h-11 md:h-8"
-            defaultValue={initial.durationMinutes}
-            aria-invalid={error("durationMinutes") ? true : undefined}
-            aria-describedby={describe("durationMinutes", true)}
-          />
-        </Field>
-        <Field
-          id={ids("questionCount")}
-          label="Number of questions"
-          error={error("questionCount")}
-          hint={`${testLimits.questionCount.min} to ${testLimits.questionCount.max}.`}
-        >
-          <Input
-            id={ids("questionCount")}
-            name="questionCount"
-            inputMode="numeric"
-            className="h-11 md:h-8"
-            value={questionCount}
-            onChange={(event) => setQuestionCount(event.target.value)}
-            aria-invalid={error("questionCount") ? true : undefined}
-            aria-describedby={describe("questionCount", true)}
-          />
-        </Field>
+      <div className="rounded-lg border p-3 text-sm">
+        <p className="font-medium">GPAT pattern</p>
+        <p className="text-muted-foreground">
+          Every test is {GPAT.durationMinutes} minutes and {GPAT.questionCount}{" "}
+          questions, out of {GPAT.correctMarks * GPAT.questionCount} marks.{" "}
+          {MARKING_RULE}
+        </p>
       </div>
 
       <p className="rounded-lg border p-3 text-sm" role="status">
