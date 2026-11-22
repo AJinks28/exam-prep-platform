@@ -66,7 +66,7 @@ For the person who creates the production Supabase project and puts the app on t
 Run it in this order; stop at the first failure and use the off switch or the rollback below.
 
 1. `https://<domain>/` loads over HTTPS; the response headers include `Strict-Transport-Security: max-age=2592000`, `X-Content-Type-Options`, `X-Frame-Options` and `Referrer-Policy`, and no `X-Powered-By`.
-2. The footer's six pages open and show the "template text" notice (until the client's text replaces it).
+2. The footer's eight pages (About Us, Terms, Privacy, Cookie Policy, Refund, Disclaimer, Contact, Copyright & Intellectual Property Rights Policy) open and show the "template text" notice (until the client's text replaces it).
 3. Register with a real mailbox; the verification email arrives; its link lands on the login page with "Email verified"; log in.
 4. The plans page lists the real plans with the right prices.
 5. Buy a plan with a small real payment; the plan is active within seconds; refund it in the Razorpay dashboard.
