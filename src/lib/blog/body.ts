@@ -28,9 +28,9 @@ export function parseInline(text: string): Inline[] {
 }
 
 // "## " and "### " only: the page title is the only h1, and "#### " is ordinary text.
-const HEADING = /^(#{2,3}) (\S.*)$/;
-const BULLET = /^- (\S.*)$/;
-const NUMBERED = /^\d{1,3}\. (\S.*)$/;
+const HEADING = /^(#{2,3})\s+(\S.*)$/;
+const BULLET = /^-\s+(\S.*)$/;
+const NUMBERED = /^\d{1,3}\.\s+(\S.*)$/;
 
 function cellsOf(line: string): string[] {
   return line

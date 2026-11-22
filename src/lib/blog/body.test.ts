@@ -128,6 +128,16 @@ describe("parseBody: lists", () => {
     ]);
   });
 
+  it("allows more than one space after the marker", () => {
+    expect(parseBody("-   wide\n2.   also")).toEqual<Block[]>([
+      { type: "list", ordered: false, items: [plain("wide")] },
+      { type: "list", ordered: true, items: [plain("also")] },
+    ]);
+    expect(parseBody("##    Spaced")).toEqual<Block[]>([
+      { type: "heading", level: 2, text: "Spaced" },
+    ]);
+  });
+
   it("needs text after the marker, and a space after it", () => {
     expect(parseBody("-")[0].type).toBe("paragraph");
     expect(parseBody("-a")[0].type).toBe("paragraph");
