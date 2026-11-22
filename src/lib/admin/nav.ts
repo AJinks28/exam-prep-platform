@@ -9,6 +9,7 @@ export const adminNavItems: readonly AdminNavItem[] = [
   { label: "Students", href: "/admin/students" },
   { label: "Subscriptions", href: "/admin/subscriptions" },
   { label: "Reports", href: "/admin/reports" },
+  { label: "Blogs", href: "/admin/blogs" },
 ];
 
 // "/admin" is the parent of every admin page, so it matches only itself; any

@@ -178,9 +178,23 @@ export const footer = {
   ],
 };
 
+// The latest posts (DEC-78); the section is left out when there are none.
+export const blogSection = {
+  title: "From the blog",
+  description: "Guides and tips for your preparation.",
+  cta: "All posts",
+};
+
+export const blogPage = {
+  title: "Blog",
+  description: "Guides and tips for your preparation.",
+  empty: "No posts yet. Please check back soon.",
+};
+
 export const navLinks = [
   { label: "Subjects", href: "/#subjects" },
   { label: "How it works", href: "/#how-it-works" },
   { label: "Pricing", href: "/#pricing" },
   { label: "FAQ", href: "/#faq" },
+  { label: "Blog", href: "/blog" },
 ];
