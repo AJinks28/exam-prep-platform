@@ -2,6 +2,7 @@ import { runAll } from "./helpers/cleanup";
 import { expect, test, type Page } from "@playwright/test";
 import {
   about,
+  blogSection,
   faq,
   finalCta,
   hero,
@@ -23,13 +24,16 @@ import { createWorld, deleteWorld, type World } from "./helpers/world";
 // src/content/home.ts, so the client replacing the placeholder text does not break the
 // spec, but removing a section does.
 // The tests run in order and share fixtures: run the whole file, not one test of it.
-const SECTION_TITLES = [
+// The blog section is there only when a post is published (DEC-78), so the list follows
+// the database: the homepage is checked in both states, whichever one the project is in.
+const sectionTitles = (hasPosts: boolean) => [
   about.title,
   prepTips.title,
   subjectsSection.title,
   howItWorks.title,
   pricingSection.title,
   testimonials.title,
+  ...(hasPosts ? [blogSection.title] : []),
   faq.title,
   finalCta.title,
 ];
@@ -89,9 +93,16 @@ test.describe("homepage: a visitor", () => {
     await expect(
       page.getByRole("link", { name: hero.secondaryCta }),
     ).toBeVisible();
-    await expect(page.locator("main h2")).toHaveText(SECTION_TITLES);
-    // The section anchors the header menu points at.
-    for (const link of navLinks) {
+    const { count, error } = await admin
+      .from("blog_posts")
+      .select("id", { count: "exact", head: true })
+      .eq("is_published", true);
+    if (error) throw new Error(`counting the posts: ${error.code}`);
+    await expect(page.locator("main h2")).toHaveText(
+      sectionTitles((count ?? 0) > 0),
+    );
+    // The section anchors the header menu points at (the Blog link is a page, not an anchor).
+    for (const link of navLinks.filter((l) => l.href.startsWith("/#"))) {
       const id = link.href.replace("/#", "");
       await expect(page.locator(`#${id}`), link.href).toBeVisible();
     }

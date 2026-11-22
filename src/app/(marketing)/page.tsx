@@ -228,7 +228,7 @@ export default async function HomePage() {
         >
           <ul className="grid gap-4 md:grid-cols-3">
             {posts.map((post) => (
-              <li key={post.id}>
+              <li key={post.id} className="min-w-0">
                 <PostCard post={post} headingLevel={3} />
               </li>
             ))}

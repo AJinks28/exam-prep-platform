@@ -68,6 +68,14 @@ export default async function globalSetup() {
     if (planError) problems.push(`a plan: ${planError.code ?? "failed"}`);
   }
 
+  // Blog posts a crashed run left (DEC-78): the suite titles every post "E2E <tag> ...".
+  const posts = await admin
+    .from("blog_posts")
+    .delete()
+    .like("title", `${NAME_PREFIX}%`)
+    .lt("created_at", new Date(cutoff).toISOString());
+  if (posts.error) problems.push(`blog posts: ${posts.error.code ?? "failed"}`);
+
   // Webhook events a crashed payments run left (they are not tied to a user): only the
   // ones with the suite's id prefix, and only older than an hour.
   const events = await admin
