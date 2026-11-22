@@ -4,7 +4,8 @@
 -- body format. The posts are the client's text and were not checked by us (DEC-78, OQ-30).
 --
 -- Safe to re-run: a post whose slug exists is left alone, so an admin's edits are never
--- overwritten. Run it on the production project only after the client has approved the posts:
+-- overwritten (an unpublished post stays unpublished). A post an admin DELETED is added again,
+-- as published: do not re-run it after cleaning up the list. All twelve go live at once. Run it on the production project only after the client has approved the posts:
 --   npx supabase db query --linked -f supabase/seed-blogs.sql
 -- published_at is staggered by a minute so that post 1 is the newest (the homepage shows the
 -- latest three). created_by is left empty: no admin wrote them through the screens.
