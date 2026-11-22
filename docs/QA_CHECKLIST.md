@@ -569,6 +569,13 @@ Not verified in this pass: the production Supabase project and the host (they do
 | Browser | `e2e/static-pages.spec.ts`: each of the eight footer links leads to its page with the right heading, the review notice, the layout and the footer; `e2e/phone.spec.ts`: the eight pages at phone width without sideways scroll | **Edited and typechecked, not run** |
 | Not verified | The browser specs; the footer at 320 px with the long Copyright & Intellectual Property Rights Policy label (no screenshot taken); the client's real text; whether a cookie notice is needed (a decision for the client's adviser) | Open |
 
+### UPI (2026-11-22, DEC-77)
+
+| Criterion | Check | Result |
+|---|---|---|
+| DEC-77 options | `src/lib/payments/checkout-options.test.ts` (3): the Buy button's Checkout options are found, contain no `method`, `config`, `hidden`, UPI, block, sequence or hide setting, take the amount, currency and order from the server's answer and carry no secret. 5 breaks each failed it: a method restricted to cards, a config that hides UPI, hidden contact fields, a sequence that puts cards first, a secret passed | Pass |
+| Not verified | That UPI is switched on in the client's Razorpay account; a UPI payment in test mode or live; how Checkout orders the methods (UPI first is not set and was not tried) | Open |
+
 ## Not verified yet
 
 - Real verification and reset emails (needs custom SMTP and the templates, OQ-15).
