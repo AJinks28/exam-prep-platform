@@ -30,6 +30,9 @@ export function SelectField({
     <div className="space-y-2">
       <Label htmlFor={name}>{label}</Label>
       <Select
+        // React reads a select's defaultValue only when it mounts, so after a failed
+        // submit the form reset would blank it. A new key remounts it with the saved value.
+        key={defaultValue ?? ""}
         id={name}
         name={name}
         autoComplete={autoComplete}
