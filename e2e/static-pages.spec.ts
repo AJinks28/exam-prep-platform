@@ -21,6 +21,14 @@ const PAGES = [
   },
 ] as const;
 
+// An entry by its address, not by its position: a page added to the list must not move the
+// others (the list gained About Us at the front and a position pointed at the wrong page).
+function pageAt(path: (typeof PAGES)[number]["path"]) {
+  const entry = PAGES.find((candidate) => candidate.path === path);
+  if (!entry) throw new Error(`no entry for ${path}`);
+  return entry;
+}
+
 async function expectStaticPage(
   page: Page,
   entry: (typeof PAGES)[number],
@@ -70,7 +78,7 @@ test.describe("static pages: a visitor", () => {
       .getByRole("contentinfo")
       .getByRole("link", { name: "Privacy Policy", exact: true })
       .click();
-    await expectStaticPage(page, PAGES[1], "visitor from /terms");
+    await expectStaticPage(page, pageAt("/privacy"), "visitor from /terms");
   });
   test("the contact details are placeholders, not a real address", async ({
     page,

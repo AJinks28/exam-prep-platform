@@ -95,7 +95,7 @@ test.describe("homepage: a visitor", () => {
       const id = link.href.replace("/#", "");
       await expect(page.locator(`#${id}`), link.href).toBeVisible();
     }
-    // The header (logo, nav, Log in, Register) and the footer (the six legal links).
+    // The header (logo, nav, Log in, Register) and the footer (the eight legal links).
     await expect(
       page.getByRole("banner").getByRole("link", { name: "Log in" }),
     ).toBeVisible();
