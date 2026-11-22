@@ -7,6 +7,7 @@ import { testTypeLabels } from "@/lib/admin/test-rules";
 import { requireUser } from "@/lib/auth/require-user";
 import { createClient } from "@/lib/supabase/server";
 import { finaliseExpiredAttempts } from "@/lib/tests/finalise";
+import { MARKING_RULE, maxMarks } from "@/lib/tests/gpat";
 import { testScopeLabel } from "@/lib/tests/rules";
 import { idSchema } from "@/lib/validation/catalog";
 
@@ -85,9 +86,12 @@ export default async function TestDetailsPage(
         <dd>{test.question_count}</dd>
         <dt className="text-muted-foreground">Time</dt>
         <dd>{test.duration_minutes} minutes</dd>
+        <dt className="text-muted-foreground">Marks</dt>
+        <dd>Out of {maxMarks(test.question_count)}</dd>
       </dl>
 
       <ul className="text-muted-foreground list-disc space-y-1 pl-5 text-sm">
+        <li>Marking: {MARKING_RULE}</li>
         <li>The clock starts when you press Start and cannot be paused.</li>
         <li>
           Closing the page does not stop the clock. You can come back to the

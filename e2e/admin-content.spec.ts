@@ -525,7 +525,6 @@ test.describe("admin content", () => {
       await field("Title").fill(title);
       await field("Type").selectOption({ label: "Subject test" });
       await field("Subject").selectOption({ label: world.subjectName });
-      await field("Duration (minutes)").fill("15");
     }
 
     test("the matching count follows the scope and the difficulty", async () => {
@@ -543,14 +542,33 @@ test.describe("admin content", () => {
       ).toBeVisible();
     });
 
+    // DEC-73: every test is the GPAT pattern, so the form has no duration or count.
+    test("the form shows the GPAT pattern and has no duration or question count to type", async () => {
+      await startTest(`${NAME_PREFIX}${world.tag} pattern`);
+      await expect(
+        page.getByText("GPAT pattern", { exact: true }),
+      ).toBeVisible();
+      await expect(
+        page.getByText(
+          "Every test is 180 minutes and 125 questions, out of 500 marks.",
+        ),
+      ).toBeVisible();
+      await expect(
+        page.getByText(
+          "+4 for each correct answer, -1 for each incorrect answer, 0 for a skipped question.",
+        ),
+      ).toBeVisible();
+      await expect(page.getByLabel("Duration (minutes)")).toHaveCount(0);
+      await expect(page.getByLabel("Number of questions")).toHaveCount(0);
+    });
+
     test("a test that cannot be filled cannot be published, and says how many match", async () => {
       await startTest(`${NAME_PREFIX}${world.tag} too big`);
-      await field("Number of questions").fill("5");
       await field("Status").selectOption("published");
       await page.getByRole("button", { name: "Create test" }).click();
       await expect(
         page.getByText(
-          "Only 4 published questions match this test, and it needs 5. Add questions or lower the question count.",
+          "Only 4 published questions match this test, and it needs 125. Add questions or choose a wider scope.",
         ),
       ).toBeVisible();
       await expect(page).toHaveURL(/\/admin\/tests\/new$/);
@@ -561,12 +579,27 @@ test.describe("admin content", () => {
       expect(count).toBe(0);
     });
 
-    test("a test with duration, count and difficulty is created and listed", async () => {
+    // A draft: publishing needs 125 matching questions, and this world has 4.
+    test("a test is created with the GPAT pattern whatever is posted, and listed", async () => {
       const title = `${NAME_PREFIX}${world.tag} made by hand`;
       await startTest(title);
-      await field("Number of questions").fill("2");
       await field("Difficulty").selectOption("medium");
-      await field("Status").selectOption("published");
+      await field("Status").selectOption("draft");
+      // A duration and a count put into the form from the page: the server ignores both.
+      await page.evaluate(() => {
+        // The test form, not the logout form that sits in the page header.
+        const form = document.querySelector("main form") as HTMLFormElement;
+        for (const [name, value] of [
+          ["durationMinutes", "15"],
+          ["questionCount", "2"],
+        ]) {
+          const input = document.createElement("input");
+          input.type = "hidden";
+          input.name = name;
+          input.value = value;
+          form.appendChild(input);
+        }
+      });
       await page.getByRole("button", { name: "Create test" }).click();
       await expect(page).toHaveURL(/\/admin\/tests$/);
       await expect(page.getByRole("link", { name: title })).toBeVisible();
@@ -578,10 +611,10 @@ test.describe("admin content", () => {
         .eq("subject_id", world.subjectId)
         .single();
       expect(data).toEqual({
-        duration_minutes: 15,
-        question_count: 2,
+        duration_minutes: 180,
+        question_count: 125,
         difficulty: "medium",
-        is_published: true,
+        is_published: false,
         test_type: "subject",
       });
     });

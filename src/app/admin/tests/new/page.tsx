@@ -14,8 +14,6 @@ const blank: TestFormValues = {
   testType: "",
   subjectId: "",
   chapterId: "",
-  durationMinutes: "",
-  questionCount: "",
   difficulty: "",
   status: "draft",
 };

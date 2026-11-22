@@ -528,6 +528,17 @@ Not verified in this pass: the production Supabase project and the host (they do
 | Independent review | Two lenses (security and data access; correctness and delivery). No high finding. Fixed: invisible-only text, a lone surrogate, stale descriptions of registration (this file, the approach doc), the Privacy sentence on administrators, DEC-72's wording, a test helper. Kept: `autoComplete="organization"` | Done |
 | Not verified | The browser specs above (not run); a successful registration through the form (it would create an account and send mail, so no spec does it): the key mapping is covered by `signup-data.test.ts` and the trigger by the proof, not end to end; real browser autofill for the three fields; the page in Safari or with a screen reader; that a direct call to Supabase's sign-up endpoint stores unvalidated text (RISK-32, OQ-28; also a value of only tabs or newlines, because `btrim` removes spaces only) | Open |
 
+### The GPAT pattern and marks (2026-11-21, DEC-73)
+
+| Criterion | Check | Result |
+|---|---|---|
+| DEC-73 rules | `src/lib/tests/gpat.test.ts` (8 tests): 180 minutes, 125 questions, +4, -1, 0; a full test is out of 500; distinct counts so a swap of the two rates shows (100 right, 20 wrong is 380; 20 right, 100 wrong is -20); below zero is possible; nothing answered is 0; the maximum scales for an older, shorter test; the rule text matches the numbers | Pass |
+| DEC-73 server | `tests.test.ts`: the schema writes 180 and 125 whatever is posted (six pairs, including text, negatives, an enormous number and a valid-looking 15 and 5), and does not report the two as missing | Pass |
+| Mutation checks | 11 breaks each failed a unit test: the duration, the count, the correct rate (to 3), the incorrect rate (to 0 and to +1), the two rates swapped, the maximum, the rule text, the schema writing 15 minutes, the schema writing 2 questions, the publish advice reverted | Pass |
+| Browser | `e2e/admin-content.spec.ts`: the form shows "GPAT pattern", "Every test is 180 minutes and 125 questions, out of 500 marks." and the rule, and has no duration or count field; publishing with 4 matching questions says it needs 125; a test created with a duration and a count injected into the test form (the review found the first version injected them into the logout form in the page header, so it proved nothing; fixed to `main form`) is saved as 180 and 125 (as a draft, because publishing needs 125 questions). `e2e/results.spec.ts`: 3 right, 2 wrong and 1 skipped of 6 shows "10 out of 24" on the result page and "10 of 24 marks" on the dashboard | **Written and typechecked, not run**; not mutation-checked |
+| Terms | `legal.test.ts` pins the marking rule in the Terms and that they no longer say "no negative marking" (the review found the old sentence still there) | Pass |
+| Not verified | The browser specs above; the skipped rate (marks take no skipped input, so only its constant is pinned); the marks block and the marking line on the page that starts a test (no spec reads that page); a test with 125 real questions end to end (the development database has 118 questions, so none can be published there); the admin overview's per-test average (still percentages, not marks); chapter and subject tests at 125 questions (Q6.1) | Open |
+
 ## Not verified yet
 
 - Real verification and reset emails (needs custom SMTP and the templates, OQ-15).
