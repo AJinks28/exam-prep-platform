@@ -28,6 +28,14 @@ import { idSchema } from "@/lib/validation/catalog";
 
 type Client = Awaited<ReturnType<typeof createClient>>;
 
+// The form carries the `updated_at` it was opened with. An edit applies only if the post still
+// has it, so a form left open in another tab cannot silently undo what was changed since (a
+// post unpublished from the list, an edit by another admin). PostgREST returns the time with
+// an offset and microseconds, which this accepts and the database compares exactly.
+const openedAtSchema = z.iso.datetime({ offset: true });
+const CHANGED_ELSEWHERE =
+  "This post was changed elsewhere after you opened it. Reload the page to see the latest version, then make your change again.";
+
 // The first publication date of a post, null when it was never published. Read before a save
 // so a post that is published again keeps the date it first went live.
 async function firstPublishedAt(supabase: Client, id: string) {
@@ -90,6 +98,8 @@ export async function updateBlogPost(
   await requireAdmin();
   const id = idSchema.safeParse(formData.get("id"));
   if (!id.success) return { ok: false, error: GENERIC_ERROR };
+  const openedAt = openedAtSchema.safeParse(formData.get("updatedAt"));
+  if (!openedAt.success) return { ok: false, error: GENERIC_ERROR };
   const parsed = blogPostSchema.safeParse(readFields(formData, blogFieldNames));
   if (!parsed.success) return invalid(parsed.error);
   const post = parsed.data;
@@ -114,9 +124,12 @@ export async function updateBlogPost(
       ),
     })
     .eq("id", id.data)
+    .eq("updated_at", openedAt.data)
     .select("id");
   if (error) return fail("blog-update", error);
-  if (data.length === 0) return { ok: false, error: "Post not found." };
+  // The post was there a moment ago (read above), so no row means it changed since the form
+  // was opened (or was deleted in between).
+  if (data.length === 0) return { ok: false, error: CHANGED_ELSEWHERE };
 
   refresh();
   return done;

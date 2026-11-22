@@ -45,12 +45,25 @@ function isSeparator(line: string): boolean {
   return cells.length > 0 && cells.every((cell) => /^:?-{3,}:?$/.test(cell));
 }
 
-// A table is a header row and a separator row; a "|" line without them is a paragraph.
+// A table is wide enough for the client's (five columns); more than this is not a table, because
+// every row is padded to the header's width: a header of thousands of cells with thousands of
+// one-cell rows would multiply into hundreds of millions of cells from a body that is allowed.
+export const MAX_TABLE_COLUMNS = 12;
+
+// A table is a header row and a separator row with as many cells as the header; a "|" line
+// without them, or one that is too wide, is a paragraph.
 function startsTable(lines: string[], at: number): boolean {
+  if (
+    !lines[at].startsWith("|") ||
+    at + 1 >= lines.length ||
+    !lines[at + 1].startsWith("|")
+  ) {
+    return false;
+  }
+  const width = cellsOf(lines[at]).length;
   return (
-    lines[at].startsWith("|") &&
-    at + 1 < lines.length &&
-    lines[at + 1].startsWith("|") &&
+    width <= MAX_TABLE_COLUMNS &&
+    cellsOf(lines[at + 1]).length === width &&
     isSeparator(lines[at + 1])
   );
 }

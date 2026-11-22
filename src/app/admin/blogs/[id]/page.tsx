@@ -20,7 +20,7 @@ export default async function EditBlogPostPage(
   const supabase = await createClient();
   const { data: post, error } = await supabase
     .from("blog_posts")
-    .select("id, title, summary, body, is_published")
+    .select("id, title, summary, body, is_published, updated_at")
     .eq("id", parsedId.data)
     .maybeSingle();
   if (error) throw new Error(`blog post lookup failed: ${error.code}`);
@@ -49,7 +49,7 @@ export default async function EditBlogPostPage(
         action={updateBlogPost}
         initial={initial}
         submitLabel="Save changes"
-        hidden={{ id: post.id }}
+        hidden={{ id: post.id, updatedAt: post.updated_at }}
       />
 
       <section aria-labelledby="preview-title" className="max-w-3xl">

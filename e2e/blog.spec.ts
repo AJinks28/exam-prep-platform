@@ -1,7 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
 import { blogSection } from "../src/content/home";
-import { formatDateIst } from "../src/lib/format";
 import { adminClient, NAME_PREFIX, type Admin } from "./helpers/admin";
 import { collectResponses, openSession } from "./helpers/app";
 import { runAll } from "./helpers/cleanup";
@@ -125,7 +124,8 @@ test.describe("blogs", () => {
       slug: slugOf("Alpha"),
       summary: summaries.alpha,
       body: alphaBody,
-      publishedAt: "2099-01-02T10:00:00Z",
+      // 20:00 UTC is the 3rd in India: a UTC-versus-IST mistake shows as "2 Jan 2099".
+      publishedAt: "2099-01-02T20:00:00Z",
     });
     await insertPost({
       title: beta,
@@ -199,9 +199,7 @@ test.describe("blogs", () => {
         has: page.getByRole("link", { name: alpha, exact: true }),
       });
       await expect(card).toContainText(summaries.alpha);
-      await expect(card.locator("time")).toHaveText(
-        formatDateIst("2099-01-02T10:00:00Z"),
-      );
+      await expect(card.locator("time")).toHaveText("3 Jan 2099");
       await card.getByRole("link", { name: alpha, exact: true }).click();
       await expect(page).toHaveURL(new RegExp(`/blog/${slugOf("Alpha")}$`));
     });
@@ -211,9 +209,7 @@ test.describe("blogs", () => {
     }) => {
       expect(await status(page, `/blog/${slugOf("Alpha")}`)).toBe(200);
       await expect(page.getByRole("heading", { level: 1 })).toHaveText(alpha);
-      await expect(page.locator("article time")).toHaveText(
-        formatDateIst("2099-01-02T10:00:00Z"),
-      );
+      await expect(page.locator("article time")).toHaveText("3 Jan 2099");
       await expect(page.locator("article h2")).toHaveText(["Alpha heading"]);
       await expect(page.locator("article h3")).toHaveText(["Alpha subheading"]);
       await expect(page.locator("article ul li")).toHaveText([
@@ -237,6 +233,9 @@ test.describe("blogs", () => {
       await expect(
         page.locator("article tbody tr").first().locator("td"),
       ).toHaveText(["Learn", "1 to 5", "Basics"]);
+      await expect(
+        page.locator("article tbody tr").nth(1).locator("td"),
+      ).toHaveText(["Test", "6 to 9", "Mocks"]);
       // A scrollable table is a labelled region a keyboard can reach.
       await expect(page.getByRole("region", { name: "Table" })).toHaveAttribute(
         "tabindex",
@@ -391,11 +390,22 @@ test.describe("blogs", () => {
         adminPage.getByRole("listitem").filter({
           has: adminPage.getByRole("link", { name: title, exact: true }),
         });
-      await expect(row(alpha)).toContainText("Published");
+      // The badge itself: the draft's TITLE contains "Draft", so a text match on the row proves nothing.
+      await expect(
+        row(alpha).getByText("Published", { exact: true }),
+      ).toBeVisible();
+      await expect(row(alpha).getByText("Draft", { exact: true })).toHaveCount(
+        0,
+      );
       await expect(
         row(alpha).getByRole("link", { name: "View on the site" }),
       ).toHaveAttribute("href", `/blog/${slugOf("Alpha")}`);
-      await expect(row(draft)).toContainText("Draft");
+      await expect(
+        row(draft).getByText("Draft", { exact: true }),
+      ).toBeVisible();
+      await expect(
+        row(draft).getByText("Published", { exact: true }),
+      ).toHaveCount(0);
       await expect(
         row(draft).getByRole("link", { name: "View on the site" }),
       ).toHaveCount(0);
@@ -576,6 +586,90 @@ test.describe("blogs", () => {
         is_published: true,
       });
       expect(resaved?.published_at).toBe(firstDate);
+    });
+
+    test("refuses a save made from a form that has gone stale, and keeps the change made elsewhere", async () => {
+      const post = await postBySlug(createdSlug());
+      expect(post).not.toBeNull();
+      const id = post?.id ?? "";
+
+      // The form is open in this tab...
+      await adminPage.goto(`/admin/blogs/${id}`);
+      // ...and the post is changed from somewhere else (another tab, another admin).
+      const elsewhere = await admin
+        .from("blog_posts")
+        .update({ summary: "Changed elsewhere", is_published: false })
+        .eq("id", id);
+      if (elsewhere.error)
+        throw new Error(`changing the post: ${elsewhere.error.code}`);
+
+      await adminPage
+        .getByLabel("Text", { exact: true })
+        .fill("Typed in the stale form.");
+      await adminPage.getByRole("button", { name: "Save changes" }).click();
+      await expect(
+        adminPage.getByText("This post was changed elsewhere", {
+          exact: false,
+        }),
+      ).toBeVisible();
+      await expect(adminPage.getByRole("status")).toHaveCount(0);
+      const kept = await postBySlug(createdSlug());
+      expect(kept).toMatchObject({
+        summary: "Changed elsewhere",
+        is_published: false,
+      });
+      expect(kept?.body).not.toBe("Typed in the stale form.");
+
+      // After a reload the form is current and the save goes through.
+      await adminPage.goto(`/admin/blogs/${id}`);
+      await adminPage
+        .getByLabel("Text", { exact: true })
+        .fill("Typed in the current form.");
+      await adminPage.getByRole("button", { name: "Save changes" }).click();
+      await expect(adminPage.getByRole("status")).toHaveText("Saved.");
+      expect((await postBySlug(createdSlug()))?.body).toBe(
+        "Typed in the current form.",
+      );
+
+      // A second save from the same page works too: the form took the new time.
+      await adminPage
+        .getByLabel("Text", { exact: true })
+        .fill("Typed a second time.");
+      await adminPage.getByRole("button", { name: "Save changes" }).click();
+      await expect
+        .poll(async () => (await postBySlug(createdSlug()))?.body)
+        .toBe("Typed a second time.");
+      await expect(
+        adminPage.getByText("This post was changed elsewhere", {
+          exact: false,
+        }),
+      ).toHaveCount(0);
+    });
+
+    test("creates a post that is published at once, dated and visible", async ({
+      page,
+    }) => {
+      const direct = titled("Direct");
+      await adminPage.goto("/admin/blogs/new");
+      await adminPage.getByLabel("Title", { exact: true }).fill(direct);
+      await adminPage
+        .getByLabel("Summary", { exact: true })
+        .fill("Direct summary");
+      await adminPage.getByLabel("Text", { exact: true }).fill("Direct text.");
+      await adminPage
+        .getByLabel("Status", { exact: true })
+        .selectOption("published");
+      await adminPage.getByRole("button", { name: "Create post" }).click();
+      await adminPage.waitForURL(/\/admin\/blogs$/);
+
+      const row = await postBySlug(slugOf("Direct"));
+      expect(row).toMatchObject({
+        is_published: true,
+        created_by: adminUser.id,
+      });
+      expect(row?.published_at).not.toBeNull();
+      expect(await status(page, `/blog/${slugOf("Direct")}`)).toBe(200);
+      await expect(page.getByRole("heading", { level: 1 })).toHaveText(direct);
     });
 
     test("deletes it only after a confirm, and visitors lose it", async ({

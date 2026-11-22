@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { parseBody, parseInline, type Block } from "@/lib/blog/body";
+import {
+  MAX_TABLE_COLUMNS,
+  parseBody,
+  parseInline,
+  type Block,
+} from "@/lib/blog/body";
 
 const plain = (text: string) => [{ text, bold: false }];
 const texts = (cells: { text: string }[][]) =>
@@ -53,6 +58,12 @@ describe("parseBody: headings", () => {
   it("needs a space and some text after the hashes", () => {
     expect(parseBody("##nospace")[0].type).toBe("paragraph");
     expect(parseBody("## ")[0]?.type ?? "empty").not.toBe("heading");
+  });
+
+  it("shows stars in a heading as typed: bold is for paragraphs, lists and cells", () => {
+    expect(parseBody("## **Note** here")).toEqual<Block[]>([
+      { type: "heading", level: 2, text: "**Note** here" },
+    ]);
   });
 
   it("ends a paragraph that has no blank line before the heading", () => {
@@ -198,6 +209,41 @@ describe("parseBody: tables", () => {
 
   it("is a paragraph when the second row is not a separator of dashes", () => {
     expect(parseBody("| a |\n| -- |\n| 1 |")[0].type).toBe("paragraph");
+  });
+
+  const wide = (columns: number) => {
+    const row = `|${"a|".repeat(columns)}`;
+    const separator = `|${"---|".repeat(columns)}`;
+    return `${row}\n${separator}\n${row}`;
+  };
+
+  it("allows the widest table and shows a wider one as typed", () => {
+    expect(parseBody(wide(MAX_TABLE_COLUMNS))[0].type).toBe("table");
+    expect(parseBody(wide(MAX_TABLE_COLUMNS + 1))[0].type).toBe("paragraph");
+  });
+
+  it("needs the separator to have as many cells as the header", () => {
+    expect(parseBody("| a | b |\n| --- |\n| 1 | 2 |")[0].type).toBe(
+      "paragraph",
+    );
+    expect(parseBody("| a |\n| --- | --- |\n| 1 |")[0].type).toBe("paragraph");
+  });
+
+  it("cannot be made to multiply: a header of thousands of cells with a one-cell separator and thousands of rows stays a few paragraphs", () => {
+    // The shape that, before the width limit, built about 14,000 x 14,000 cells.
+    const body = `${"|a".repeat(14_000)}|\n|---|\n${"|\n".repeat(14_000)}`;
+    expect(body.length).toBeLessThanOrEqual(60_000);
+    const blocks = parseBody(body);
+    expect(blocks.some((block) => block.type === "table")).toBe(false);
+    const cells = blocks.reduce(
+      (sum, block) =>
+        sum +
+        (block.type === "table"
+          ? block.header.length * (block.rows.length + 1)
+          : 0),
+      0,
+    );
+    expect(cells).toBe(0);
   });
 
   it("ends at the first line that does not start with a pipe", () => {
