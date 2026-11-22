@@ -42,6 +42,7 @@ describe("per-student limits", () => {
   it("allows 20 downloads of student data per hour per admin and refuses the 21st", () => {
     const { limits, advance } = setup();
     expect(USER_LIMITS.studentExport.limit).toBe(20);
+    expect(USER_LIMITS.studentExport.windowMs).toBe(60 * 60 * 1000);
     for (let i = 0; i < 20; i += 1)
       expect(limits.studentExportAllowed("a1")).toBe(true);
     expect(limits.studentExportAllowed("a1")).toBe(false);

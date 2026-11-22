@@ -29,6 +29,16 @@ function parsePage(value: string | undefined): number {
     : 1;
 }
 
+// The first value of each key of an address, as the page reads them (`?state=Kerala&state=Goa`
+// is Kerala). The download route uses it too, so the file holds what the page showed.
+export function firstValues(search: URLSearchParams): Record<string, string> {
+  const values: Record<string, string> = {};
+  for (const [key, value] of search) {
+    if (!(key in values)) values[key] = value;
+  }
+  return values;
+}
+
 export type PlanStateFilter = "none" | "active" | "ended";
 
 const STATE_NAMES: ReadonlySet<string> = new Set(INDIAN_STATES_AND_UTS);

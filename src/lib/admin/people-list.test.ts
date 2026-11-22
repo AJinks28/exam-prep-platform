@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  firstValues,
   mobileChange,
   parseStudentParams,
   parseSubscriptionParams,
@@ -429,5 +430,34 @@ describe("the student filters (DEC-75)", () => {
     expect(
       studentPageSchema.safeParse({ total: 1, rows: [without] }).success,
     ).toBe(false);
+  });
+});
+
+describe("firstValues (the download reads an address as the page does)", () => {
+  it("takes the first value of a repeated key, like the page", () => {
+    const values = firstValues(
+      new URLSearchParams("state=Kerala&state=Goa&q=a&q=b"),
+    );
+    expect(values).toEqual({ state: "Kerala", q: "a" });
+    expect(parseStudentParams(values).state).toBe("Kerala");
+  });
+
+  it("gives the page and the download the same filters for the same address", () => {
+    const address =
+      "q=a&state=Kerala&state=Goa&plan=active&plan=none&college=x&college=y";
+    const fromPage = parseStudentParams({
+      q: ["a"],
+      state: ["Kerala", "Goa"],
+      plan: ["active", "none"],
+      college: ["x", "y"],
+    });
+    const fromRoute = parseStudentParams(
+      firstValues(new URLSearchParams(address)),
+    );
+    expect(fromRoute).toEqual(fromPage);
+  });
+
+  it("is empty for an address with nothing", () => {
+    expect(firstValues(new URLSearchParams(""))).toEqual({});
   });
 });

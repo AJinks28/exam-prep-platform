@@ -9,3 +9,23 @@
 export function isRefusedFetchSite(secFetchSite: string | null): boolean {
   return secFetchSite === "cross-site" || secFetchSite === "same-site";
 }
+
+// What the download answers when the export fails. A refusal because too many students
+// match (the SQL raises 22023 above 50,000) says so and how to fix it; anything else is a
+// plain failure, never a page with an error trace and never the text of the error.
+export function exportFailureAnswer(error: unknown): {
+  status: number;
+  text: string;
+} {
+  const message = error instanceof Error ? error.message : "";
+  if (message.includes("22023")) {
+    return {
+      status: 422,
+      text: "Too many students match to download at once. Narrow the filters and try again.",
+    };
+  }
+  return {
+    status: 500,
+    text: "The students could not be downloaded. Please try again.",
+  };
+}

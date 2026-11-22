@@ -58,6 +58,8 @@ test.describe("student data for the admin", () => {
         plan: "none",
         label: `sd${tag}-${key}`,
       });
+      // Student d has no details at all: nothing to write.
+      if (Object.keys(details[key]).length === 0) continue;
       const { error } = await admin
         .from("profiles")
         .update(details[key])

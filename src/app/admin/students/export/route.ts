@@ -1,7 +1,10 @@
 import { exportFileName, studentsCsv } from "@/lib/admin/students-csv";
 import { exportStudents } from "@/lib/admin/load-people";
-import { parseStudentParams } from "@/lib/admin/people-list";
-import { isRefusedFetchSite } from "@/lib/admin/export-guard";
+import { firstValues, parseStudentParams } from "@/lib/admin/people-list";
+import {
+  exportFailureAnswer,
+  isRefusedFetchSite,
+} from "@/lib/admin/export-guard";
 import { requireAdmin } from "@/lib/auth/require-user";
 import { userLimits } from "@/lib/security/user-limits";
 
@@ -27,11 +30,23 @@ export async function GET(request: Request) {
       status: 429,
     });
   }
+  // The first value of a repeated key, as the page reads it, so the file holds what the
+  // page showed. The page number means nothing here: the file is everything that matches.
   const params = parseStudentParams(
-    Object.fromEntries(new URL(request.url).searchParams),
+    firstValues(new URL(request.url).searchParams),
   );
-  // The list's page number means nothing here: the file is everything that matches.
-  const { rows } = await exportStudents(admin.id, params);
+  let rows;
+  try {
+    ({ rows } = await exportStudents(admin.id, params));
+  } catch (error) {
+    // A code only: never the text of an error, which can name a column or a value.
+    console.error(
+      "[admin:student-export]",
+      error instanceof Error ? error.message : "unknown",
+    );
+    const answer = exportFailureAnswer(error);
+    return new Response(answer.text, { status: answer.status });
+  }
   return new Response(studentsCsv(rows), {
     headers: {
       "Content-Type": "text/csv; charset=utf-8",
