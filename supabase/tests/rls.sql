@@ -3122,6 +3122,13 @@ begin
     ex4 uuid := gen_random_uuid();   -- Delta: no college, city or state, no plan
     exadm uuid := gen_random_uuid(); -- an admin
     ex_plan uuid := gen_random_uuid();
+    ex_plan2 uuid := gen_random_uuid();
+    ex5 uuid := gen_random_uuid();   -- an active plan that ends BEFORE a cancelled one and a future one
+    ex6 uuid := gen_random_uuid();   -- two plans that tie exactly
+    ex_tag2 text := substr(md5(random()::text), 1, 8);
+    ex_sub1 uuid;
+    ex_sub2 uuid;
+    ex_want text;
     ex_tag text := substr(md5(random()::text), 1, 8);
     ex_pay uuid;
     ex_r jsonb;
@@ -3186,6 +3193,51 @@ begin
       raise exception 'FAIL: an admin is listed as a student';
     end if;
     n := n + 6;
+
+    -- The current plan is the ACTIVE one even when another plan ends later (a cancelled one, one
+    -- that has not started), and two plans that tie are chosen the same way every time (the
+    -- earlier subscription id). Their own tag keeps the counts above to the four students.
+    insert into public.plans (id, name, price_paise, duration_days) values (ex_plan2, 'RLS export plan 2', 100, 30);
+    insert into auth.users (id, email, raw_user_meta_data) values
+      (ex5, 'rls-ex5-' || ex_tag2 || '@example.test', jsonb_build_object('full_name', 'Cur ' || ex_tag2 || ' Epsilon', 'mobile', '+919350000005')),
+      (ex6, 'rls-ex6-' || ex_tag2 || '@example.test', jsonb_build_object('full_name', 'Cur ' || ex_tag2 || ' Zeta', 'mobile', '+919350000006'));
+    insert into public.payments (user_id, plan_id, razorpay_order_id, razorpay_payment_id, amount_paise, status, paid_at)
+      values (ex5, ex_plan, 'order_ex5a_' || ex_tag2, 'pay_ex5a_' || ex_tag2, 100, 'paid', now()) returning id into ex_pay;
+    insert into public.subscriptions (user_id, plan_id, payment_id, status, starts_at, ends_at)
+      values (ex5, ex_plan, ex_pay, 'active', now() - interval '1 day', now() + interval '10 days');
+    insert into public.payments (user_id, plan_id, razorpay_order_id, razorpay_payment_id, amount_paise, status, paid_at)
+      values (ex5, ex_plan2, 'order_ex5b_' || ex_tag2, 'pay_ex5b_' || ex_tag2, 100, 'paid', now()) returning id into ex_pay;
+    insert into public.subscriptions (user_id, plan_id, payment_id, status, starts_at, ends_at)
+      values (ex5, ex_plan2, ex_pay, 'cancelled', now() - interval '1 day', now() + interval '60 days');
+    insert into public.payments (user_id, plan_id, razorpay_order_id, razorpay_payment_id, amount_paise, status, paid_at)
+      values (ex5, ex_plan2, 'order_ex5c_' || ex_tag2, 'pay_ex5c_' || ex_tag2, 100, 'paid', now()) returning id into ex_pay;
+    insert into public.subscriptions (user_id, plan_id, payment_id, status, starts_at, ends_at)
+      values (ex5, ex_plan2, ex_pay, 'active', now() + interval '2 days', now() + interval '90 days');
+    if (select (plan_state || '|' || plan_name) from public.admin_students_matching(ex_tag2) where id = ex5)
+       is distinct from 'active|RLS export plan' then
+      raise exception 'FAIL: the current plan is not the active one when a cancelled or a future plan ends later (got %)',
+        (select (plan_state || '|' || plan_name) from public.admin_students_matching(ex_tag2) where id = ex5);
+    end if;
+    n := n + 1;
+
+    insert into public.payments (user_id, plan_id, razorpay_order_id, razorpay_payment_id, amount_paise, status, paid_at)
+      values (ex6, ex_plan, 'order_ex6a_' || ex_tag2, 'pay_ex6a_' || ex_tag2, 100, 'paid', now()) returning id into ex_pay;
+    -- The larger id is inserted first, so only a real tie-break (the smaller id) picks the other.
+    insert into public.subscriptions (id, user_id, plan_id, payment_id, status, starts_at, ends_at)
+      values ('ffffffff-ffff-4fff-8fff-ffffffffffff', ex6, ex_plan, ex_pay, 'active', date_trunc('second', now()) - interval '1 day', date_trunc('second', now()) + interval '20 days')
+      returning id into ex_sub1;
+    insert into public.payments (user_id, plan_id, razorpay_order_id, razorpay_payment_id, amount_paise, status, paid_at)
+      values (ex6, ex_plan2, 'order_ex6b_' || ex_tag2, 'pay_ex6b_' || ex_tag2, 100, 'paid', now()) returning id into ex_pay;
+    insert into public.subscriptions (id, user_id, plan_id, payment_id, status, starts_at, ends_at)
+      values ('00000000-0000-4000-8000-000000000000', ex6, ex_plan2, ex_pay, 'active', date_trunc('second', now()) - interval '1 day', date_trunc('second', now()) + interval '20 days')
+      returning id into ex_sub2;
+    select pl.name into ex_want
+      from public.subscriptions sb join public.plans pl on pl.id = sb.plan_id
+      where sb.id = least(ex_sub1, ex_sub2);
+    if (select plan_name from public.admin_students_matching(ex_tag2) where id = ex6) is distinct from ex_want then
+      raise exception 'FAIL: two plans that tie are not chosen by the earlier subscription id (wanted %)', ex_want;
+    end if;
+    n := n + 1;
 
     -- Bad filters are refused by the list and by the export (the matcher behind them is internal),
     -- not turned into an empty list.
