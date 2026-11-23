@@ -337,7 +337,7 @@ const copyright: LegalPageContent = {
     {
       heading: "Ownership",
       paragraphs: [
-        `The questions, answers, explanations, text, design, name, logo and software of ${platform} belong to [owner or licensor: to be provided] or are used with permission. [Client to confirm the owner and any licensed content.]`,
+        `The questions, answers, explanations, blog posts, text, design, name, logo and software of ${platform} belong to [owner or licensor: to be provided] or are used with permission. [Client to confirm the owner and any licensed content.]`,
         "All rights are reserved.",
       ],
     },
@@ -356,7 +356,7 @@ const copyright: LegalPageContent = {
     {
       heading: "Content from other sources",
       paragraphs: [
-        "[Client to confirm: whether any question or previous year paper comes from a third party, and the permission it is used under.]",
+        "[Client to confirm: whether any question, blog post or previous year paper comes from a third party, and the permission it is used under.]",
       ],
     },
     {

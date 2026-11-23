@@ -338,6 +338,9 @@ describe("About Us, the Cookie Policy and the Copyright and Intellectual Propert
     expect(copyright).toMatch(/intellectual property rights/i);
     expect(copyright).toMatch(/Your licence to use the content/);
     expect(copyright).toMatch(/automated tools/);
+    // The client's list puts blog posts (item 2) in this policy, in both places they matter.
+    expect(copyright).toMatch(/explanations, blog posts, text/);
+    expect(copyright).toMatch(/any question, blog post or previous year paper/);
     expect(copyright).toMatch(
       /When you report a question, you allow us to use what you wrote to check and correct it/,
     );
