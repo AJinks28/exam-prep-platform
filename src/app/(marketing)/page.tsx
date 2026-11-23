@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ChevronDown } from "lucide-react";
+import { PostCard } from "@/components/blog/post-card";
 import { Section } from "@/components/marketing/section";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -13,6 +14,7 @@ import {
 } from "@/components/ui/card";
 import {
   about,
+  blogSection,
   faq,
   finalCta,
   hero,
@@ -24,6 +26,7 @@ import {
 } from "@/content/home";
 import { getCurrentUser } from "@/lib/auth/require-user";
 import { formatDuration, formatRupees } from "@/lib/format";
+import { getLatestPosts } from "@/lib/blog/data";
 import { getActivePlans, getActiveSubjects } from "@/lib/marketing/data";
 
 export const metadata: Metadata = {
@@ -42,8 +45,15 @@ export default async function HomePage() {
       ? "/admin"
       : "/subscribe";
 
-  const [{ subjects, failed: subjectsFailed }, { plans, failed: plansFailed }] =
-    await Promise.all([getActiveSubjects(), getActivePlans()]);
+  const [
+    { subjects, failed: subjectsFailed },
+    { plans, failed: plansFailed },
+    { posts },
+  ] = await Promise.all([
+    getActiveSubjects(),
+    getActivePlans(),
+    getLatestPosts(3),
+  ]);
 
   return (
     <>
@@ -209,6 +219,25 @@ export default async function HomePage() {
           ))}
         </ul>
       </Section>
+
+      {posts.length > 0 ? (
+        <Section
+          id="blog"
+          title={blogSection.title}
+          description={blogSection.description}
+        >
+          <ul className="grid gap-4 md:grid-cols-3">
+            {posts.map((post) => (
+              <li key={post.id} className="min-w-0">
+                <PostCard post={post} headingLevel={3} />
+              </li>
+            ))}
+          </ul>
+          <Button asChild variant="outline" className="mt-6 h-11 md:h-8">
+            <Link href="/blog">{blogSection.cta}</Link>
+          </Button>
+        </Section>
+      ) : null}
 
       <Section id="faq" title={faq.title} tinted>
         <div className="max-w-3xl divide-y rounded-lg border">

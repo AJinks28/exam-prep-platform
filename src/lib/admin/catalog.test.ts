@@ -28,6 +28,14 @@ describe("slugify", () => {
     expect(slug.length).toBeLessThanOrEqual(60);
     expect(slug.endsWith("-")).toBe(false);
   });
+
+  it("keeps more when a longer limit is asked for, and still never ends with a dash", () => {
+    const title = `${"word ".repeat(30)}end`;
+    expect(slugify(title).length).toBeLessThanOrEqual(60);
+    expect(slugify(title, 100).length).toBeGreaterThan(60);
+    expect(slugify(title, 100).length).toBeLessThanOrEqual(100);
+    expect(slugify(`${"a".repeat(99)} b`, 100).endsWith("-")).toBe(false);
+  });
 });
 
 describe("moveId", () => {

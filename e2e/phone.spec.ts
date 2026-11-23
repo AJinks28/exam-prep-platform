@@ -54,6 +54,8 @@ test.describe("every page fits a phone", () => {
   let practiceUrl = "";
   let attemptUrl = "";
   let resultsUrl = "";
+  let postId = "";
+  let postSlug = "";
 
   async function check(on: Page, pattern: string, path: string) {
     for (const width of WIDTHS) {
@@ -73,6 +75,31 @@ test.describe("every page fits a phone", () => {
     admin = adminClient();
     world = await createWorld(admin, 6);
     testRow = await createTest(admin, world, { questionCount: 3, minutes: 10 });
+    // A published blog post whose title, summary, text and table are long unbroken words
+    // (DEC-78): a title of one long word once pushed the homepage 745 px wide.
+    postSlug = `e2e-${world.tag}-phone`;
+    const post = await admin
+      .from("blog_posts")
+      .insert({
+        title: `E2E ${world.tag} ${LONG_STEM_WORD.repeat(3)}`,
+        slug: postSlug,
+        summary: `Summary ${LONG_OPTION_WORD.repeat(3)}`,
+        body: [
+          `## Heading ${LONG_STEM_WORD.repeat(3)}`,
+          "",
+          LONG_OPTION_WORD.repeat(8),
+          "",
+          "| a | b | c |",
+          "| --- | --- | --- |",
+          `| ${LONG_OPTION_WORD.repeat(2)} | ${LONG_STEM_WORD.repeat(2)} | x |`,
+        ].join("\n"),
+        is_published: true,
+        published_at: "2099-01-01T00:00:00Z",
+      })
+      .select("id")
+      .single();
+    if (post.error) throw new Error(`creating a post: ${post.error.code}`);
+    postId = post.data.id;
     // A long, unbroken word in every stem and in option A: the usual way a page is pushed
     // wide. Every question has it, so whichever ones a session draws, it is shown.
     for (const question of world.questions) {
@@ -137,6 +164,14 @@ test.describe("every page fits a phone", () => {
       async () => student && (await deleteUser(admin, student.id)),
       async () => adminUser && (await deleteUser(admin, adminUser.id)),
       async () => resetUser && (await deleteUser(admin, resetUser.id)),
+      async () => {
+        if (!world) return;
+        const { error } = await admin
+          .from("blog_posts")
+          .delete()
+          .like("title", `E2E ${world.tag}%`);
+        if (error) throw new Error(`deleting the post: ${error.code}`);
+      },
       async () => world && (await deleteWorld(admin, world.subjectId)),
     ]);
   });
@@ -158,6 +193,8 @@ test.describe("every page fits a phone", () => {
     ]) {
       await check(visitor, `(marketing)/${name}`, `/${name}`);
     }
+    await check(visitor, "(marketing)/blog", "/blog");
+    await check(visitor, "(marketing)/blog/[slug]", `/blog/${postSlug}`);
   });
 
   test("the register form with every error showing", async () => {
@@ -282,6 +319,9 @@ test.describe("every page fits a phone", () => {
     await check(adminPage, "admin/students", "/admin/students");
     await check(adminPage, "admin/subscriptions", "/admin/subscriptions");
     await check(adminPage, "admin/reports", "/admin/reports");
+    await check(adminPage, "admin/blogs", "/admin/blogs");
+    await check(adminPage, "admin/blogs/new", "/admin/blogs/new");
+    await check(adminPage, "admin/blogs/[id]", `/admin/blogs/${postId}`);
   });
 
   test("the question form on the edit page, and the open admin menu, fit a phone", async () => {

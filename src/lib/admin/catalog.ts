@@ -3,14 +3,15 @@
 
 // URL-safe identifier from a subject name. Accents are dropped ("Café" -> "cafe");
 // a name with no Latin letters or digits gives "" and is rejected by validation.
-export function slugify(name: string): string {
+// `max` is 60 for subjects and chapters; a blog post's longer title keeps more words (DEC-78).
+export function slugify(name: string, max = 60): string {
   return name
     .normalize("NFKD")
     .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "")
-    .slice(0, 60)
+    .slice(0, max)
     .replace(/-+$/g, "");
 }
 
