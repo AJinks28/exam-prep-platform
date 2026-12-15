@@ -1,8 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
   canPublish,
+  isPaper,
   matchFilters,
+  newestPaperFirst,
+  PREVIOUS_YEAR_LABEL,
   publishBlockedMessage,
+  testKindLabel,
   type TestScope,
 } from "@/lib/admin/test-rules";
 
@@ -92,5 +96,57 @@ describe("matchFilters", () => {
     expect(
       matchFilters(scope({ testType: "subject", subjectId: null })),
     ).toBeNull();
+  });
+});
+
+// A previous year paper is a chapter test on a chapter of the previous-year subject
+// (DEC-81).
+describe("isPaper", () => {
+  const paperSubject = { is_previous_year: true };
+  const subject = { is_previous_year: false };
+
+  it("is a chapter test of the previous-year subject, and nothing else", () => {
+    expect(isPaper({ test_type: "chapter", subjects: paperSubject })).toBe(
+      true,
+    );
+    expect(isPaper({ test_type: "chapter", subjects: subject })).toBe(false);
+    // The start function draws nothing for these two, and they are not papers.
+    expect(isPaper({ test_type: "subject", subjects: paperSubject })).toBe(
+      false,
+    );
+    expect(isPaper({ test_type: "mock", subjects: paperSubject })).toBe(false);
+    expect(isPaper({ test_type: "mock", subjects: null })).toBe(false);
+  });
+});
+
+describe("testKindLabel", () => {
+  it("names a paper as a paper and every other test by its type", () => {
+    expect(testKindLabel("chapter", true)).toBe(PREVIOUS_YEAR_LABEL);
+    expect(testKindLabel("chapter", false)).toBe("Chapter test");
+    expect(testKindLabel("subject", false)).toBe("Subject test");
+    expect(testKindLabel("mock", false)).toBe("Mock test");
+  });
+});
+
+describe("newestPaperFirst", () => {
+  it("orders the papers by the year in their title, newest first", () => {
+    const papers = ["GPAT 1999", "GPAT 2021", "GPAT 1988", "GPAT 2010"].map(
+      (title) => ({ title }),
+    );
+    expect(newestPaperFirst(papers).map((p) => p.title)).toEqual([
+      "GPAT 2021",
+      "GPAT 2010",
+      "GPAT 1999",
+      "GPAT 1988",
+    ]);
+  });
+
+  it("reads the numbers as numbers and leaves the list it was given alone", () => {
+    const papers = [{ title: "Paper 9" }, { title: "Paper 10" }];
+    expect(newestPaperFirst(papers).map((p) => p.title)).toEqual([
+      "Paper 10",
+      "Paper 9",
+    ]);
+    expect(papers.map((p) => p.title)).toEqual(["Paper 9", "Paper 10"]);
   });
 });

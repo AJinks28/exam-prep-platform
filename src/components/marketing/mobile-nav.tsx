@@ -53,7 +53,7 @@ export function MobileNav({ links }: MobileNavProps) {
         <nav
           id="mobile-nav"
           aria-label="Sections"
-          className="bg-background absolute inset-x-0 top-14 border-b shadow-sm"
+          className="bg-background absolute inset-x-0 top-16 border-b shadow-sm"
         >
           <ul className="mx-auto max-w-6xl px-4 py-2">
             {links.map((link) => (

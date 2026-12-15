@@ -11,6 +11,8 @@ export async function getActiveSubjects() {
     .from("subjects")
     .select("id, name, slug, description")
     .eq("is_active", true)
+    // The previous-year subject holds papers, not a subject to study (DEC-81).
+    .eq("is_previous_year", false)
     .order("display_order")
     .order("name");
   if (error) console.error("[home:subjects]", error.code ?? "unknown");

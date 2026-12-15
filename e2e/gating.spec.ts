@@ -237,7 +237,6 @@ test.describe("subscription gating", () => {
       await page
         .getByLabel("Subject", { exact: true })
         .selectOption({ label: world.subjectName });
-      await page.getByLabel("Number of questions").fill("2");
       await apply(
         DENIED["a plan that ended by its date (the flag still says active)"],
       );

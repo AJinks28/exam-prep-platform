@@ -4,25 +4,28 @@ import { useState, useTransition, type FormEvent } from "react";
 import { startPractice } from "@/app/(student)/practice/actions";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
 import { CONNECTION_ERROR, isRedirectError } from "@/lib/client-errors";
-import {
-  DEFAULT_QUESTION_COUNT,
-  MAX_QUESTION_COUNT,
-} from "@/lib/practice/rules";
 
 type Props = {
   subjects: readonly { id: string; name: string }[];
   chapters: readonly { id: string; subjectId: string; name: string }[];
+  // Free practice (DEC-87): a student without a plan practises one free chapter, so a
+  // chapter must be chosen and "All chapters" is not offered.
+  requireChapter?: boolean;
 };
 
-// Subject, chapter or neither (random), difficulty and how many questions
-// (section 11.2). Submitted with startTransition so the form is not reset when
+// A subject, a chapter of it or all its chapters, and a difficulty (section 11.2,
+// DEC-84): the session is every question that matches, in a random order. Submitted with startTransition so the form is not reset when
 // something is refused: the choices stay as they were.
-export function StartPracticeForm({ subjects, chapters }: Props) {
+export function StartPracticeForm({
+  subjects,
+  chapters,
+  requireChapter = false,
+}: Props) {
   const [subjectId, setSubjectId] = useState("");
+  const [chapterId, setChapterId] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   const chaptersOfSubject = chapters.filter((c) => c.subjectId === subjectId);
@@ -51,9 +54,12 @@ export function StartPracticeForm({ subjects, chapters }: Props) {
           id="practice-subject"
           name="subjectId"
           value={subjectId}
-          onChange={(event) => setSubjectId(event.target.value)}
+          onChange={(event) => {
+            setSubjectId(event.target.value);
+            setChapterId("");
+          }}
         >
-          <option value="">All subjects (random)</option>
+          <option value="">Choose a subject</option>
           {subjects.map((subject) => (
             <option key={subject.id} value={subject.id}>
               {subject.name}
@@ -69,11 +75,16 @@ export function StartPracticeForm({ subjects, chapters }: Props) {
           key={subjectId}
           id="practice-chapter"
           name="chapterId"
-          defaultValue=""
+          value={chapterId}
+          onChange={(event) => setChapterId(event.target.value)}
           disabled={subjectId === ""}
         >
           <option value="">
-            {subjectId === "" ? "Choose a subject first" : "All chapters"}
+            {subjectId === ""
+              ? "Choose a subject first"
+              : requireChapter
+                ? "Choose a chapter"
+                : "All chapters"}
           </option>
           {chaptersOfSubject.map((chapter) => (
             <option key={chapter.id} value={chapter.id}>
@@ -93,22 +104,10 @@ export function StartPracticeForm({ subjects, chapters }: Props) {
         </Select>
       </div>
 
-      <div className="space-y-2">
-        <Label htmlFor="practice-count">Number of questions</Label>
-        <Input
-          id="practice-count"
-          name="count"
-          type="number"
-          inputMode="numeric"
-          min={1}
-          max={MAX_QUESTION_COUNT}
-          defaultValue={DEFAULT_QUESTION_COUNT}
-          className="h-11 md:h-8"
-        />
-        <p className="text-muted-foreground text-xs">
-          1 to {MAX_QUESTION_COUNT}. If fewer questions match, you get those.
-        </p>
-      </div>
+      <p className="text-muted-foreground text-xs">
+        You get every question of the subject or chapter you choose, in a random
+        order. You can finish the session whenever you like.
+      </p>
 
       {error ? (
         <Alert variant="destructive">
@@ -116,7 +115,13 @@ export function StartPracticeForm({ subjects, chapters }: Props) {
         </Alert>
       ) : null}
 
-      <Button type="submit" disabled={pending} className="max-md:h-11">
+      <Button
+        type="submit"
+        disabled={
+          pending || subjectId === "" || (requireChapter && chapterId === "")
+        }
+        className="max-md:h-11"
+      >
         {pending ? "Starting..." : "Start practice"}
       </Button>
     </form>

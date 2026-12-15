@@ -12,6 +12,7 @@ import {
   deleteSubject,
   moveChapter,
   setChapterActive,
+  setChapterFree,
   setSubjectActive,
   updateChapter,
   updateSubject,
@@ -38,7 +39,7 @@ export default async function SubjectPage(
 
   const { data: chapters, error: chaptersError } = await supabase
     .from("chapters")
-    .select("id, name, is_active, questions(count)")
+    .select("id, name, is_active, is_free, questions(count)")
     .eq("subject_id", subjectId)
     .order("display_order")
     .order("created_at")
@@ -122,6 +123,11 @@ export default async function SubjectPage(
                         Inactive
                       </span>
                     )}
+                    {chapter.is_free ? (
+                      <span className="bg-brand-amber text-foreground rounded px-1.5 py-0.5 text-xs font-medium">
+                        Free
+                      </span>
+                    ) : null}
                   </div>
                   <CatalogForm
                     inline
@@ -158,6 +164,15 @@ export default async function SubjectPage(
                       label="Down"
                       ariaLabel={`Move ${chapter.name} down`}
                       disabled={index === chapters.length - 1}
+                    />
+                    <RowAction
+                      action={setChapterFree}
+                      fields={{
+                        id: chapter.id,
+                        free: chapter.is_free ? "false" : "true",
+                      }}
+                      label={chapter.is_free ? "Make paid" : "Make free"}
+                      ariaLabel={`${chapter.is_free ? "Make paid" : "Make free"} ${chapter.name}`}
                     />
                     <RowAction
                       action={setChapterActive}

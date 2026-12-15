@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   adminDashboardSchema,
   attemptsText,
+  averageMarksText,
   formatSeconds,
-  percentText,
   TEST_LIMIT,
   testsCapNote,
 } from "@/lib/admin/dashboard";
@@ -37,19 +37,34 @@ describe("formatSeconds", () => {
   });
 });
 
-describe("percentText", () => {
-  it("shows one decimal and drops a trailing .0", () => {
-    expect(percentText(66.7)).toBe("66.7%");
-    expect(percentText(75)).toBe("75%");
-    expect(percentText(75.0)).toBe("75%");
-    expect(percentText(0)).toBe("0%");
-    expect(percentText(100)).toBe("100%");
-    expect(percentText(33.333333)).toBe("33.3%");
+describe("averageMarksText", () => {
+  it("applies the GPAT rule to the average counts: +4, -1, out of 4 a question", () => {
+    // 60 right and 27.5 wrong of 125: 240 - 27.5 = 212.5 of 500.
+    expect(averageMarksText(60, 27.5, 125)).toBe("212.5 of 500");
+    expect(averageMarksText(125, 0, 125)).toBe("500 of 500");
+    expect(averageMarksText(0, 0, 125)).toBe("0 of 500");
+  });
+
+  it("is the mean of the attempts' marks, not of their percentages", () => {
+    // Three attempts of a 3-question test: 2 right 1 wrong (7), 1 right 1 wrong (3),
+    // 0 right 2 wrong (-2). The mean is 8 / 3 = 2.7 of 12.
+    expect(averageMarksText(1, 4 / 3, 3)).toBe("2.7 of 12");
+  });
+
+  it("can be negative, and counts a wrong answer against the marks", () => {
+    expect(averageMarksText(0, 10, 125)).toBe("-10 of 500");
+    expect(averageMarksText(10, 0, 125)).not.toBe(averageMarksText(10, 5, 125));
+  });
+
+  it("shows one decimal, drops a trailing .0 and groups thousands", () => {
+    expect(averageMarksText(1.3333, 0, 3)).toBe("5.3 of 12");
+    expect(averageMarksText(300, 0, 300.5)).toBe("1,200 of 1,202");
   });
 
   it("shows a dash when there is nothing to average", () => {
-    expect(percentText(null)).toBe("-");
-    expect(percentText(Number.NaN)).toBe("-");
+    expect(averageMarksText(null, null, null)).toBe("-");
+    expect(averageMarksText(1, null, 3)).toBe("-");
+    expect(averageMarksText(Number.NaN, 0, 3)).toBe("-");
   });
 });
 
@@ -60,7 +75,9 @@ describe("adminDashboardSchema", () => {
     is_published: true,
     attempts: 4,
     timed_out: 1,
-    avg_score_percent: 66.7,
+    avg_correct: 60,
+    avg_incorrect: 27.5,
+    avg_questions: 125,
     avg_seconds: 750,
   };
   const stats = {
@@ -84,7 +101,9 @@ describe("adminDashboardSchema", () => {
             ...test,
             attempts: 0,
             timed_out: 0,
-            avg_score_percent: null,
+            avg_correct: null,
+            avg_incorrect: null,
+            avg_questions: null,
             avg_seconds: null,
           },
         ],
@@ -116,6 +135,12 @@ describe("adminDashboardSchema", () => {
       { ...stats, tests: [{ ...test, id: "x" }] },
       { ...stats, tests: [{ ...test, attempts: undefined }] },
       { ...stats, tests: [{ ...test, avg_seconds: "750" }] },
+      { ...stats, tests: [{ ...test, avg_correct: undefined }] },
+      { ...stats, tests: [{ ...test, avg_incorrect: -1 }] },
+      {
+        ...stats,
+        tests: [{ ...test, avg_score_percent: 66.7, avg_questions: undefined }],
+      },
       { ...stats, paid_students: undefined },
     ]) {
       expect(adminDashboardSchema.safeParse(bad).success).toBe(false);

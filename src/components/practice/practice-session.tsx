@@ -22,7 +22,8 @@ import { cn } from "@/lib/utils";
 type SessionQuestion = {
   id: string;
   stem: string;
-  difficulty: string;
+  // Null for a previous year question; practice never draws one (DEC-81).
+  difficulty: string | null;
   options: { key: string; text: string }[];
 };
 
@@ -126,7 +127,7 @@ export function PracticeSession({
   }
 
   return (
-    <div className="max-w-2xl space-y-5">
+    <div data-wide className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
         <h1 className="text-lg font-semibold">
           Question {index + 1} of {questions.length}
@@ -137,210 +138,226 @@ export function PracticeSession({
         </span>
       </div>
 
-      <nav aria-label="Questions" className="flex flex-wrap gap-2">
-        {questions.map((q, i) => {
-          const state = answerState({
-            selected: reveals[q.id]?.selected ?? null,
-            isCorrect: reveals[q.id]?.isCorrect ?? null,
-          });
-          return (
-            <button
-              key={q.id}
-              type="button"
-              onClick={() => goTo(i)}
-              disabled={pending}
-              aria-label={`Question ${i + 1}, ${stateLabel[state]}`}
-              aria-current={i === index ? "step" : undefined}
-              className={cn(
-                "size-11 rounded-md border text-sm md:size-9",
-                i === index && "ring-ring ring-2",
-                state === "correct" &&
-                  "border-green-600 bg-green-100 text-green-900 dark:bg-green-950 dark:text-green-200",
-                state === "incorrect" &&
-                  "border-red-600 bg-red-100 text-red-900 dark:bg-red-950 dark:text-red-200",
-              )}
-            >
-              {i + 1}
-            </button>
-          );
-        })}
-      </nav>
-
-      <section
-        aria-labelledby="question-text"
-        className="space-y-4 rounded-lg border p-4"
-      >
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="text-muted-foreground text-xs capitalize">
-            {question.difficulty}
-          </p>
-          <div className="flex flex-wrap items-start gap-2">
-            <BookmarkButton
-              key={question.id}
-              questionId={question.id}
-              initialSaved={bookmarks.has(question.id)}
-              onChange={(saved) =>
-                setBookmarks((current) => {
-                  const next = new Set(current);
-                  if (saved) next.add(question.id);
-                  else next.delete(question.id);
-                  return next;
-                })
-              }
-            />
-            <ReportButton
-              key={`report-${question.id}`}
-              questionId={question.id}
-              initialReported={reported.has(question.id)}
-              onReported={() =>
-                setReported((current) => new Set(current).add(question.id))
-              }
-            />
-          </div>
-        </div>
-        <p id="question-text" className="break-words whitespace-pre-line">
-          {question.stem}
-        </p>
-
-        {/* min-w-0: a fieldset is as wide as its content unless told otherwise, so one long
-            unbroken word would push the whole page sideways. */}
-        <fieldset
-          className="min-w-0 space-y-2"
-          disabled={Boolean(reveal) || pending}
+      {/* On a wide screen the list of questions is a narrow column on the left of the
+          question, as in a test, and the page uses its whole width (the owner's
+          instructions of 2026-12-15, DEC-84 and DEC-86); below the lg width it stays
+          above it. A session can hold a whole subject, so
+          the column scrolls on its own. */}
+      <div className="space-y-5 lg:grid lg:grid-cols-[19.5rem_minmax(0,1fr)] lg:items-start lg:gap-6 lg:space-y-0">
+        <nav
+          aria-label="Questions"
+          className="bg-card flex max-h-44 flex-wrap content-start gap-1.5 overflow-y-auto rounded-xl border p-4 lg:sticky lg:top-20 lg:grid lg:max-h-[calc(100svh-7rem)] lg:grid-cols-7"
         >
-          <legend className="sr-only">Options</legend>
-          {question.options.map((option) => {
-            const selected = reveal
-              ? reveal.selected === option.key
-              : choice === option.key;
-            const isRight = reveal?.correctOption === option.key;
-            const isWrongPick = reveal && selected && !reveal.isCorrect;
+          {questions.map((q, i) => {
+            const state = answerState({
+              selected: reveals[q.id]?.selected ?? null,
+              isCorrect: reveals[q.id]?.isCorrect ?? null,
+            });
             return (
-              <label
-                key={option.key}
+              <button
+                key={q.id}
+                type="button"
+                onClick={() => goTo(i)}
+                disabled={pending}
+                aria-label={`Question ${i + 1}, ${stateLabel[state]}`}
+                aria-current={i === index ? "step" : undefined}
                 className={cn(
-                  "flex min-h-11 cursor-pointer items-start gap-3 rounded-md border p-3 text-sm",
-                  selected && !reveal && "border-foreground",
-                  isRight &&
-                    "border-green-600 bg-green-50 dark:bg-green-950/40",
-                  isWrongPick && "border-red-600 bg-red-50 dark:bg-red-950/40",
+                  "size-9 rounded-md border text-xs font-medium lg:size-8",
+                  i === index && "outline-primary outline-2 outline-offset-1",
+                  state === "correct" &&
+                    "border-green-600 bg-green-100 text-green-900 dark:bg-green-950 dark:text-green-200",
+                  state === "incorrect" &&
+                    "border-red-600 bg-red-100 text-red-900 dark:bg-red-950 dark:text-red-200",
                 )}
               >
-                <input
-                  type="radio"
-                  name={`question-${question.id}`}
-                  value={option.key}
-                  checked={selected}
-                  onChange={() => setChoice(option.key)}
-                  className="mt-0.5 size-4"
-                />
-                <span className="min-w-0 flex-1 break-words">
-                  <span className="font-medium">{option.key}.</span>{" "}
-                  {option.text}
-                  {isRight ? (
-                    <span className="ml-2 font-medium text-green-800 dark:text-green-300">
-                      Correct answer
-                    </span>
-                  ) : null}
-                  {isWrongPick ? (
-                    <span className="ml-2 font-medium text-red-800 dark:text-red-300">
-                      Your answer
-                    </span>
-                  ) : null}
-                </span>
-              </label>
+                {i + 1}
+              </button>
             );
           })}
-        </fieldset>
+        </nav>
 
-        {reveal ? (
-          <div
-            className="space-y-2 rounded-md bg-muted p-3 text-sm"
-            role="status"
+        <div className="min-w-0 space-y-5">
+          <section
+            aria-labelledby="question-text"
+            className="bg-card space-y-5 rounded-xl border p-4 sm:p-6"
           >
-            <p className="font-medium">
-              {reveal.isCorrect
-                ? "Correct."
-                : `Not quite. The correct answer is ${reveal.correctOption}.`}
-            </p>
-            <p className="break-words whitespace-pre-line">
-              {reveal.explanation}
-            </p>
-            {keyChangedSince(reveal) ? (
-              <p className="text-muted-foreground">
-                The answer key for this question was corrected after you
-                answered. Your score for this session was not changed.
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-muted-foreground text-xs capitalize">
+                {question.difficulty}
               </p>
+              <div className="flex flex-wrap items-start gap-2">
+                <BookmarkButton
+                  key={question.id}
+                  questionId={question.id}
+                  initialSaved={bookmarks.has(question.id)}
+                  onChange={(saved) =>
+                    setBookmarks((current) => {
+                      const next = new Set(current);
+                      if (saved) next.add(question.id);
+                      else next.delete(question.id);
+                      return next;
+                    })
+                  }
+                />
+                <ReportButton
+                  key={`report-${question.id}`}
+                  questionId={question.id}
+                  initialReported={reported.has(question.id)}
+                  onReported={() =>
+                    setReported((current) => new Set(current).add(question.id))
+                  }
+                />
+              </div>
+            </div>
+            <p
+              id="question-text"
+              className="text-base font-medium break-words whitespace-pre-line sm:text-lg"
+            >
+              {question.stem}
+            </p>
+
+            {/* min-w-0: a fieldset is as wide as its content unless told otherwise, so one long
+            unbroken word would push the whole page sideways. */}
+            <fieldset
+              className="min-w-0 space-y-2"
+              disabled={Boolean(reveal) || pending}
+            >
+              <legend className="sr-only">Options</legend>
+              {question.options.map((option) => {
+                const selected = reveal
+                  ? reveal.selected === option.key
+                  : choice === option.key;
+                const isRight = reveal?.correctOption === option.key;
+                const isWrongPick = reveal && selected && !reveal.isCorrect;
+                return (
+                  <label
+                    key={option.key}
+                    className={cn(
+                      "flex min-h-11 cursor-pointer items-start gap-3 rounded-md border p-3 text-sm",
+                      selected && !reveal && "border-foreground",
+                      isRight &&
+                        "border-green-600 bg-green-50 dark:bg-green-950/40",
+                      isWrongPick &&
+                        "border-red-600 bg-red-50 dark:bg-red-950/40",
+                    )}
+                  >
+                    <input
+                      type="radio"
+                      name={`question-${question.id}`}
+                      value={option.key}
+                      checked={selected}
+                      onChange={() => setChoice(option.key)}
+                      className="mt-0.5 size-4"
+                    />
+                    <span className="min-w-0 flex-1 break-words">
+                      <span className="font-medium">{option.key}.</span>{" "}
+                      {option.text}
+                      {isRight ? (
+                        <span className="ml-2 font-medium text-green-800 dark:text-green-300">
+                          Correct answer
+                        </span>
+                      ) : null}
+                      {isWrongPick ? (
+                        <span className="ml-2 font-medium text-red-800 dark:text-red-300">
+                          Your answer
+                        </span>
+                      ) : null}
+                    </span>
+                  </label>
+                );
+              })}
+            </fieldset>
+
+            {reveal ? (
+              <div
+                className="space-y-2 rounded-md bg-muted p-3 text-sm"
+                role="status"
+              >
+                <p className="font-medium">
+                  {reveal.isCorrect
+                    ? "Correct."
+                    : `Not quite. The correct answer is ${reveal.correctOption}.`}
+                </p>
+                <p className="break-words whitespace-pre-line">
+                  {reveal.explanation}
+                </p>
+                {keyChangedSince(reveal) ? (
+                  <p className="text-muted-foreground">
+                    The answer key for this question was corrected after you
+                    answered. Your score for this session was not changed.
+                  </p>
+                ) : null}
+              </div>
+            ) : (
+              <Button
+                onClick={check}
+                disabled={!choice || pending}
+                className="max-md:h-11"
+              >
+                {pending ? "Checking..." : "Check"}
+              </Button>
+            )}
+
+            {error ? (
+              <Alert variant="destructive">
+                <AlertDescription>{error}</AlertDescription>
+              </Alert>
             ) : null}
-          </div>
-        ) : (
-          <Button
-            onClick={check}
-            disabled={!choice || pending}
-            className="max-md:h-11"
-          >
-            {pending ? "Checking..." : "Check"}
-          </Button>
-        )}
+          </section>
 
-        {error ? (
-          <Alert variant="destructive">
-            <AlertDescription>{error}</AlertDescription>
-          </Alert>
-        ) : null}
-      </section>
-
-      <div className="flex flex-wrap items-center gap-2">
-        <Button
-          variant="outline"
-          onClick={() => goTo(index - 1)}
-          disabled={index === 0 || pending}
-          className="max-md:h-11"
-        >
-          Previous
-        </Button>
-        <Button
-          variant="outline"
-          onClick={() => goTo(index + 1)}
-          disabled={index === questions.length - 1 || pending}
-          className="max-md:h-11"
-        >
-          {reveal ? "Next" : "Skip"}
-        </Button>
-        <Button
-          variant="ghost"
-          onClick={() => setConfirmingFinish(true)}
-          disabled={pending}
-          className="ml-auto max-md:h-11"
-        >
-          Finish session
-        </Button>
-      </div>
-
-      {confirmingFinish ? (
-        <div
-          className="space-y-3 rounded-lg border p-4 text-sm"
-          role="alertdialog"
-          aria-label="Finish the session"
-        >
-          <p>
-            {unansweredCount === 0
-              ? "You have answered every question."
-              : `${unansweredCount} question${unansweredCount === 1 ? " is" : "s are"} not answered and will count as skipped.`}{" "}
-            Finish the session and see your summary?
-          </p>
-          <div className="flex flex-wrap gap-2">
-            <FinishButton attemptId={attemptId} label="Yes, finish" />
+          <div className="flex flex-wrap items-center gap-2">
             <Button
               variant="outline"
-              onClick={() => setConfirmingFinish(false)}
+              onClick={() => goTo(index - 1)}
+              disabled={index === 0 || pending}
               className="max-md:h-11"
             >
-              Keep practicing
+              Previous
+            </Button>
+            <Button
+              variant="outline"
+              onClick={() => goTo(index + 1)}
+              disabled={index === questions.length - 1 || pending}
+              className="max-md:h-11"
+            >
+              {reveal ? "Next" : "Skip"}
+            </Button>
+            <Button
+              variant="ghost"
+              onClick={() => setConfirmingFinish(true)}
+              disabled={pending}
+              className="ml-auto max-md:h-11"
+            >
+              Finish session
             </Button>
           </div>
+
+          {confirmingFinish ? (
+            <div
+              className="space-y-3 rounded-lg border p-4 text-sm"
+              role="alertdialog"
+              aria-label="Finish the session"
+            >
+              <p>
+                {unansweredCount === 0
+                  ? "You have answered every question."
+                  : `${unansweredCount} question${unansweredCount === 1 ? " is" : "s are"} not answered and will count as skipped.`}{" "}
+                Finish the session and see your summary?
+              </p>
+              <div className="flex flex-wrap gap-2">
+                <FinishButton attemptId={attemptId} label="Yes, finish" />
+                <Button
+                  variant="outline"
+                  onClick={() => setConfirmingFinish(false)}
+                  className="max-md:h-11"
+                >
+                  Keep practicing
+                </Button>
+              </div>
+            </div>
+          ) : null}
         </div>
-      ) : null}
+      </div>
     </div>
   );
 }

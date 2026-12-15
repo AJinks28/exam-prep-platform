@@ -25,7 +25,7 @@ export default async function QuestionsPage(
   const params = parseListParams(await props.searchParams);
 
   const supabase = await createClient();
-  const { subjects, chapters } = await loadCatalogOptions(supabase);
+  const { subjects, chapters } = await loadCatalogOptions(supabase, "include");
 
   const { from, to } = pageRange(params.page);
   let query = supabase
@@ -197,7 +197,9 @@ export default async function QuestionsPage(
                 <span>
                   {question.subjects?.name} / {question.chapters?.name}
                 </span>
-                <span className="capitalize">{question.difficulty}</span>
+                <span className="capitalize">
+                  {question.difficulty ?? "No difficulty"}
+                </span>
                 <span
                   className={
                     question.status === "published"

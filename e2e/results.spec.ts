@@ -127,7 +127,6 @@ test.describe("practice start modes, results and the dashboard", () => {
         .getByLabel("Difficulty", { exact: true })
         .selectOption(options.difficulty);
     }
-    await page.getByLabel("Number of questions").fill(String(options.count));
     await page.getByRole("button", { name: "Start practice" }).click();
   }
 
@@ -187,14 +186,27 @@ test.describe("practice start modes, results and the dashboard", () => {
       expect(await latestAttempt(admin, student.id)).toBeNull();
     });
 
-    test("at random: exactly the number asked, each question once, in positions 1 to n", async () => {
-      await startPractice({ subject: "random", count: 3 });
+    test("a subject alone: every published question of the subject, each once, in positions 1 to n (DEC-84)", async () => {
+      await startPractice({ count: 0 });
       await expect(page).toHaveURL(/\/practice\/[0-9a-f-]{36}$/);
       const attempt = await latestAttempt(admin, student.id);
       const rows = await attemptRows(admin, attempt?.id as string);
-      expect(rows.map((row) => row.position)).toEqual([1, 2, 3]);
-      expect(new Set(rows.map((row) => row.question_id)).size).toBe(3);
-      expect(attempt?.total_questions).toBe(3);
+      // Chapter A's six and chapter B's two published questions; not B's draft.
+      const expected =
+        world.questions.length +
+        bQuestions.filter((question) => question.status === "published").length;
+      expect(rows.map((row) => row.position)).toEqual(
+        Array.from({ length: expected }, (_, index) => index + 1),
+      );
+      expect(new Set(rows.map((row) => row.question_id)).size).toBe(expected);
+      expect(attempt?.total_questions).toBe(expected);
+    });
+
+    test("without a subject nothing can be started", async () => {
+      await page.goto("/practice");
+      await expect(
+        page.getByRole("button", { name: "Start practice" }),
+      ).toBeDisabled();
     });
   });
 

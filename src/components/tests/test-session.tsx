@@ -322,10 +322,10 @@ export function TestSession({
   const warning = remaining === null ? "none" : timeWarning(remaining);
 
   return (
-    <div className="space-y-5">
+    <div data-wide className="space-y-5">
       <div className="bg-background/95 sticky top-0 z-30 flex md:top-14 flex-wrap items-center justify-between gap-3 border-b py-2 backdrop-blur">
         <h1 className="min-w-0 truncate text-lg font-semibold">{title}</h1>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <span
             className="text-muted-foreground text-xs"
             role="status"
@@ -350,6 +350,13 @@ export function TestSession({
           >
             {remaining === null ? "--:--" : formatClock(remaining)}
           </span>
+          <Button
+            onClick={() => setConfirming(true)}
+            disabled={confirming}
+            className="max-md:h-11"
+          >
+            Submit test
+          </Button>
         </div>
       </div>
       <p className="sr-only" aria-live="assertive">
@@ -377,120 +384,9 @@ export function TestSession({
         </Alert>
       ) : null}
 
-      <section aria-labelledby="question" className="space-y-4">
-        <p
-          id="question"
-          aria-live="polite"
-          className="text-muted-foreground text-sm"
-        >
-          Question {index + 1} of {questions.length}
-        </p>
-        <p className="font-medium break-words whitespace-pre-line">
-          {question.stem}
-        </p>
-        {/* min-w-0: see the practice session; a fieldset grows with an unbroken word. */}
-        <fieldset className="min-w-0 space-y-2">
-          <legend className="sr-only">Options</legend>
-          {question.options.map((option) => (
-            <label
-              key={option.key}
-              className={cn(
-                "flex min-h-11 cursor-pointer items-start gap-3 rounded-lg border p-3 text-sm",
-                current.selected === option.key && "border-foreground bg-muted",
-              )}
-            >
-              <input
-                type="radio"
-                name={`q-${question.id}`}
-                value={option.key}
-                checked={current.selected === option.key}
-                onChange={() => change(question.id, { selected: option.key })}
-                className="mt-0.5 size-4"
-              />
-              <span className="min-w-0 break-words">
-                <span className="font-medium">{option.key}.</span> {option.text}
-              </span>
-            </label>
-          ))}
-        </fieldset>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
-            variant="outline"
-            className="max-md:h-11"
-            disabled={index === 0}
-            onClick={() => go(index - 1)}
-          >
-            Previous
-          </Button>
-          <Button
-            variant="outline"
-            className="max-md:h-11"
-            disabled={index === questions.length - 1}
-            onClick={() => go(index + 1)}
-          >
-            {current.selected === null ? "Skip" : "Next"}
-          </Button>
-          <Button
-            variant="outline"
-            className="max-md:h-11"
-            aria-pressed={current.marked}
-            onClick={() => change(question.id, { marked: !current.marked })}
-          >
-            {current.marked ? "Unmark review" : "Mark for review"}
-          </Button>
-          <Button
-            variant="ghost"
-            className="max-md:h-11"
-            disabled={current.selected === null}
-            onClick={() => change(question.id, { selected: null })}
-          >
-            Clear answer
-          </Button>
-        </div>
-      </section>
-
-      <section aria-labelledby="navigator" className="space-y-3">
-        <h2 id="navigator" className="text-sm font-medium">
-          Questions
-        </h2>
-        <ol className="flex flex-wrap gap-2">
-          {questions.map((q, i) => (
-            <li key={q.id}>
-              <button
-                type="button"
-                onClick={() => go(i)}
-                aria-current={i === index ? "true" : undefined}
-                aria-label={`Question ${i + 1}, ${stateLabels[states[i]]}`}
-                className={cn(
-                  "size-11 rounded-md text-sm font-medium",
-                  stateStyles[states[i]],
-                  i === index &&
-                    "outline-foreground outline-2 outline-offset-2",
-                )}
-              >
-                {i + 1}
-              </button>
-            </li>
-          ))}
-        </ol>
-        <ul className="text-muted-foreground flex flex-wrap gap-x-4 gap-y-1 text-xs">
-          {(Object.keys(stateLabels) as NavigatorState[]).map((state) => (
-            <li key={state} className="flex items-center gap-1.5">
-              <span
-                aria-hidden
-                className={cn(
-                  "inline-block size-3 rounded-sm",
-                  stateStyles[state],
-                )}
-              />
-              {stateLabels[state]}
-            </li>
-          ))}
-        </ul>
-      </section>
-
-      <section aria-labelledby="submit" className="space-y-3 border-t pt-4">
+      {/* The Submit button is in the bar above, to the right of the clock (the owner,
+          2026-12-15, DEC-86); the question it asks, and a failed submit, show here. */}
+      <section aria-labelledby="submit" className="space-y-3">
         <h2 id="submit" className="sr-only">
           Submit
         </h2>
@@ -498,7 +394,7 @@ export function TestSession({
           <div
             ref={confirmRef}
             tabIndex={-1}
-            className="space-y-3 rounded-lg border p-4 outline-none"
+            className="bg-card space-y-3 rounded-xl border p-4 outline-none"
             role="alertdialog"
             aria-labelledby="confirm-title"
             onKeyDown={(event) => {
@@ -537,21 +433,139 @@ export function TestSession({
               </Button>
             </div>
           </div>
-        ) : (
-          <Button
-            variant="outline"
-            onClick={() => setConfirming(true)}
-            className="max-md:h-11"
-          >
-            Submit test
-          </Button>
-        )}
+        ) : null}
         {submitError ? (
           <Alert variant="destructive">
             <AlertDescription>{submitError}</AlertDescription>
           </Alert>
         ) : null}
       </section>
+
+      {/* The page uses its whole width (the owner's instructions of 2026-12-15, DEC-84
+          and DEC-86): a panel with the list of questions on the left, seven to a row,
+          and the question in a card that takes the rest. Below the lg width the panel
+          is under the question. */}
+      <div className="space-y-5 lg:grid lg:grid-cols-[19.5rem_minmax(0,1fr)] lg:items-start lg:gap-6 lg:space-y-0">
+        <section
+          aria-labelledby="question"
+          className="bg-card space-y-5 rounded-xl border p-4 sm:p-6 lg:col-start-2 lg:row-start-1"
+        >
+          <p
+            id="question"
+            aria-live="polite"
+            className="text-muted-foreground text-sm"
+          >
+            Question {index + 1} of {questions.length}
+          </p>
+          <p className="text-base font-medium break-words whitespace-pre-line sm:text-lg">
+            {question.stem}
+          </p>
+          {/* min-w-0: see the practice session; a fieldset grows with an unbroken word. */}
+          <fieldset className="min-w-0 space-y-2">
+            <legend className="sr-only">Options</legend>
+            {question.options.map((option) => (
+              <label
+                key={option.key}
+                className={cn(
+                  "flex min-h-11 cursor-pointer items-start gap-3 rounded-lg border p-3 text-sm",
+                  current.selected === option.key &&
+                    "border-foreground bg-muted",
+                )}
+              >
+                <input
+                  type="radio"
+                  name={`q-${question.id}`}
+                  value={option.key}
+                  checked={current.selected === option.key}
+                  onChange={() => change(question.id, { selected: option.key })}
+                  className="mt-0.5 size-4"
+                />
+                <span className="min-w-0 break-words">
+                  <span className="font-medium">{option.key}.</span>{" "}
+                  {option.text}
+                </span>
+              </label>
+            ))}
+          </fieldset>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              variant="outline"
+              className="max-md:h-11"
+              disabled={index === 0}
+              onClick={() => go(index - 1)}
+            >
+              Previous
+            </Button>
+            <Button
+              variant="outline"
+              className="max-md:h-11"
+              disabled={index === questions.length - 1}
+              onClick={() => go(index + 1)}
+            >
+              {current.selected === null ? "Skip" : "Next"}
+            </Button>
+            <Button
+              variant="outline"
+              className="max-md:h-11"
+              aria-pressed={current.marked}
+              onClick={() => change(question.id, { marked: !current.marked })}
+            >
+              {current.marked ? "Unmark review" : "Mark for review"}
+            </Button>
+            <Button
+              variant="ghost"
+              className="max-md:h-11"
+              disabled={current.selected === null}
+              onClick={() => change(question.id, { selected: null })}
+            >
+              Clear answer
+            </Button>
+          </div>
+        </section>
+
+        <section
+          aria-labelledby="navigator"
+          className="bg-card space-y-4 rounded-xl border p-4 lg:sticky lg:top-32 lg:col-start-1 lg:row-start-1 lg:max-h-[calc(100svh-9.5rem)] lg:overflow-y-auto"
+        >
+          <h2 id="navigator" className="text-sm font-medium">
+            Questions
+          </h2>
+          <ol className="flex flex-wrap gap-1.5 lg:grid lg:grid-cols-7">
+            {questions.map((q, i) => (
+              <li key={q.id}>
+                <button
+                  type="button"
+                  onClick={() => go(i)}
+                  aria-current={i === index ? "true" : undefined}
+                  aria-label={`Question ${i + 1}, ${stateLabels[states[i]]}`}
+                  className={cn(
+                    "size-9 rounded-md text-xs font-medium lg:size-8",
+                    stateStyles[states[i]],
+                    i === index && "outline-primary outline-2 outline-offset-1",
+                  )}
+                >
+                  {i + 1}
+                </button>
+              </li>
+            ))}
+          </ol>
+          <ul className="text-muted-foreground flex flex-wrap gap-x-4 gap-y-1 border-t pt-3 text-xs lg:grid lg:grid-cols-2">
+            {(Object.keys(stateLabels) as NavigatorState[]).map((state) => (
+              <li key={state} className="flex items-center gap-1.5">
+                <span
+                  aria-hidden
+                  className={cn(
+                    "inline-block size-3 rounded-sm",
+                    stateStyles[state],
+                  )}
+                />
+                {stateLabels[state]}
+              </li>
+            ))}
+          </ul>
+        </section>
+      </div>
     </div>
   );
 }

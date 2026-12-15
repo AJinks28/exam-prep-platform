@@ -66,9 +66,10 @@ test.describe("landing and header", () => {
         nav.getByRole("link", { name: "Admin console" }),
         path,
       ).toHaveAttribute("href", "/admin");
-      await expect(nav.getByRole("link", { name: "Plans" }), path).toHaveCount(
-        0,
-      );
+      await expect(
+        nav.getByRole("link", { name: "Pricing & Referral" }),
+        path,
+      ).toHaveCount(0);
     }
     await adminPage
       .getByRole("navigation", { name: "Student" })
@@ -83,7 +84,7 @@ test.describe("landing and header", () => {
     await expect(nav.getByRole("link", { name: "Admin console" })).toHaveCount(
       0,
     );
-    await nav.getByRole("link", { name: "Plans" }).click();
+    await nav.getByRole("link", { name: "Pricing & Referral" }).click();
     await expect(studentPage).toHaveURL(/\/subscribe$/);
     // The plan is active, and the plans are there to buy again.
     await expect(studentPage.locator("main")).toContainText(/Active until/);

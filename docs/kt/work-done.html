@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Work done | PharmQuest handover</title>
+<style>
+:root{--green:#094f4b;--green2:#0d6b64;--deep:#062f2d;--amber:#f2a625;--cream:#f4f2e9;--ink:#14302d;--muted:#4f5d5a;--line:#d9d4c3;--card:#fff;--red:#b3261e;--blue:#1d4f91}
+*{box-sizing:border-box}html{scroll-behavior:smooth}
+body{margin:0;font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--cream);color:var(--ink);line-height:1.55;font-size:16px}
+a{color:var(--green);text-underline-offset:3px}
+nav.top{position:sticky;top:0;z-index:20;background:rgba(6,47,45,.96);backdrop-filter:blur(6px);display:flex;flex-wrap:wrap;gap:.25rem 1rem;align-items:center;padding:.6rem 1.25rem}
+nav.top .brand{color:#fff;font-weight:800;letter-spacing:.02em;margin-right:auto;text-decoration:none}
+nav.top .brand span{color:var(--amber)}
+nav.top a.l{color:#d6e5e2;text-decoration:none;font-size:.9rem;padding:.3rem .6rem;border-radius:999px}
+nav.top a.l:hover{background:rgba(255,255,255,.12);color:#fff}
+nav.top a.l.on{background:var(--amber);color:var(--deep);font-weight:700}
+header.hero{background:radial-gradient(1200px 500px at 85% -10%,rgba(242,166,37,.28),transparent 60%),linear-gradient(135deg,var(--deep),var(--green) 55%,var(--green2));color:#fff;padding:3.5rem 1.25rem 3rem;position:relative;overflow:hidden}
+header.hero:after{content:"";position:absolute;right:-80px;bottom:-120px;width:360px;height:360px;border:36px solid rgba(255,255,255,.06);border-radius:28%;transform:rotate(18deg)}
+.wrap{max-width:1100px;margin:0 auto;position:relative;z-index:1}
+.eyebrow{color:var(--amber);font-size:.78rem;font-weight:800;letter-spacing:.14em;text-transform:uppercase}
+h1{font-size:clamp(2rem,5vw,3.4rem);line-height:1.05;margin:.4rem 0 .8rem;letter-spacing:-.02em}
+h1 em{font-style:normal;color:var(--amber)}
+.lede{max-width:46rem;color:#dbe9e6;font-size:1.08rem;margin:0}
+.chips{display:flex;flex-wrap:wrap;gap:.6rem;margin-top:1.6rem}
+.chip{background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.18);border-radius:14px;padding:.55rem .9rem;min-width:7.5rem}
+.chip b{display:block;font-size:1.45rem;line-height:1.1;color:#fff}
+.chip span{font-size:.78rem;color:#c9dcd8}
+main{padding:2.2rem 1.25rem 4rem}
+section{margin:0 0 2.8rem}
+h2{font-size:1.6rem;margin:0 0 .3rem;color:var(--green);letter-spacing:-.01em}
+h2 small{display:block;font-size:.85rem;font-weight:500;color:var(--muted);letter-spacing:0;margin-top:.15rem}
+h3{font-size:1.05rem;margin:0 0 .35rem;color:var(--ink)}
+p{margin:.5rem 0}
+.grid{display:grid;gap:1rem;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));margin-top:1rem}
+.grid.two{grid-template-columns:repeat(auto-fit,minmax(320px,1fr))}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:1.1rem 1.15rem;box-shadow:0 1px 0 rgba(20,48,45,.04)}
+.card.green{background:var(--green);color:#fff;border-color:var(--green)}.card.green h3{color:#fff}.card.green a{color:var(--amber)}
+.card.amber{background:#fdf1d6;border-color:#f0cf8a}
+.card.red{background:#fdecea;border-color:#f1b9b4}
+.card ul{margin:.4rem 0 0;padding-left:1.1rem}.card li{margin:.2rem 0}
+.tag{display:inline-block;font-size:.7rem;font-weight:800;letter-spacing:.06em;text-transform:uppercase;border-radius:999px;padding:.15rem .55rem;margin-right:.3rem;vertical-align:middle}
+.tag.ok{background:#d9f0e3;color:#0b5c3a}.tag.warn{background:#fde8b8;color:#7a4b00}.tag.no{background:#f8d3cf;color:#8a1c14}.tag.info{background:#dbe7f5;color:var(--blue)}.tag.dark{background:var(--deep);color:#fff}
+table{width:100%;border-collapse:collapse;margin-top:.8rem;background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden;font-size:.93rem}
+th,td{text-align:left;padding:.6rem .75rem;border-bottom:1px solid var(--line);vertical-align:top}
+th{background:#ece8da;font-size:.78rem;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+tr:last-child td{border-bottom:0}
+code,kbd{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.86em;background:#ece8da;border-radius:6px;padding:.08rem .35rem}
+pre{background:var(--deep);color:#e6f2ef;border-radius:14px;padding:1rem 1.1rem;overflow:auto;font-size:.86rem;line-height:1.5}
+pre code{background:none;padding:0;color:inherit}
+.layers{display:grid;gap:.7rem;margin-top:1rem}
+.layer{border-radius:16px;padding:1rem 1.1rem;border:1px solid var(--line);background:var(--card);position:relative}
+.layer .n{position:absolute;right:1rem;top:.8rem;font-size:.72rem;font-weight:800;color:var(--muted);letter-spacing:.1em}
+.layer.l1{background:#fff7e6;border-color:#f0cf8a}.layer.l2{background:#eef6f4;border-color:#bcd9d3}.layer.l3{background:var(--green);color:#fff;border-color:var(--green)}.layer.l3 h3,.layer.l3 code{color:#fff}.layer.l3 code{background:rgba(255,255,255,.14)}.layer.l3 .n{color:#bfe0da}.layer.l4{background:var(--deep);color:#e6f2ef;border-color:var(--deep)}.layer.l4 h3{color:var(--amber)}.layer.l4 code{background:rgba(255,255,255,.12);color:#fff}.layer.l4 .n{color:#9cc3bc}
+.arrow{text-align:center;color:var(--muted);font-size:1.1rem;line-height:1}
+.pills{display:flex;flex-wrap:wrap;gap:.35rem;margin-top:.5rem}
+.pill{font-size:.8rem;border-radius:999px;padding:.18rem .6rem;background:rgba(9,79,75,.09);border:1px solid rgba(9,79,75,.18)}
+.l3 .pill,.l4 .pill{background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.22)}
+.flow{counter-reset:s;display:grid;gap:.6rem;margin-top:.8rem}
+.step{counter-increment:s;display:grid;grid-template-columns:2.4rem 1fr;gap:.8rem;align-items:start;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:.75rem .9rem}
+.step:before{content:counter(s);width:2.2rem;height:2.2rem;border-radius:50%;background:var(--green);color:#fff;font-weight:800;display:grid;place-items:center}
+.step b{display:block}
+.step.wait:before{background:var(--amber);color:var(--deep)}.step.done:before{content:"✓";background:#0b5c3a}
+.tl{border-left:3px solid var(--green);margin:1rem 0 0 .5rem;padding-left:1.1rem;display:grid;gap:.9rem}
+.tl .e{position:relative}.tl .e:before{content:"";position:absolute;left:-1.55rem;top:.35rem;width:.8rem;height:.8rem;border-radius:50%;background:var(--amber);border:3px solid var(--cream)}
+.tl .when{font-size:.75rem;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+details{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:.7rem .95rem;margin-top:.6rem}
+details summary{cursor:pointer;font-weight:700}
+details[open] summary{margin-bottom:.4rem}
+.note{border-left:5px solid var(--amber);background:#fdf1d6;border-radius:0 12px 12px 0;padding:.7rem .95rem;margin-top:.9rem}
+.note.red{border-color:var(--red);background:#fdecea}.note.green{border-color:var(--green);background:#e6f2ef}
+.meter{height:.7rem;border-radius:999px;background:#e3dfd0;overflow:hidden;margin:.4rem 0 .2rem}
+.meter i{display:block;height:100%;background:linear-gradient(90deg,var(--green),var(--amber))}
+.toc{display:flex;flex-wrap:wrap;gap:.4rem;margin-top:1.4rem}
+.toc a{font-size:.82rem;text-decoration:none;color:#fff;border:1px solid rgba(255,255,255,.3);border-radius:999px;padding:.25rem .7rem}
+.toc a:hover{background:rgba(255,255,255,.14)}
+footer{border-top:1px solid var(--line);padding:1.2rem 1.25rem 2.5rem;color:var(--muted);font-size:.85rem}
+@media print{nav.top{position:static}header.hero{-webkit-print-color-adjust:exact;print-color-adjust:exact}details{break-inside:avoid}}
+</style>
+</head>
+<body>
+<nav class="top" aria-label="Handover pages">
+  <a class="brand" href="index.html">Pharm<span>Quest</span> handover</a>
+  <a class="l" href="index.html">Start here</a>
+  <a class="l" href="architecture.html">Architecture</a>
+  <a class="l" href="how-it-works.html">How it works</a>
+  <a class="l on" href="work-done.html">Work done</a>
+  <a class="l" href="next-steps.html">Next steps</a>
+  <a class="l" href="LLM_GUIDE.md">AI guide</a>
+</nav>
+<header class="hero"><div class="wrap">
+
+<p class="eyebrow">Page 3 of 4</p>
+<h1>What is built, what is loaded, and <em>how sure we are</em>.</h1>
+<p class="lede">Seven weeks of work in short. Each part says how it was checked. The last section is the honest list of what was never checked.</p>
+<div class="chips">
+  <div class="chip"><b>88</b><span>recorded decisions</span></div>
+  <div class="chip"><b>41</b><span>subjects</span></div>
+  <div class="chip"><b>823</b><span>chapters</span></div>
+  <div class="chip"><b>41,695</b><span>questions</span></div>
+  <div class="chip"><b>40</b><span>papers, 1988 to 2026</span></div>
+  <div class="chip"><b>93 MB</b><span>database size</span></div>
+</div>
+</div></header>
+<main><div class="wrap">
+
+<section>
+<h2>The story so far</h2>
+<div class="tl">
+  <div class="e"><div class="when">Week 1, late October</div><b>Foundation.</b> The project from scratch: the data model, row-level security, sign-in, the one-device rule, the homepage.</div>
+  <div class="e"><div class="when">Week 2</div><b>Content and practice.</b> The admin console, subjects and chapters, questions, the bulk upload, practice mode, bookmarks.</div>
+  <div class="e"><div class="when">Week 3</div><b>Tests.</b> Admin test creation, the timed test engine, results and review, question reports, the student dashboard, the demo script, the browser test suite.</div>
+  <div class="e"><div class="when">Week 4</div><b>Money.</b> The plans page, Razorpay Checkout, the webhook, subscription gating, admin students and subscriptions, the admin overview.</div>
+  <div class="e"><div class="when">Week 5, mid November</div><b>Hardening.</b> Static pages, a full QA pass, a security review, the deployment runbook. The client's first review produced ten revision requests; seven were built and merged, including blogs.</div>
+  <div class="e"><div class="when">23 November to 13 December</div><b>Paused</b> by the owner.</div>
+  <div class="e"><div class="when">13 to 16 December</div><b>The final push,</b> all on one branch: the question bank, previous year papers, own tests, referrals, the client's policies and brand, a redesign after the owner saw the site, the free tier, and the Hostinger build.</div>
+</div>
+</section>
+
+<section>
+<h2>The last four days, in detail <small>Branch feat/revision-round-final. Each line names its decision record.</small></h2>
+<table>
+<tr><th>What</th><th>Decision</th><th>Database</th><th>Checked by</th></tr>
+<tr><td>Question bank loaded: 38,119 of 38,220</td><td>DEC-79</td><td>Data only</td><td>The app's own validator on every row; counts; three questions compared field by field</td></tr>
+<tr><td>Admin overview shows average marks</td><td>DEC-80</td><td>Migration 24</td><td>Unit tests, security proof, browser spec, 5 wrong versions refused</td></tr>
+<tr><td>Previous year papers</td><td>DEC-81</td><td>Migrations 25, 26</td><td>30 security checks, 9 wrong versions refused, browser spec</td></tr>
+<tr><td>Students make their own test, 5 a day</td><td>DEC-82</td><td>Migrations 27, 28</td><td>28 checks, 10 wrong versions, browser spec (it found a real defect)</td></tr>
+<tr><td>Referrals</td><td>DEC-83</td><td>Migration 29</td><td>31 checks, browser spec. <span class="tag warn">Wrong-version checks not done</span></td></tr>
+<tr><td>Eight interface changes; practice is a whole subject or chapter</td><td>DEC-84</td><td>Migration 30</td><td>Browser specs</td></tr>
+<tr><td>The client's six policies; brochure colours; Poppins; best value plan</td><td>DEC-85</td><td>None</td><td>A script that fails if any text is lost; unit tests; browser specs</td></tr>
+<tr><td>Logo, the PharmQuest name, About Us, real plans, wide test screen, paper tiles, carousel, referral card</td><td>DEC-86</td><td>Data only</td><td>Browser specs and screenshots</td></tr>
+<tr><td>Free tier; six more papers; contact details; long practice sessions fixed</td><td>DEC-87</td><td>Migrations 31, 32</td><td>20 checks, 7 wrong versions refused, browser spec, a 1,998-question session by hand</td></tr>
+<tr><td>The build Hostinger needs</td><td>DEC-88</td><td>None</td><td>Built and opened in a browser locally</td></tr>
+</table>
+</section>
+
+<section>
+<h2>Every feature, and its state</h2>
+<div class="grid two">
+  <div class="card"><h3><span class="tag ok">Built</span>Students</h3><ul><li>Register, verify email, log in, reset password</li><li>One device at a time</li><li>Practice by subject or chapter, with explanations</li><li>Timed tests in the GPAT pattern, with autosave and review</li><li>40 previous year papers on their own page</li><li>Tests they make themselves, 5 a day</li><li>Dashboard, bookmarks, reporting a question</li><li>Free chapters and free papers without a plan</li><li>Their referral code and the cashback offer</li></ul></div>
+  <div class="card"><h3><span class="tag ok">Built</span>Admin</h3><ul><li>Subjects, chapters, questions, bulk upload</li><li>Tests, with the 125-question rule</li><li>Students with filters and a logged CSV download</li><li>Subscriptions, referrals with a cashback mark</li><li>Reports, blogs, the overview</li><li>The "Make free" switch on chapters</li></ul></div>
+  <div class="card"><h3><span class="tag ok">Built</span>Site and brand</h3><ul><li>Homepage with a carousel, the latest posts, pricing from the database</li><li>The client's logo, colours, font, name</li><li>Six policies, About Us and Contact Us in the client's words</li><li>12 blog posts</li></ul></div>
+  <div class="card amber"><h3><span class="tag warn">Built, never run for real</span>Payments</h3><ul><li>Checkout, verify and the webhook are built and tested with made-up Razorpay data.</li><li>No real payment, UPI payment or webhook delivery has ever been seen.</li><li>The live keys do not exist yet.</li></ul></div>
+</div>
+</section>
+
+<section>
+<h2>How much is proven</h2>
+<div class="grid">
+  <div class="card"><h3>Unit tests</h3><div class="meter"><i style="width:100%"></i></div><p><b>767 of 767</b> pass, in 50 files. They cover the pure rules: marks, plans, validation, upload parsing, referrals, content.</p></div>
+  <div class="card"><h3>Database security proof</h3><div class="meter"><i style="width:100%"></i></div><p><b>684 of 684</b> pass. New rules were also checked by running deliberately wrong versions and seeing the proof refuse them.</p></div>
+  <div class="card amber"><h3><span class="tag warn">Partly</span>Browser tests</h3><p><b>268 tests in 26 files.</b> Every spec touched this week passed on its final build. The whole suite in one run last passed (228 of 228) before the redesign; it has not been run in one go since.</p></div>
+  <div class="card red"><h3><span class="tag no">Gap</span>Independent review</h3><p>Everything up to 23 November was reviewed by a fresh reviewer, and each review found real bugs. The work of 13 to 16 December has had <b>no</b> second reviewer.</p></div>
+</div>
+</section>
+
+<section>
+<h2>What was never checked <small>Do not assume any of these work.</small></h2>
+<div class="grid two">
+  <div class="card red"><h3>Needs the real world</h3><ul><li>A real Razorpay payment, a UPI payment, a webhook delivery, a refund</li><li>A real verification or reset email reaching a mailbox</li><li>The app on Hostinger: the 5 MB upload, the visitor's address, an idle restart during a test</li><li>Safari, a screen reader, print</li><li>Load: no load test has been run</li></ul></div>
+  <div class="card red"><h3>Could be checked and was not</h3><ul><li>The whole browser suite in one run after the redesign</li><li>The admin, login, device-lock, blog, security-header and payment specs since the redesign</li><li>Wrong-version checks for the referral database code</li><li>A second reviewer for this week's code</li><li>The redesign on a phone, page by page, by eye</li><li>The carousel's automatic movement by a test</li></ul></div>
+</div>
+</section>
+
+<section>
+<h2>What the site says that the platform does not do</h2>
+<p>These are the client's words, kept as written on the client's instruction. Each is a possible complaint from a student.</p>
+<table>
+<tr><th>The site says</th><th>The platform</th><th>Status</th></tr>
+<tr><td>"Get 50 questions for ₹1" (homepage slide)</td><td>Nothing sells this. No such plan exists.</td><td><span class="tag warn">Client: keep as is</span></td></tr>
+<tr><td>Date of birth is collected at registration (Terms, Privacy)</td><td>The form does not ask for it.</td><td><span class="tag warn">Client: leave</span></td></tr>
+<tr><td>Users must be 18 or older (Terms)</td><td>Nothing checks it.</td><td><span class="tag warn">Client: leave</span></td></tr>
+<tr><td>Screenshot restrictions and analytics "may" be used</td><td>Neither exists.</td><td><span class="tag info">Worded as "may"</span></td></tr>
+<tr><td>"Selected chapters" are free</td><td>The switch exists; no chapter is marked yet.</td><td><span class="tag warn">Client to choose</span></td></tr>
+</table>
+</section>
+</div></main>
+<footer><div class="wrap">Written on 16 December 2026 from the code and the project's records, at commit time of the branch <code>feat/revision-round-final</code>. The source of truth stays <code>docs/PROJECT_APPROACH.md</code>: if this page and that file disagree, trust the file and the code. Every count on these pages was true on that day in the <b>development</b> database; nothing is live yet.</div></footer>
+</body>
+</html>

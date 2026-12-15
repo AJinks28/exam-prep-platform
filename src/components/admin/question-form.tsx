@@ -44,6 +44,9 @@ type QuestionFormProps = {
   submitLabel: string;
   // Sent with the form (the question id when editing), never shown.
   hidden?: Record<string, string>;
+  // A question of a previous year paper (DEC-81): it has no difficulty, so the field
+  // is replaced by a line that says so and the form sends it empty.
+  paper?: boolean;
 };
 
 function Field({
@@ -94,6 +97,7 @@ export function QuestionForm({
   initial,
   submitLabel,
   hidden,
+  paper = false,
 }: QuestionFormProps) {
   const [state, setState] = useState<ActionResult | undefined>();
   const [pending, startTransition] = useTransition();
@@ -265,22 +269,32 @@ export function QuestionForm({
       </Field>
 
       <div className="grid gap-6 sm:grid-cols-2">
-        <Field
-          id={ids("difficulty")}
-          label="Difficulty"
-          error={error("difficulty")}
-        >
-          <Select
+        {paper ? (
+          <div className="space-y-2 text-sm">
+            <input type="hidden" name="difficulty" value="" />
+            <p className="font-medium">Difficulty</p>
+            <p className="text-muted-foreground">
+              A question of a previous year paper has no difficulty.
+            </p>
+          </div>
+        ) : (
+          <Field
             id={ids("difficulty")}
-            name="difficulty"
-            defaultValue={value("difficulty")}
-            aria-describedby={describe("difficulty")}
+            label="Difficulty"
+            error={error("difficulty")}
           >
-            <option value="easy">Easy</option>
-            <option value="medium">Medium</option>
-            <option value="hard">Hard</option>
-          </Select>
-        </Field>
+            <Select
+              id={ids("difficulty")}
+              name="difficulty"
+              defaultValue={value("difficulty")}
+              aria-describedby={describe("difficulty")}
+            >
+              <option value="easy">Easy</option>
+              <option value="medium">Medium</option>
+              <option value="hard">Hard</option>
+            </Select>
+          </Field>
+        )}
         <Field
           id={ids("status")}
           label="Status"

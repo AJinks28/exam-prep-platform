@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { StartTestButton } from "@/components/tests/start-test-button";
 import { Button } from "@/components/ui/button";
-import { testTypeLabels } from "@/lib/admin/test-rules";
+import { isPaper, testKindLabel } from "@/lib/admin/test-rules";
 import { requireUser } from "@/lib/auth/require-user";
 import { createClient } from "@/lib/supabase/server";
 import { finaliseExpiredAttempts } from "@/lib/tests/finalise";
@@ -25,11 +25,14 @@ export default async function TestDetailsPage(
   const { data: test, error } = await supabase
     .from("tests")
     .select(
-      "id, title, description, test_type, duration_minutes, question_count, difficulty, subjects(name), chapters(name)",
+      "id, title, description, test_type, duration_minutes, question_count, difficulty, subjects(name, is_previous_year), chapters(name, is_free)",
     )
     .eq("id", parsedId.data)
     // RLS hides unpublished tests from students, not from an admin.
     .eq("is_published", true)
+    // A student's own test is made and started in one step and taken once (DEC-82):
+    // it has no page to start it from again.
+    .is("owner_id", null)
     .maybeSingle();
   if (error) throw new Error(`test lookup failed: ${error.code}`);
   if (!test) notFound();
@@ -72,7 +75,7 @@ export default async function TestDetailsPage(
 
       <dl className="grid grid-cols-2 gap-x-4 gap-y-3 rounded-lg border p-4 text-sm">
         <dt className="text-muted-foreground">Type</dt>
-        <dd>{testTypeLabels[test.test_type]}</dd>
+        <dd>{testKindLabel(test.test_type, isPaper(test))}</dd>
         <dt className="text-muted-foreground">Covers</dt>
         <dd>
           {testScopeLabel({
@@ -114,7 +117,7 @@ export default async function TestDetailsPage(
             <Link href={`/attempts/${running.id}`}>Resume</Link>
           </Button>
         </div>
-      ) : !subscribed ? (
+      ) : !subscribed && !(isPaper(test) && test.chapters?.is_free) ? (
         <div className="space-y-3 rounded-lg border p-4">
           <p className="font-medium">Tests need an active subscription.</p>
           <Button asChild className="max-md:h-11">

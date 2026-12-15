@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Start here | PharmQuest handover</title>
+<style>
+:root{--green:#094f4b;--green2:#0d6b64;--deep:#062f2d;--amber:#f2a625;--cream:#f4f2e9;--ink:#14302d;--muted:#4f5d5a;--line:#d9d4c3;--card:#fff;--red:#b3261e;--blue:#1d4f91}
+*{box-sizing:border-box}html{scroll-behavior:smooth}
+body{margin:0;font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--cream);color:var(--ink);line-height:1.55;font-size:16px}
+a{color:var(--green);text-underline-offset:3px}
+nav.top{position:sticky;top:0;z-index:20;background:rgba(6,47,45,.96);backdrop-filter:blur(6px);display:flex;flex-wrap:wrap;gap:.25rem 1rem;align-items:center;padding:.6rem 1.25rem}
+nav.top .brand{color:#fff;font-weight:800;letter-spacing:.02em;margin-right:auto;text-decoration:none}
+nav.top .brand span{color:var(--amber)}
+nav.top a.l{color:#d6e5e2;text-decoration:none;font-size:.9rem;padding:.3rem .6rem;border-radius:999px}
+nav.top a.l:hover{background:rgba(255,255,255,.12);color:#fff}
+nav.top a.l.on{background:var(--amber);color:var(--deep);font-weight:700}
+header.hero{background:radial-gradient(1200px 500px at 85% -10%,rgba(242,166,37,.28),transparent 60%),linear-gradient(135deg,var(--deep),var(--green) 55%,var(--green2));color:#fff;padding:3.5rem 1.25rem 3rem;position:relative;overflow:hidden}
+header.hero:after{content:"";position:absolute;right:-80px;bottom:-120px;width:360px;height:360px;border:36px solid rgba(255,255,255,.06);border-radius:28%;transform:rotate(18deg)}
+.wrap{max-width:1100px;margin:0 auto;position:relative;z-index:1}
+.eyebrow{color:var(--amber);font-size:.78rem;font-weight:800;letter-spacing:.14em;text-transform:uppercase}
+h1{font-size:clamp(2rem,5vw,3.4rem);line-height:1.05;margin:.4rem 0 .8rem;letter-spacing:-.02em}
+h1 em{font-style:normal;color:var(--amber)}
+.lede{max-width:46rem;color:#dbe9e6;font-size:1.08rem;margin:0}
+.chips{display:flex;flex-wrap:wrap;gap:.6rem;margin-top:1.6rem}
+.chip{background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.18);border-radius:14px;padding:.55rem .9rem;min-width:7.5rem}
+.chip b{display:block;font-size:1.45rem;line-height:1.1;color:#fff}
+.chip span{font-size:.78rem;color:#c9dcd8}
+main{padding:2.2rem 1.25rem 4rem}
+section{margin:0 0 2.8rem}
+h2{font-size:1.6rem;margin:0 0 .3rem;color:var(--green);letter-spacing:-.01em}
+h2 small{display:block;font-size:.85rem;font-weight:500;color:var(--muted);letter-spacing:0;margin-top:.15rem}
+h3{font-size:1.05rem;margin:0 0 .35rem;color:var(--ink)}
+p{margin:.5rem 0}
+.grid{display:grid;gap:1rem;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));margin-top:1rem}
+.grid.two{grid-template-columns:repeat(auto-fit,minmax(320px,1fr))}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:1.1rem 1.15rem;box-shadow:0 1px 0 rgba(20,48,45,.04)}
+.card.green{background:var(--green);color:#fff;border-color:var(--green)}.card.green h3{color:#fff}.card.green a{color:var(--amber)}
+.card.amber{background:#fdf1d6;border-color:#f0cf8a}
+.card.red{background:#fdecea;border-color:#f1b9b4}
+.card ul{margin:.4rem 0 0;padding-left:1.1rem}.card li{margin:.2rem 0}
+.tag{display:inline-block;font-size:.7rem;font-weight:800;letter-spacing:.06em;text-transform:uppercase;border-radius:999px;padding:.15rem .55rem;margin-right:.3rem;vertical-align:middle}
+.tag.ok{background:#d9f0e3;color:#0b5c3a}.tag.warn{background:#fde8b8;color:#7a4b00}.tag.no{background:#f8d3cf;color:#8a1c14}.tag.info{background:#dbe7f5;color:var(--blue)}.tag.dark{background:var(--deep);color:#fff}
+table{width:100%;border-collapse:collapse;margin-top:.8rem;background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden;font-size:.93rem}
+th,td{text-align:left;padding:.6rem .75rem;border-bottom:1px solid var(--line);vertical-align:top}
+th{background:#ece8da;font-size:.78rem;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+tr:last-child td{border-bottom:0}
+code,kbd{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.86em;background:#ece8da;border-radius:6px;padding:.08rem .35rem}
+pre{background:var(--deep);color:#e6f2ef;border-radius:14px;padding:1rem 1.1rem;overflow:auto;font-size:.86rem;line-height:1.5}
+pre code{background:none;padding:0;color:inherit}
+.layers{display:grid;gap:.7rem;margin-top:1rem}
+.layer{border-radius:16px;padding:1rem 1.1rem;border:1px solid var(--line);background:var(--card);position:relative}
+.layer .n{position:absolute;right:1rem;top:.8rem;font-size:.72rem;font-weight:800;color:var(--muted);letter-spacing:.1em}
+.layer.l1{background:#fff7e6;border-color:#f0cf8a}.layer.l2{background:#eef6f4;border-color:#bcd9d3}.layer.l3{background:var(--green);color:#fff;border-color:var(--green)}.layer.l3 h3,.layer.l3 code{color:#fff}.layer.l3 code{background:rgba(255,255,255,.14)}.layer.l3 .n{color:#bfe0da}.layer.l4{background:var(--deep);color:#e6f2ef;border-color:var(--deep)}.layer.l4 h3{color:var(--amber)}.layer.l4 code{background:rgba(255,255,255,.12);color:#fff}.layer.l4 .n{color:#9cc3bc}
+.arrow{text-align:center;color:var(--muted);font-size:1.1rem;line-height:1}
+.pills{display:flex;flex-wrap:wrap;gap:.35rem;margin-top:.5rem}
+.pill{font-size:.8rem;border-radius:999px;padding:.18rem .6rem;background:rgba(9,79,75,.09);border:1px solid rgba(9,79,75,.18)}
+.l3 .pill,.l4 .pill{background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.22)}
+.flow{counter-reset:s;display:grid;gap:.6rem;margin-top:.8rem}
+.step{counter-increment:s;display:grid;grid-template-columns:2.4rem 1fr;gap:.8rem;align-items:start;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:.75rem .9rem}
+.step:before{content:counter(s);width:2.2rem;height:2.2rem;border-radius:50%;background:var(--green);color:#fff;font-weight:800;display:grid;place-items:center}
+.step b{display:block}
+.step.wait:before{background:var(--amber);color:var(--deep)}.step.done:before{content:"✓";background:#0b5c3a}
+.tl{border-left:3px solid var(--green);margin:1rem 0 0 .5rem;padding-left:1.1rem;display:grid;gap:.9rem}
+.tl .e{position:relative}.tl .e:before{content:"";position:absolute;left:-1.55rem;top:.35rem;width:.8rem;height:.8rem;border-radius:50%;background:var(--amber);border:3px solid var(--cream)}
+.tl .when{font-size:.75rem;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+details{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:.7rem .95rem;margin-top:.6rem}
+details summary{cursor:pointer;font-weight:700}
+details[open] summary{margin-bottom:.4rem}
+.note{border-left:5px solid var(--amber);background:#fdf1d6;border-radius:0 12px 12px 0;padding:.7rem .95rem;margin-top:.9rem}
+.note.red{border-color:var(--red);background:#fdecea}.note.green{border-color:var(--green);background:#e6f2ef}
+.meter{height:.7rem;border-radius:999px;background:#e3dfd0;overflow:hidden;margin:.4rem 0 .2rem}
+.meter i{display:block;height:100%;background:linear-gradient(90deg,var(--green),var(--amber))}
+.toc{display:flex;flex-wrap:wrap;gap:.4rem;margin-top:1.4rem}
+.toc a{font-size:.82rem;text-decoration:none;color:#fff;border:1px solid rgba(255,255,255,.3);border-radius:999px;padding:.25rem .7rem}
+.toc a:hover{background:rgba(255,255,255,.14)}
+footer{border-top:1px solid var(--line);padding:1.2rem 1.25rem 2.5rem;color:var(--muted);font-size:.85rem}
+@media print{nav.top{position:static}header.hero{-webkit-print-color-adjust:exact;print-color-adjust:exact}details{break-inside:avoid}}
+</style>
+</head>
+<body>
+<nav class="top" aria-label="Handover pages">
+  <a class="brand" href="index.html">Pharm<span>Quest</span> handover</a>
+  <a class="l on" href="index.html">Start here</a>
+  <a class="l" href="architecture.html">Architecture</a>
+  <a class="l" href="how-it-works.html">How it works</a>
+  <a class="l" href="work-done.html">Work done</a>
+  <a class="l" href="next-steps.html">Next steps</a>
+  <a class="l" href="LLM_GUIDE.md">AI guide</a>
+</nav>
+<header class="hero"><div class="wrap">
+
+<p class="eyebrow">Knowledge transfer</p>
+<h1>Everything about <em>PharmQuest</em>, in five pages.</h1>
+<p class="lede">A GPAT exam-preparation platform: question practice, timed tests, previous year papers, plans paid through Razorpay, and an admin console. Built from scratch between late October and mid December 2026. This is the map for whoever picks it up next, person or AI.</p>
+<div class="chips">
+  <div class="chip"><b>41,695</b><span>questions loaded</span></div>
+  <div class="chip"><b>40</b><span>previous year papers</span></div>
+  <div class="chip"><b>32</b><span>database migrations</span></div>
+  <div class="chip"><b>767</b><span>unit tests</span></div>
+  <div class="chip"><b>684</b><span>database security checks</span></div>
+  <div class="chip"><b>268</b><span>browser tests</span></div>
+</div>
+</div></header>
+<main><div class="wrap">
+
+<section>
+<h2>Read in this order <small>About an hour for all of it.</small></h2>
+<div class="grid">
+  <a class="card green" href="architecture.html" style="text-decoration:none"><h3>1. Architecture</h3><p>What the system is made of, how a request travels, where security lives, the tables and the database functions.</p></a>
+  <a class="card" href="how-it-works.html" style="text-decoration:none;color:inherit"><h3>2. How it works</h3><p>Each feature step by step: sign-in, the one-device rule, practice, tests, papers, payments, the free tier, referrals. Then the day-to-day commands.</p></a>
+  <a class="card" href="work-done.html" style="text-decoration:none;color:inherit"><h3>3. Work done</h3><p>What is built, what data is loaded, how each part was checked, and what was never checked.</p></a>
+  <a class="card amber" href="next-steps.html" style="text-decoration:none;color:inherit"><h3>4. Next steps</h3><p>The path from today to a live site, the decisions still open, and the known risks.</p></a>
+  <a class="card" href="LLM_GUIDE.md" style="text-decoration:none;color:inherit"><h3>5. Guide for a new AI session</h3><p>Ready-to-paste prompts, the rules that must not be broken, and the traps already hit. Plain Markdown.</p></a>
+</div>
+</section>
+
+<section>
+<h2>The state in one screen</h2>
+<div class="grid two">
+  <div class="card"><h3><span class="tag ok">Done</span>The product</h3><ul>
+    <li>Students: register, practise by subject or chapter, take timed tests in the GPAT pattern, take previous year papers, make their own tests, see results and a dashboard, bookmark and report questions.</li>
+    <li>Admin: subjects, chapters, questions, bulk upload, tests, students, subscriptions, referrals, reports, blogs, an overview.</li>
+    <li>Money: three plans, Razorpay Checkout, a webhook, manual refunds.</li>
+    <li>The client's brand, policies, About Us, contact details, plans and question bank.</li>
+  </ul></div>
+  <div class="card red"><h3><span class="tag no">Not done</span>Going live</h3><ul>
+    <li>Nothing is deployed. There is no production database and no host yet.</li>
+    <li>The pull request for the last two weeks of work is open and not merged.</li>
+    <li>The whole browser suite has not been run in one go since the redesign, and no second reviewer has read that work.</li>
+    <li>Razorpay is on hold: no real payment or webhook delivery has ever been seen.</li>
+  </ul></div>
+</div>
+<div class="note red"><b>Before this laptop is given back:</b> copy the client's source files off it. The question bank workbook, the folder of previous year papers, and the folder of policy documents, brochure, About Us PDF and video are in the Downloads folder and are <b>not</b> in the repository. The production database has to be loaded from them. The scripts that load them are saved in <code>scripts/content-load/</code>.</div>
+</section>
+
+<section>
+<h2>Where the written record is</h2>
+<table>
+<tr><th>File</th><th>What it is for</th></tr>
+<tr><td><code>CLAUDE.md</code></td><td>The short rules for any AI session in this repo. Read first.</td></tr>
+<tr><td><code>docs/PROJECT_APPROACH.md</code></td><td>The source of truth: scope, data model, security rules, the task list, every decision (DEC-1 to DEC-88) and open question (OQ).</td></tr>
+<tr><td><code>docs/SESSION_HANDOFF.md</code></td><td>How the work is done here, the traps already hit, what is left.</td></tr>
+<tr><td><code>docs/DEPLOYMENT.md</code></td><td>The production runbook: database, host, Razorpay, smoke test, rollback.</td></tr>
+<tr><td><code>docs/QA_CHECKLIST.md</code></td><td>What was verified, how, and the "not verified" lists.</td></tr>
+<tr><td><code>docs/SECURITY_REVIEW.md</code></td><td>The security record and the settings to apply to production.</td></tr>
+<tr><td><code>docs/OPERATOR_GUIDE.md</code></td><td>For the client's admin: how to run the console day to day.</td></tr>
+<tr><td><code>docs/RAZORPAY_SETUP.md</code>, <code>docs/ACCESS_AND_ACCOUNTS.md</code></td><td>The two setup guides written on the call of 16 December.</td></tr>
+<tr><td><code>scripts/content-load/README.md</code></td><td>How to load the question bank, the papers and the policies again.</td></tr>
+</table>
+</section>
+</div></main>
+<footer><div class="wrap">Written on 16 December 2026 from the code and the project's records, at commit time of the branch <code>feat/revision-round-final</code>. The source of truth stays <code>docs/PROJECT_APPROACH.md</code>: if this page and that file disagree, trust the file and the code. Every count on these pages was true on that day in the <b>development</b> database; nothing is live yet.</div></footer>
+</body>
+</html>

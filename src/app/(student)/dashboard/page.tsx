@@ -170,7 +170,14 @@ export default async function DashboardPage() {
         {stats.subjects.length === 0 ? (
           <p className="text-sm">No subjects yet.</p>
         ) : (
-          <ul className="space-y-3">
+          // Every subject of the bank is listed, so the list scrolls in its own box
+          // instead of pushing the rest of the page down (DEC-84). Focusable, so the
+          // keyboard can scroll it.
+          <ul
+            tabIndex={0}
+            aria-labelledby="subjects"
+            className="max-h-96 space-y-3 overflow-y-auto rounded-lg border p-3"
+          >
             {stats.subjects.map((subject) => {
               const percent = progressPercent(subject.answered, subject.total);
               return (

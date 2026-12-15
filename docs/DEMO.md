@@ -71,7 +71,7 @@ Times are a guide. The bold line is the point to make.
 
 **6. The admin console (8 min).** Switch to the admin window.
 
-- **Overview:** the figures at the top (registered users, paid users, active subscriptions, revenue in rupees, questions attempted, average accuracy) and below them every test with its attempts, average score and average time. Take a test as the demo student first and refresh: the numbers move.
+- **Overview:** the figures at the top (registered users, paid users, active subscriptions, revenue in rupees, questions attempted, average accuracy) and below them every test with its attempts, average marks and average time. Take a test as the demo student first and refresh: the numbers move.
 
 - **Subjects and chapters:** add a chapter, move one up, deactivate and activate again. A subject that still has questions cannot be deleted.
 - **Questions:** the list with filters and search; open one; add a new question (the form needs one correct option and an explanation).

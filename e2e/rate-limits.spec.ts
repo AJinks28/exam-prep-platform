@@ -219,7 +219,6 @@ test.describe("abuse limits", () => {
     await page
       .getByLabel("Subject", { exact: true })
       .selectOption({ label: world.subjectName });
-    await page.getByLabel("Number of questions").fill("1");
     await page.getByRole("button", { name: "Start practice" }).click();
     await expect(page).toHaveURL(/\/practice\/[0-9a-f-]{36}$/);
 

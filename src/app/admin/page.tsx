@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import {
   attemptsText,
+  averageMarksText,
   formatSeconds,
-  percentText,
   testsCapNote,
 } from "@/lib/admin/dashboard";
 import { loadAdminDashboard } from "@/lib/admin/load-dashboard";
@@ -113,7 +113,12 @@ export default async function AdminPage() {
                   {test.attempts > 0 ? (
                     <>
                       <span>
-                        Average score {percentText(test.avg_score_percent)}
+                        Average marks{" "}
+                        {averageMarksText(
+                          test.avg_correct,
+                          test.avg_incorrect,
+                          test.avg_questions,
+                        )}
                       </span>
                       <span>
                         Average time {formatSeconds(test.avg_seconds)}

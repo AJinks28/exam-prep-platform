@@ -788,7 +788,7 @@ begin
   -- Every way a start must be refused, and the attempt row must not survive it.
   foreach bad in array array[
     '22023|' || format('select public.start_practice_attempt(%L, 0, %L)', a, s),
-    '22023|' || format('select public.start_practice_attempt(%L, 51, %L)', a, s),
+    '22023|' || format('select public.start_practice_attempt(%L, 5001, %L)', a, s),
     '22023|' || format('select public.start_practice_attempt(%L, null, %L)', a, s),
     '42501|' || format('select public.start_practice_attempt(%L, 5, %L)', d, s),
     '42501|' || format('select public.start_practice_attempt(%L, 5, %L)', gen_random_uuid(), s),
@@ -2682,8 +2682,8 @@ begin
   -- (which must not be counted as a student's); s1 renews (two overlapping plans, two paid
   -- payments), s2 has an ended plan and a refunded payment, s3 a created and a failed
   -- payment, s4 nothing. One test with two handed-in attempts, one that timed out and one
-  -- still running; a test nobody took; a finished practice session; and two tests for the
-  -- 99.9 cap (one attempt missing a single question of 2000, one with everything right).
+  -- still running; a test nobody took; a finished practice session; and two tests that
+  -- report their own counts (one attempt missing a single question of 2000, one with everything right; migration 24).
   declare
     dh_tag text := replace(gen_random_uuid()::text, '-', '');
     dh_s1 uuid := gen_random_uuid();
@@ -2692,7 +2692,7 @@ begin
     dh_s4 uuid := gen_random_uuid();
     dh_t1 uuid := gen_random_uuid();
     dh_t2 uuid := gen_random_uuid();
-    dh_t3 uuid := gen_random_uuid();       -- one attempt that missed 1 of 2000: 99.95 must not show as 100
+    dh_t3 uuid := gen_random_uuid();       -- one attempt that missed 1 of 2000 (its averages are its own counts)
     dh_t4 uuid := gen_random_uuid();       -- one perfect attempt: 100
     dh_q uuid[] := array[gen_random_uuid(), gen_random_uuid(), gen_random_uuid()];
     dh_a uuid;
@@ -2850,11 +2850,14 @@ begin
     end if;
     n := n + 1;
 
-    -- The test with attempts: 3 finished (the running one is not), 1 timed out, the mean of
-    -- 66.7, 33.3 and 0 percent, and 390 seconds (600 and 180 of the two handed in).
+    -- The test with attempts: 3 finished (the running one is not), 1 timed out, the means
+    -- the marking rule needs (migration 24, DEC-80): 1 correct (2, 1 and 0), 1.3333
+    -- incorrect (1, 1 and 2) and 3 questions; and 390 seconds (600 and 180 of the two
+    -- handed in).
     select el into dh_row from jsonb_array_elements(dh_after->'tests') el where (el->>'id')::uuid = dh_t1;
     if dh_row is null or (dh_row->>'attempts')::int <> 3 or (dh_row->>'timed_out')::int <> 1
-       or (dh_row->>'avg_score_percent')::numeric <> 33.3 or (dh_row->>'avg_seconds')::numeric <> 390
+       or (dh_row->>'avg_correct')::numeric <> 1 or (dh_row->>'avg_incorrect')::numeric <> 1.3333
+       or (dh_row->>'avg_questions')::numeric <> 3 or (dh_row->>'avg_seconds')::numeric <> 390
        or dh_row->>'title' <> 'Dash test ' || dh_tag or (dh_row->>'is_published')::boolean is not true then
       raise exception 'FAIL: the figures of the test with attempts are %', dh_row;
     end if;
@@ -2862,7 +2865,8 @@ begin
     -- The test nobody took has no averages, and is listed after the one that was taken.
     select el into dh_row from jsonb_array_elements(dh_after->'tests') el where (el->>'id')::uuid = dh_t2;
     if dh_row is null or (dh_row->>'attempts')::int <> 0 or (dh_row->>'timed_out')::int <> 0
-       or dh_row->'avg_score_percent' <> 'null'::jsonb or dh_row->'avg_seconds' <> 'null'::jsonb
+       or dh_row->'avg_correct' <> 'null'::jsonb or dh_row->'avg_incorrect' <> 'null'::jsonb
+       or dh_row->'avg_questions' <> 'null'::jsonb or dh_row->'avg_seconds' <> 'null'::jsonb
        or (dh_row->>'is_published')::boolean is not false then
       raise exception 'FAIL: the figures of the untaken test are %', dh_row;
     end if;
@@ -2879,17 +2883,20 @@ begin
       raise exception 'FAIL: the attempts per test changed by something other than the five finished test attempts';
     end if;
     n := n + 1;
-    -- 1999 of 2000 right is 99.95 and must not show as 100; a perfect attempt is 100.
-    if (select (el->>'avg_score_percent')::numeric from jsonb_array_elements(dh_after->'tests') el where (el->>'id')::uuid = dh_t3) <> 99.9
-       or (select (el->>'avg_score_percent')::numeric from jsonb_array_elements(dh_after->'tests') el where (el->>'id')::uuid = dh_t4) <> 100 then
-      raise exception 'FAIL: the average score near and at 100 is wrong (99.9 and 100 expected)';
+    -- One attempt each: the averages are that attempt's own counts, and each of the three
+    -- comes from its own column (1999 right, 1 wrong of 2000; 3 right, 0 wrong of 3).
+    if (select array[(el->>'avg_correct')::numeric, (el->>'avg_incorrect')::numeric, (el->>'avg_questions')::numeric] from jsonb_array_elements(dh_after->'tests') el where (el->>'id')::uuid = dh_t3)
+         is distinct from array[1999, 1, 2000]::numeric[]
+       or (select array[(el->>'avg_correct')::numeric, (el->>'avg_incorrect')::numeric, (el->>'avg_questions')::numeric] from jsonb_array_elements(dh_after->'tests') el where (el->>'id')::uuid = dh_t4)
+         is distinct from array[3, 0, 3]::numeric[] then
+      raise exception 'FAIL: the average counts of the one-attempt tests are wrong (1999, 1, 2000 and 3, 0, 3 expected)';
     end if;
     n := n + 1;
     -- Exactly these fields, no more.
     if (select array_agg(k order by k) from jsonb_object_keys(dh_after) k)
        is distinct from array['active_students', 'correct', 'incorrect', 'paid_students', 'questions_attempted', 'registered_students', 'revenue_paise', 'tests']
        or (select array_agg(k order by k) from jsonb_object_keys(dh_row) k)
-       is distinct from array['attempts', 'avg_score_percent', 'avg_seconds', 'id', 'is_published', 'timed_out', 'title'] then
+       is distinct from array['attempts', 'avg_correct', 'avg_incorrect', 'avg_questions', 'avg_seconds', 'id', 'is_published', 'timed_out', 'title'] then
       raise exception 'FAIL: the dashboard has other fields than expected';
     end if;
     n := n + 1;
@@ -3602,6 +3609,963 @@ begin
     if bg_cnt <> 0 then raise exception 'FAIL: an unpublished post is still public'; end if;
     reset role;
     n := n + 1;
+  end;
+
+  -- ===== Previous year papers (migrations 25 and 26, DEC-81) =====
+  -- One subject is the previous-year subject. Its questions have a place in their paper
+  -- and no difficulty (a trigger keeps the two kinds apart whatever writes the row); a
+  -- chapter test on one of its chapters is the whole paper in the paper's order; no other
+  -- test and no practice session draws its questions, except a mock test of the whole bank.
+  declare
+    py_tag text := replace(gen_random_uuid()::text, '-', '');
+    py_s uuid;                               -- the previous-year subject (the real one if it exists)
+    py_made boolean := false;                -- whether this block made it
+    py_c uuid := gen_random_uuid();          -- a paper: four published questions and a draft
+    py_q uuid[] := array[gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), gen_random_uuid()];
+    py_u1 uuid := gen_random_uuid();
+    py_u2 uuid := gen_random_uuid();
+    py_pay uuid;
+    py_t uuid := gen_random_uuid();          -- the paper's test
+    py_t_subject uuid := gen_random_uuid();  -- a subject test on the previous-year subject
+    py_t_mock uuid := gen_random_uuid();     -- a mock test narrowed to the previous-year subject
+    py_t_cross uuid := gen_random_uuid();    -- a chapter test that names another subject
+    py_t_bank uuid := gen_random_uuid();     -- a mock test of the whole bank
+    py_att uuid;
+    py_order uuid[];
+    py_id uuid;
+    py_n bigint;
+    py_state text;
+    py_code text;
+    py_opts jsonb := '[{"key":"A","text":"one"},{"key":"B","text":"two"}]'::jsonb;
+  begin
+    -- The trigger functions are not callable through the API.
+    if has_function_privilege('authenticated', 'public.questions_check_kind()', 'execute')
+       or has_function_privilege('anon', 'public.questions_check_kind()', 'execute')
+       or has_function_privilege('authenticated', 'public.subjects_keep_previous_year()', 'execute')
+       or has_function_privilege('anon', 'public.subjects_keep_previous_year()', 'execute') then
+      raise exception 'FAIL: a previous-year trigger function is executable by signed-in or anonymous users';
+    end if;
+    n := n + 1;
+
+    -- Fixtures. The project may already hold the real previous-year subject (there can be
+    -- only one): the paper of this block is then a chapter of it.
+    select id into py_s from public.subjects where is_previous_year;
+    if py_s is null then
+      py_s := gen_random_uuid();
+      py_made := true;
+      insert into public.subjects (id, name, slug, is_previous_year)
+        values (py_s, 'RLS papers ' || py_tag, 'rls-papers-' || py_tag, true);
+    end if;
+    insert into public.chapters (id, subject_id, name) values (py_c, py_s, 'RLS paper ' || py_tag);
+    -- Stored out of order: the paper's order is paper_position, not the order of arrival.
+    insert into public.questions (id, subject_id, chapter_id, stem, options, difficulty, status, paper_position) values
+      (py_q[3], py_s, py_c, 'RLS paper third ' || py_tag, py_opts, null, 'published', 3),
+      (py_q[1], py_s, py_c, 'RLS paper first ' || py_tag, py_opts, null, 'published', 1),
+      (py_q[4], py_s, py_c, 'RLS paper fourth ' || py_tag, py_opts, null, 'published', 4),
+      (py_q[2], py_s, py_c, 'RLS paper second ' || py_tag, py_opts, null, 'published', 2),
+      (py_q[5], py_s, py_c, 'RLS paper draft ' || py_tag, py_opts, null, 'draft', 5);
+    insert into public.question_solutions (question_id, correct_option, explanation)
+      select unnest(py_q), 'A', 'because';
+    insert into auth.users (id, email, raw_user_meta_data) values
+      (py_u1, 'rls-py1-' || py_tag || '@example.test', jsonb_build_object('full_name', 'Paper S1', 'mobile', '+919400000031')),
+      (py_u2, 'rls-py2-' || py_tag || '@example.test', jsonb_build_object('full_name', 'Paper S2', 'mobile', '+919400000032'));
+    insert into public.payments (user_id, plan_id, razorpay_order_id, razorpay_payment_id, amount_paise, status, paid_at)
+      values (py_u1, p, 'order_py_1_' || py_tag, 'pay_py_1_' || py_tag, 500, 'paid', now()) returning id into py_pay;
+    insert into public.subscriptions (user_id, plan_id, payment_id, status, starts_at, ends_at)
+      values (py_u1, p, py_pay, 'active', now() - interval '1 day', now() + interval '20 days');
+    insert into public.payments (user_id, plan_id, razorpay_order_id, razorpay_payment_id, amount_paise, status, paid_at)
+      values (py_u2, p, 'order_py_2_' || py_tag, 'pay_py_2_' || py_tag, 500, 'paid', now()) returning id into py_pay;
+    insert into public.subscriptions (user_id, plan_id, payment_id, status, starts_at, ends_at)
+      values (py_u2, p, py_pay, 'active', now() - interval '1 day', now() + interval '20 days');
+    insert into public.tests (id, title, test_type, subject_id, chapter_id, duration_minutes, question_count, is_published) values
+      (py_t, 'RLS paper ' || py_tag, 'chapter', py_s, py_c, 7, 4, true),
+      (py_t_subject, 'RLS paper subject ' || py_tag, 'subject', py_s, null, 7, 1, true),
+      (py_t_mock, 'RLS paper mock ' || py_tag, 'mock', py_s, null, 7, 1, true),
+      (py_t_cross, 'RLS paper cross ' || py_tag, 'chapter', s, py_c, 7, 1, true);
+
+    -- There is one previous-year subject at most.
+    ok := false;
+    begin
+      insert into public.subjects (name, slug, is_previous_year)
+        values ('RLS papers two ' || py_tag, 'rls-papers-two-' || py_tag, true);
+    exception when unique_violation then ok := true;
+    end;
+    if not ok then raise exception 'FAIL: a second previous-year subject can be made'; end if;
+    n := n + 1;
+
+    -- A subject cannot become or stop being it (the rules of its questions hang on it),
+    -- and its other columns still change.
+    foreach py_id in array array[py_s, s] loop
+      ok := false;
+      begin
+        update public.subjects set is_previous_year = not is_previous_year where id = py_id;
+      exception when sqlstate '22023' then ok := true;
+      end;
+      if not ok then raise exception 'FAIL: the previous-year flag of a subject can be changed'; end if;
+    end loop;
+    update public.subjects set description = 'RLS ' || py_tag where id = s;
+    n := n + 2;
+
+    -- The trigger: each wrong kind of row is refused with its own code, by insert and by update.
+    foreach py_state in array array['paper question with a difficulty', 'paper question without a place',
+                                    'question with a place', 'question without a difficulty',
+                                    'question moved into the papers', 'paper question moved out',
+                                    'paper question given a difficulty', 'paper question losing its place'] loop
+      py_code := null;
+      begin
+        case py_state
+          when 'paper question with a difficulty' then
+            insert into public.questions (subject_id, chapter_id, stem, options, difficulty, status, paper_position)
+              values (py_s, py_c, 'RLS bad 1 ' || py_tag, py_opts, 'easy', 'draft', 9);
+          when 'paper question without a place' then
+            insert into public.questions (subject_id, chapter_id, stem, options, difficulty, status)
+              values (py_s, py_c, 'RLS bad 2 ' || py_tag, py_opts, null, 'draft');
+          when 'question with a place' then
+            insert into public.questions (subject_id, chapter_id, stem, options, difficulty, status, paper_position)
+              values (s, c, 'RLS bad 3 ' || py_tag, py_opts, 'easy', 'draft', 1);
+          when 'question without a difficulty' then
+            insert into public.questions (subject_id, chapter_id, stem, options, difficulty, status)
+              values (s, c, 'RLS bad 4 ' || py_tag, py_opts, null, 'draft');
+          when 'question moved into the papers' then
+            update public.questions set subject_id = py_s, chapter_id = py_c where id = q1;
+          when 'paper question moved out' then
+            update public.questions set subject_id = s, chapter_id = c where id = py_q[1];
+          when 'paper question given a difficulty' then
+            update public.questions set difficulty = 'hard' where id = py_q[1];
+          else
+            update public.questions set paper_position = null where id = py_q[1];
+        end case;
+      exception when others then get stacked diagnostics py_code = returned_sqlstate;
+      end;
+      if py_code is distinct from 'PY001' then
+        raise exception 'FAIL: a % was not refused with PY001 (got %)', py_state, coalesce(py_code, 'no error');
+      end if;
+    end loop;
+    n := n + 8;
+    -- A place in a paper is a positive number (the column's own check).
+    ok := false;
+    begin
+      update public.questions set paper_position = 0 where id = py_q[1];
+    exception when check_violation then ok := true;
+    end;
+    if not ok then raise exception 'FAIL: a paper position of 0 is accepted'; end if;
+    -- An ordinary edit of either kind still works.
+    update public.questions set stem = stem where id in (py_q[1], q1);
+    n := n + 2;
+
+    perform set_config('request.jwt.claims', '{"role":"service_role"}', true);
+    set local role service_role;
+
+    -- The save function: a paper's question is saved with no difficulty and keeps its
+    -- place; a new question cannot be added to a paper; a difficulty is refused.
+    perform public.admin_save_question(py_s, py_c, 'RLS paper first, edited ' || py_tag, py_opts, null, 'published', 'B', 'edited', adm, py_q[1]);
+    if (select paper_position from public.questions where id = py_q[1]) <> 1
+       or (select difficulty from public.questions where id = py_q[1]) is not null
+       or (select correct_option from public.question_solutions where question_id = py_q[1]) <> 'B' then
+      raise exception 'FAIL: saving a paper question changed its place or difficulty, or lost the key';
+    end if;
+    foreach py_state in array array['new', 'difficulty'] loop
+      py_code := null;
+      begin
+        if py_state = 'new' then
+          perform public.admin_save_question(py_s, py_c, 'RLS paper new ' || py_tag, py_opts, null, 'draft', 'A', 'x', adm);
+        else
+          perform public.admin_save_question(py_s, py_c, 'RLS paper first ' || py_tag, py_opts, 'easy', 'published', 'A', 'x', adm, py_q[1]);
+        end if;
+      exception when others then get stacked diagnostics py_code = returned_sqlstate;
+      end;
+      if py_code is distinct from 'PY001' then
+        raise exception 'FAIL: admin_save_question (%) on a paper was not refused with PY001 (got %)', py_state, coalesce(py_code, 'no error');
+      end if;
+    end loop;
+    n := n + 3;
+
+    -- The import function stores the place when a row has one, and a row for a paper
+    -- without one refuses the whole import (the app's upload never offers the subject).
+    select public.admin_import_questions(jsonb_build_array(
+      jsonb_build_object('subject_id', py_s, 'chapter_id', py_c, 'stem', 'RLS paper imported ' || py_tag, 'options', py_opts,
+                         'status', 'draft', 'correct_option', 'A', 'explanation', 'x', 'paper_position', 6)), adm) into imported;
+    if imported <> 1 or (select paper_position from public.questions where stem = 'RLS paper imported ' || py_tag) <> 6
+       or (select difficulty from public.questions where stem = 'RLS paper imported ' || py_tag) is not null then
+      raise exception 'FAIL: an imported paper question lost its place or got a difficulty';
+    end if;
+    py_code := null;
+    begin
+      perform public.admin_import_questions(jsonb_build_array(
+        jsonb_build_object('subject_id', py_s, 'chapter_id', py_c, 'stem', 'RLS paper imported bare ' || py_tag, 'options', py_opts,
+                           'difficulty', 'easy', 'status', 'draft', 'correct_option', 'A', 'explanation', 'x')), adm);
+    exception when others then get stacked diagnostics py_code = returned_sqlstate;
+    end;
+    if py_code is distinct from 'PY001' then
+      raise exception 'FAIL: an ordinary import row into a paper was not refused with PY001 (got %)', coalesce(py_code, 'no error');
+    end if;
+    -- An ordinary import is as it was: a difficulty and no place.
+    select public.admin_import_questions(jsonb_build_array(
+      jsonb_build_object('subject_id', s, 'chapter_id', c, 'stem', 'RLS ordinary imported ' || py_tag, 'options', py_opts,
+                         'difficulty', 'hard', 'status', 'draft', 'correct_option', 'A', 'explanation', 'x')), adm) into imported;
+    if imported <> 1 or (select paper_position from public.questions where stem = 'RLS ordinary imported ' || py_tag) is not null
+       or (select difficulty::text from public.questions where stem = 'RLS ordinary imported ' || py_tag) <> 'hard' then
+      raise exception 'FAIL: an ordinary imported question is not stored as before';
+    end if;
+    n := n + 3;
+
+    -- The paper: every published question of the chapter, in the paper's order (the draft
+    -- and its place 5, and the imported draft at 6, are not in it), its own length and time.
+    py_att := public.start_test_attempt(py_u1, py_t);
+    select array_agg(question_id order by position) into py_order from public.attempt_questions where attempt_id = py_att;
+    if py_order is distinct from array[py_q[1], py_q[2], py_q[3], py_q[4]] then
+      raise exception 'FAIL: the paper is not its four published questions in paper order: %', py_order;
+    end if;
+    if (select total_questions from public.attempts where id = py_att) <> 4
+       or (select round(extract(epoch from (deadline_at - started_at))) from public.attempts where id = py_att) <> 420 then
+      raise exception 'FAIL: the paper attempt does not have 4 questions and 7 minutes';
+    end if;
+    -- Another student gets the same paper: nothing is drawn at random.
+    py_att := public.start_test_attempt(py_u2, py_t);
+    select array_agg(question_id order by position) into py_order from public.attempt_questions where attempt_id = py_att;
+    if py_order is distinct from array[py_q[1], py_q[2], py_q[3], py_q[4]] then
+      raise exception 'FAIL: a second student got a different paper: %', py_order;
+    end if;
+    n := n + 3;
+    reset role;
+    -- Both attempts are closed so that the students can start the tests below.
+    update public.attempts set status = 'submitted', submitted_at = now() where user_id in (py_u1, py_u2) and status = 'in_progress';
+
+    perform set_config('request.jwt.claims', '{"role":"service_role"}', true);
+    set local role service_role;
+    -- No other test draws a paper's questions: a subject test and a mock test of the
+    -- previous-year subject, and a chapter test that names another subject, find none.
+    foreach py_id in array array[py_t_subject, py_t_mock, py_t_cross] loop
+      py_code := null;
+      begin
+        perform public.start_test_attempt(py_u1, py_id);
+      exception when others then get stacked diagnostics py_code = returned_sqlstate;
+      end;
+      if py_code is distinct from 'P0001' then
+        raise exception 'FAIL: a test that is not the paper drew previous year questions (got %)', coalesce(py_code, 'an attempt');
+      end if;
+    end loop;
+    n := n + 3;
+    -- Nor does practice: by the subject, by the chapter.
+    foreach py_state in array array['subject', 'chapter'] loop
+      py_code := null;
+      begin
+        if py_state = 'subject' then
+          perform public.start_practice_attempt(py_u1, 5, py_s);
+        else
+          perform public.start_practice_attempt(py_u1, 5, null, py_c);
+        end if;
+      exception when others then get stacked diagnostics py_code = returned_sqlstate;
+      end;
+      if py_code is distinct from 'P0002' then
+        raise exception 'FAIL: a practice session by the previous-year % drew questions (got %)', py_state, coalesce(py_code, 'a session');
+      end if;
+    end loop;
+    n := n + 2;
+    reset role;
+
+    -- A mock test of the whole bank does draw them: one that asks for every published
+    -- question of an active subject and chapter can only be filled with the papers' too.
+    select count(*) into py_n
+    from public.questions q
+    join public.chapters ch on ch.id = q.chapter_id
+    join public.subjects su on su.id = q.subject_id
+    where q.status = 'published' and ch.is_active and su.is_active;
+    insert into public.tests (id, title, test_type, duration_minutes, question_count, is_published)
+      values (py_t_bank, 'RLS whole bank ' || py_tag, 'mock', 7, py_n, true);
+    perform set_config('request.jwt.claims', '{"role":"service_role"}', true);
+    set local role service_role;
+    py_att := public.start_test_attempt(py_u1, py_t_bank);
+    reset role;
+    if (select count(*) from public.attempt_questions where attempt_id = py_att and question_id = any (py_q[1:4])) <> 4
+       or (select count(*) from public.attempt_questions where attempt_id = py_att) <> py_n then
+      raise exception 'FAIL: a mock test of the whole bank did not draw the previous year questions';
+    end if;
+    n := n + 1;
+    update public.attempts set status = 'submitted', submitted_at = now() where id = py_att;
+
+    -- A paper with a question taken out of publication cannot be started: it would not
+    -- be the paper the page describes.
+    update public.questions set status = 'draft' where id = py_q[2];
+    perform set_config('request.jwt.claims', '{"role":"service_role"}', true);
+    set local role service_role;
+    py_code := null;
+    begin
+      perform public.start_test_attempt(py_u1, py_t);
+    exception when others then get stacked diagnostics py_code = returned_sqlstate;
+    end;
+    reset role;
+    if py_code is distinct from 'P0001' then
+      raise exception 'FAIL: a paper short of a question was started (got %)', coalesce(py_code, 'an attempt');
+    end if;
+    n := n + 1;
+  end;
+
+  -- ===== A student's own test (migration 27, DEC-82) =====
+  -- start_own_test makes a test that belongs to one student and starts it, all or nothing:
+  -- the plan, the scope, the daily limit; the test is the owner's alone and is taken once.
+  declare
+    ot_tag text := replace(gen_random_uuid()::text, '-', '');
+    ot_s uuid := gen_random_uuid();
+    ot_s2 uuid := gen_random_uuid();          -- another subject, for a chapter that does not belong
+    ot_c uuid := gen_random_uuid();           -- six easy questions
+    ot_c2 uuid := gen_random_uuid();          -- two hard questions
+    ot_c_other uuid := gen_random_uuid();     -- a chapter of the other subject
+    ot_py uuid;                               -- the previous-year subject
+    ot_u1 uuid := gen_random_uuid();
+    ot_u2 uuid := gen_random_uuid();
+    ot_u3 uuid := gen_random_uuid();          -- no plan
+    ot_pay uuid;
+    ot_att uuid;
+    ot_test uuid;
+    ot_first uuid;                            -- u1's first own test
+    ot_row public.tests%rowtype;
+    ot_n bigint;
+    ot_code text;
+    ot_state text;
+    ot_stats jsonb;
+    ot_opts jsonb := '[{"key":"A","text":"one"},{"key":"B","text":"two"}]'::jsonb;
+    ot_sig text := 'public.start_own_test(uuid, text, uuid, uuid, public.difficulty, integer, integer, integer)';
+  begin
+    if has_function_privilege('authenticated', ot_sig, 'execute') or has_function_privilege('anon', ot_sig, 'execute') then
+      raise exception 'FAIL: start_own_test is executable by signed-in or anonymous users';
+    end if;
+    if not has_function_privilege('service_role', ot_sig, 'execute') then
+      raise exception 'FAIL: service_role cannot execute start_own_test';
+    end if;
+    n := n + 2;
+
+    -- Fixtures.
+    insert into public.subjects (id, name, slug) values
+      (ot_s, 'RLS own ' || ot_tag, 'rls-own-' || ot_tag), (ot_s2, 'RLS own two ' || ot_tag, 'rls-own-two-' || ot_tag);
+    insert into public.chapters (id, subject_id, name) values
+      (ot_c, ot_s, 'RLS own A ' || ot_tag), (ot_c2, ot_s, 'RLS own B ' || ot_tag), (ot_c_other, ot_s2, 'RLS own C ' || ot_tag);
+    with made as (
+      insert into public.questions (subject_id, chapter_id, stem, options, difficulty, status)
+      select ot_s, case when g <= 6 then ot_c else ot_c2 end, 'RLS own q' || g || ' ' || ot_tag, ot_opts,
+             (case when g <= 6 then 'easy' else 'hard' end)::public.difficulty, 'published'
+      from generate_series(1, 8) g
+      returning id
+    )
+    insert into public.question_solutions (question_id, correct_option, explanation) select id, 'A', 'because' from made;
+    insert into auth.users (id, email, raw_user_meta_data) values
+      (ot_u1, 'rls-ot1-' || ot_tag || '@example.test', jsonb_build_object('full_name', 'Own S1', 'mobile', '+919400000041')),
+      (ot_u2, 'rls-ot2-' || ot_tag || '@example.test', jsonb_build_object('full_name', 'Own S2', 'mobile', '+919400000042')),
+      (ot_u3, 'rls-ot3-' || ot_tag || '@example.test', jsonb_build_object('full_name', 'Own S3', 'mobile', '+919400000043'));
+    insert into public.payments (user_id, plan_id, razorpay_order_id, razorpay_payment_id, amount_paise, status, paid_at)
+      values (ot_u1, p, 'order_ot_1_' || ot_tag, 'pay_ot_1_' || ot_tag, 500, 'paid', now()) returning id into ot_pay;
+    insert into public.subscriptions (user_id, plan_id, payment_id, status, starts_at, ends_at)
+      values (ot_u1, p, ot_pay, 'active', now() - interval '1 day', now() + interval '20 days');
+    insert into public.payments (user_id, plan_id, razorpay_order_id, razorpay_payment_id, amount_paise, status, paid_at)
+      values (ot_u2, p, 'order_ot_2_' || ot_tag, 'pay_ot_2_' || ot_tag, 500, 'paid', now()) returning id into ot_pay;
+    insert into public.subscriptions (user_id, plan_id, payment_id, status, starts_at, ends_at)
+      values (ot_u2, p, ot_pay, 'active', now() - interval '1 day', now() + interval '20 days');
+    -- An own test of u2 that was never started (the function always starts the test it
+    -- makes; this row stands for one made another way). Older than a day: not in a count.
+    ot_test := gen_random_uuid();
+    insert into public.tests (id, title, test_type, subject_id, duration_minutes, question_count, is_published, owner_id, created_at)
+      values (ot_test, 'RLS own bare ' || ot_tag, 'subject', ot_s, 9, 4, true, ot_u2, now() - interval '30 hours');
+    select id into ot_py from public.subjects where is_previous_year;
+    if ot_py is null then raise exception 'FAIL: the papers block left no previous-year subject for this block'; end if;
+
+    -- A signed-in student cannot call it.
+    perform set_config('request.jwt.claims', json_build_object('sub', ot_u1::text, 'role', 'authenticated')::text, true);
+    set local role authenticated;
+    ok := false;
+    begin
+      perform public.start_own_test(ot_u1, 'x', ot_s, null, null, 4, 9, 2);
+    exception when insufficient_privilege then ok := true;
+    end;
+    -- Nor make a test of their own by writing the row.
+    ot_code := null;
+    begin
+      insert into public.tests (title, test_type, subject_id, duration_minutes, question_count, is_published, owner_id)
+        values ('RLS own forged ' || ot_tag, 'subject', ot_s, 9, 4, true, ot_u1);
+    exception when others then get stacked diagnostics ot_code = returned_sqlstate;
+    end;
+    reset role;
+    if not ok then raise exception 'FAIL: a student can call start_own_test'; end if;
+    if ot_code is distinct from '42501' then
+      raise exception 'FAIL: a student can insert a test row of their own (got %)', coalesce(ot_code, 'no error');
+    end if;
+    n := n + 2;
+
+    perform set_config('request.jwt.claims', '{"role":"service_role"}', true);
+    set local role service_role;
+
+    -- A subject test of the student's own: the row and its one attempt.
+    ot_att := public.start_own_test(ot_u1, '  My test: RLS own  ', ot_s, null, null, 4, 9, 2);
+    select t.* into ot_row from public.tests t join public.attempts a on a.test_id = t.id where a.id = ot_att;
+    ot_first := ot_row.id;
+    if ot_row.owner_id is distinct from ot_u1 or ot_row.created_by is distinct from ot_u1 or ot_row.title <> 'My test: RLS own'
+       or ot_row.test_type::text <> 'subject' or ot_row.subject_id <> ot_s or ot_row.chapter_id is not null
+       or ot_row.question_count <> 4 or ot_row.duration_minutes <> 9 or not ot_row.is_published or ot_row.difficulty is not null then
+      raise exception 'FAIL: the own test row is not what was asked for: %', to_jsonb(ot_row);
+    end if;
+    if (select count(*) from public.attempt_questions aq join public.questions q on q.id = aq.question_id
+        where aq.attempt_id = ot_att and q.subject_id = ot_s) <> 4
+       or (select count(*) from public.attempt_questions where attempt_id = ot_att) <> 4
+       or (select user_id from public.attempts where id = ot_att) <> ot_u1
+       or (select round(extract(epoch from (deadline_at - started_at))) from public.attempts where id = ot_att) <> 540 then
+      raise exception 'FAIL: the own test attempt is not 4 questions of the subject, 9 minutes, the student''s';
+    end if;
+    n := n + 2;
+
+    -- While it runs, another own test is refused (one test at a time) and leaves no row.
+    ot_code := null;
+    begin
+      perform public.start_own_test(ot_u1, 'My test: second', ot_s, null, null, 4, 9, 2);
+    exception when others then get stacked diagnostics ot_code = returned_sqlstate;
+    end;
+    if ot_code is distinct from '23505' or (select count(*) from public.tests where owner_id = ot_u1) <> 1 then
+      raise exception 'FAIL: a second own test while one runs was not refused cleanly (got %)', coalesce(ot_code, 'an attempt');
+    end if;
+    n := n + 1;
+    reset role;
+    update public.attempts set status = 'submitted', submitted_at = now() where id = ot_att;
+
+    -- The owner's alone: another student does not see it and cannot start it; the owner
+    -- sees it; a visitor sees nothing; an admin sees it.
+    perform set_config('request.jwt.claims', json_build_object('sub', ot_u2::text, 'role', 'authenticated')::text, true);
+    set local role authenticated;
+    select count(*) into ot_n from public.tests where id = ot_first;
+    reset role;
+    if ot_n <> 0 then raise exception 'FAIL: a student can read another student''s own test'; end if;
+    perform set_config('request.jwt.claims', json_build_object('sub', ot_u1::text, 'role', 'authenticated')::text, true);
+    set local role authenticated;
+    select count(*) into ot_n from public.tests where id = ot_first;
+    reset role;
+    if ot_n <> 1 then raise exception 'FAIL: a student cannot read their own test'; end if;
+    perform set_config('request.jwt.claims', json_build_object('sub', adm::text, 'role', 'authenticated')::text, true);
+    set local role authenticated;
+    select count(*) into ot_n from public.tests where id = ot_first;
+    reset role;
+    if ot_n <> 1 then raise exception 'FAIL: an admin cannot read a student''s own test'; end if;
+    n := n + 3;
+
+    perform set_config('request.jwt.claims', '{"role":"service_role"}', true);
+    set local role service_role;
+    -- Another student cannot start it, and the owner cannot start it a second time; nor
+    -- can another student start an own test that nobody has taken yet.
+    foreach ot_state in array array['another student', 'the owner again', 'another student before its owner'] loop
+      ot_code := null;
+      begin
+        if ot_state = 'another student before its owner' then
+          perform public.start_test_attempt(ot_u1, ot_test);
+        else
+          perform public.start_test_attempt(case when ot_state = 'another student' then ot_u2 else ot_u1 end, ot_first);
+        end if;
+      exception when others then get stacked diagnostics ot_code = returned_sqlstate;
+      end;
+      if ot_code is distinct from 'P0002' then
+        raise exception 'FAIL: an own test was started by % (got %)', ot_state, coalesce(ot_code, 'an attempt');
+      end if;
+    end loop;
+    n := n + 3;
+
+    -- A chapter test with a difficulty: the chapter implies its subject.
+    ot_att := public.start_own_test(ot_u1, 'My test: chapter', null, ot_c2, 'hard', 2, 9, 2);
+    select t.* into ot_row from public.tests t join public.attempts a on a.test_id = t.id where a.id = ot_att;
+    if ot_row.test_type::text <> 'chapter' or ot_row.subject_id <> ot_s or ot_row.chapter_id <> ot_c2 or ot_row.difficulty::text <> 'hard'
+       or (select count(*) from public.attempt_questions aq join public.questions q on q.id = aq.question_id
+           where aq.attempt_id = ot_att and q.chapter_id = ot_c2 and q.difficulty = 'hard') <> 2 then
+      raise exception 'FAIL: the own chapter test is not two hard questions of its chapter: %', to_jsonb(ot_row);
+    end if;
+    n := n + 1;
+    reset role;
+    update public.attempts set status = 'submitted', submitted_at = now() where id = ot_att;
+
+    perform set_config('request.jwt.claims', '{"role":"service_role"}', true);
+    set local role service_role;
+    -- The limit (2 here): the third in 24 hours is refused and leaves no row.
+    ot_code := null;
+    begin
+      perform public.start_own_test(ot_u1, 'My test: third', ot_s, null, null, 4, 9, 2);
+    exception when others then get stacked diagnostics ot_code = returned_sqlstate;
+    end;
+    if ot_code is distinct from 'OT001' or (select count(*) from public.tests where owner_id = ot_u1) <> 2 then
+      raise exception 'FAIL: the third own test in a day was not refused with OT001 (got %)', coalesce(ot_code, 'an attempt');
+    end if;
+    -- Another student has their own count.
+    ot_att := public.start_own_test(ot_u2, 'My test: other', ot_s, null, null, 4, 9, 2);
+    n := n + 2;
+    reset role;
+    update public.attempts set status = 'submitted', submitted_at = now() where id = ot_att;
+    -- A test made more than 24 hours ago no longer counts.
+    update public.tests set created_at = now() - interval '25 hours' where id = ot_first;
+
+    perform set_config('request.jwt.claims', '{"role":"service_role"}', true);
+    set local role service_role;
+    -- Too few questions (the subject has 8, the test asks for 9): refused, nothing kept,
+    -- and it did not use up the place the old test freed.
+    ot_code := null;
+    begin
+      perform public.start_own_test(ot_u1, 'My test: too big', ot_s, null, null, 9, 9, 2);
+    exception when others then get stacked diagnostics ot_code = returned_sqlstate;
+    end;
+    if ot_code is distinct from 'P0001' or (select count(*) from public.tests where owner_id = ot_u1) <> 2 then
+      raise exception 'FAIL: an own test that cannot be filled was not refused cleanly (got %)', coalesce(ot_code, 'an attempt');
+    end if;
+    ot_att := public.start_own_test(ot_u1, 'My test: after a day', ot_s, null, null, 4, 9, 2);
+    n := n + 2;
+
+    -- Refusals of the choices and the caller.
+    foreach ot_state in array array['no plan', 'chapter of another subject', 'unknown chapter', 'unknown subject',
+                                    'previous-year subject', 'no length', 'no time', 'no limit', 'empty title'] loop
+      ot_code := null;
+      begin
+        case ot_state
+          when 'no plan' then perform public.start_own_test(ot_u3, 'x', ot_s, null, null, 4, 9, 2);
+          when 'chapter of another subject' then perform public.start_own_test(ot_u2, 'x', ot_s, ot_c_other, null, 4, 9, 9);
+          when 'unknown chapter' then perform public.start_own_test(ot_u2, 'x', null, gen_random_uuid(), null, 4, 9, 9);
+          when 'unknown subject' then perform public.start_own_test(ot_u2, 'x', gen_random_uuid(), null, null, 4, 9, 9);
+          when 'previous-year subject' then perform public.start_own_test(ot_u2, 'x', ot_py, null, null, 1, 9, 9);
+          when 'no length' then perform public.start_own_test(ot_u2, 'x', ot_s, null, null, 0, 9, 9);
+          when 'no time' then perform public.start_own_test(ot_u2, 'x', ot_s, null, null, 4, 0, 9);
+          when 'no limit' then perform public.start_own_test(ot_u2, 'x', ot_s, null, null, 4, 9, 0);
+          else perform public.start_own_test(ot_u2, '   ', ot_s, null, null, 4, 9, 9);
+        end case;
+      exception when others then get stacked diagnostics ot_code = returned_sqlstate;
+      end;
+      if ot_code is distinct from (case ot_state when 'no plan' then '42501' when 'unknown chapter' then 'P0002'
+                                                 when 'unknown subject' then 'P0002' else '22023' end) then
+        raise exception 'FAIL: an own test with % was not refused as expected (got %)', ot_state, coalesce(ot_code, 'an attempt');
+      end if;
+    end loop;
+    n := n + 9;
+
+    -- The admin overview lists the admin's tests, not the students' own.
+    ot_stats := public.admin_dashboard_stats();
+    reset role;
+    if exists (select 1 from jsonb_array_elements(ot_stats->'tests') el
+               where (el->>'id')::uuid in (select id from public.tests where owner_id is not null)) then
+      raise exception 'FAIL: the admin overview lists a student''s own test';
+    end if;
+    n := n + 1;
+  end;
+
+  -- ===== Referrals (migration 29, DEC-83) =====
+  -- Every profile has a code; the sign-up trigger records whose code a new student typed;
+  -- the admin's list says who has paid and in what order; the cashback mark is for a
+  -- referral that counts. Nothing rewards anyone and the payment path is untouched.
+  declare
+    rf_tag text := replace(gen_random_uuid()::text, '-', '');
+    rf_r uuid := gen_random_uuid();     -- the referrer
+    rf_f1 uuid := gen_random_uuid();    -- joined with the code, pays first
+    rf_f2 uuid := gen_random_uuid();    -- joined with the code, pays second
+    rf_f3 uuid := gen_random_uuid();    -- joined with the code, never pays
+    rf_x uuid := gen_random_uuid();     -- typed a code that is nobody's
+    rf_y uuid := gen_random_uuid();     -- typed the admin's code
+    rf_code text;
+    rf_pay1 uuid;
+    rf_row record;
+    rf_j jsonb;
+    rf_n bigint;
+    rf_code_err text;
+    rf_state text;
+    rf_fn text;
+    rf_stamp timestamptz;
+  begin
+    foreach rf_fn in array array['public.admin_referrals(integer)', 'public.admin_set_referral_cashback(uuid, uuid, boolean, integer)',
+                                 'public.referral_summary(uuid)', 'public.new_referral_code()'] loop
+      if has_function_privilege('authenticated', rf_fn, 'execute') or has_function_privilege('anon', rf_fn, 'execute') then
+        raise exception 'FAIL: % is executable by signed-in or anonymous users', rf_fn;
+      end if;
+      if rf_fn <> 'public.new_referral_code()' and not has_function_privilege('service_role', rf_fn, 'execute') then
+        raise exception 'FAIL: service_role cannot execute %', rf_fn;
+      end if;
+    end loop;
+    n := n + 2;
+
+    -- Every profile has its own code, in capitals and digits.
+    if exists (select 1 from public.profiles where referral_code is null or referral_code !~ '^[0-9A-Z]{8}$')
+       or (select count(*) from public.profiles) <> (select count(distinct referral_code) from public.profiles) then
+      raise exception 'FAIL: a profile has no referral code, a malformed one or a shared one';
+    end if;
+    n := n + 1;
+
+    -- The referrer signs up and gets a code; friends type it (in small letters, with
+    -- spaces), a code that is nobody's, and the admin's code.
+    insert into auth.users (id, email, raw_user_meta_data) values
+      (rf_r, 'rls-rf-r-' || rf_tag || '@example.test', jsonb_build_object('full_name', 'Ref Errer', 'mobile', '+919400000051'));
+    select referral_code into rf_code from public.profiles where id = rf_r;
+    insert into auth.users (id, email, raw_user_meta_data) values
+      (rf_f1, 'rls-rf-1-' || rf_tag || '@example.test', jsonb_build_object('full_name', 'Friend One', 'mobile', '+919400000052', 'referral_code', '  ' || lower(rf_code) || ' ')),
+      (rf_f2, 'rls-rf-2-' || rf_tag || '@example.test', jsonb_build_object('full_name', 'Friend Two', 'mobile', '+919400000053', 'referral_code', rf_code)),
+      (rf_f3, 'rls-rf-3-' || rf_tag || '@example.test', jsonb_build_object('full_name', 'Friend Three', 'mobile', '+919400000054', 'referral_code', rf_code)),
+      (rf_x, 'rls-rf-x-' || rf_tag || '@example.test', jsonb_build_object('full_name', 'No Friend', 'mobile', '+919400000055', 'referral_code', 'NOBODY99')),
+      (rf_y, 'rls-rf-y-' || rf_tag || '@example.test', jsonb_build_object('full_name', 'Admin Friend', 'mobile', '+919400000056',
+                                                                         'referral_code', (select referral_code from public.profiles where id = adm)));
+    if (select count(*) from public.profiles where id in (rf_f1, rf_f2, rf_f3) and referred_by = rf_r) <> 3 then
+      raise exception 'FAIL: a student who typed a student''s code is not recorded as referred by them';
+    end if;
+    if (select referral_code_used from public.profiles where id = rf_f1) <> lower(rf_code) then
+      raise exception 'FAIL: the typed referral code is not kept as typed (trimmed)';
+    end if;
+    if (select referred_by from public.profiles where id = rf_x) is not null
+       or (select referral_code_used from public.profiles where id = rf_x) <> 'NOBODY99'
+       or (select referred_by from public.profiles where id = rf_y) is not null then
+      raise exception 'FAIL: a code that is nobody''s, or an admin''s code, made a referral (or lost the sign-up)';
+    end if;
+    n := n + 3;
+
+    -- A student cannot give themselves a referrer, a code or a cashback mark.
+    perform set_config('request.jwt.claims', json_build_object('sub', rf_x::text, 'role', 'authenticated')::text, true);
+    set local role authenticated;
+    foreach rf_state in array array['referred_by', 'referral_code', 'referral_cashback_paid_at'] loop
+      ok := false;
+      begin
+        if rf_state = 'referred_by' then update public.profiles set referred_by = rf_r where id = rf_x;
+        elsif rf_state = 'referral_code' then update public.profiles set referral_code = 'AAAAAAAA' where id = rf_x;
+        else update public.profiles set referral_cashback_paid_at = now() where id = rf_x;
+        end if;
+      exception when insufficient_privilege then ok := true;
+      end;
+      if not ok then reset role; raise exception 'FAIL: a student can change their own %', rf_state; end if;
+    end loop;
+    -- Nor call the functions, nor read another student's code.
+    ok := false;
+    begin
+      perform public.referral_summary(rf_x);
+    exception when insufficient_privilege then ok := true;
+    end;
+    select count(*) into rf_n from public.profiles where id = rf_r;
+    reset role;
+    if not ok then raise exception 'FAIL: a student can call referral_summary'; end if;
+    if rf_n <> 0 then raise exception 'FAIL: a student can read another student''s profile and code'; end if;
+    n := n + 5;
+
+    -- The row's own rules: no self-referral, no cashback mark without a referrer.
+    foreach rf_state in array array['self', 'mark'] loop
+      ok := false;
+      begin
+        if rf_state = 'self' then update public.profiles set referred_by = id where id = rf_x;
+        else update public.profiles set referral_cashback_paid_at = now() where id = rf_x;
+        end if;
+      exception when check_violation then ok := true;
+      end;
+      if not ok then raise exception 'FAIL: the profiles table accepts a referral that is wrong (%)', rf_state; end if;
+    end loop;
+    n := n + 2;
+
+    perform set_config('request.jwt.claims', '{"role":"service_role"}', true);
+    set local role service_role;
+    -- Before anyone pays: three joined, none paid; nothing counts; no mark can be set.
+    rf_j := public.referral_summary(rf_r);
+    if rf_j <> jsonb_build_object('code', rf_code, 'joined', 3, 'paid', 0) then
+      raise exception 'FAIL: the referral summary before any payment is %', rf_j;
+    end if;
+    if (select count(*) from public.admin_referrals(1000) where referrer_id = rf_r) <> 3
+       or exists (select 1 from public.admin_referrals(1000) where referrer_id = rf_r and (first_paid_at is not null or paid_rank is not null)) then
+      raise exception 'FAIL: the admin list before any payment is not three unpaid referrals';
+    end if;
+    rf_code_err := null;
+    begin
+      perform public.admin_set_referral_cashback(rf_f1, adm, true, 10);
+    exception when others then get stacked diagnostics rf_code_err = returned_sqlstate;
+    end;
+    if rf_code_err is distinct from '22023' then
+      raise exception 'FAIL: a cashback was marked for a student who has not paid (got %)', coalesce(rf_code_err, 'no error');
+    end if;
+    n := n + 3;
+    reset role;
+
+    -- f1 pays, then f2 (a created order and a failed one of f3 are not payments).
+    insert into public.payments (user_id, plan_id, razorpay_order_id, razorpay_payment_id, amount_paise, status, paid_at)
+      values (rf_f1, p, 'order_rf_1_' || rf_tag, 'pay_rf_1_' || rf_tag, 500, 'paid', now() - interval '2 hours') returning id into rf_pay1;
+    insert into public.payments (user_id, plan_id, razorpay_order_id, razorpay_payment_id, amount_paise, status, paid_at) values
+      (rf_f1, p, 'order_rf_1b_' || rf_tag, 'pay_rf_1b_' || rf_tag, 500, 'paid', now() - interval '1 hour'),
+      (rf_f2, p, 'order_rf_2_' || rf_tag, 'pay_rf_2_' || rf_tag, 500, 'paid', now() - interval '30 minutes');
+    insert into public.payments (user_id, plan_id, razorpay_order_id, amount_paise, status) values
+      (rf_f3, p, 'order_rf_3_' || rf_tag, 500, 'created'), (rf_f3, p, 'order_rf_3b_' || rf_tag, 500, 'failed');
+
+    perform set_config('request.jwt.claims', '{"role":"service_role"}', true);
+    set local role service_role;
+    rf_j := public.referral_summary(rf_r);
+    if (rf_j->>'joined')::int <> 3 or (rf_j->>'paid')::int <> 2 then
+      raise exception 'FAIL: the referral summary after two friends paid is %', rf_j;
+    end if;
+    -- The list: f1 first (by the first of its two payments), f2 second, f3 unpaid; with
+    -- the referrer's name, email and code and the friend's email.
+    select * into rf_row from public.admin_referrals(1000) where student_id = rf_f1;
+    if rf_row.paid_rank <> 1 or rf_row.first_paid_at > now() - interval '110 minutes' or rf_row.referrer_code <> rf_code
+       or rf_row.referrer_name <> 'Ref Errer' or rf_row.referrer_email <> 'rls-rf-r-' || rf_tag || '@example.test'
+       or rf_row.student_email <> 'rls-rf-1-' || rf_tag || '@example.test' or rf_row.cashback_paid_at is not null then
+      raise exception 'FAIL: the first friend''s row in the admin list is %', to_jsonb(rf_row);
+    end if;
+    if (select paid_rank from public.admin_referrals(1000) where student_id = rf_f2) <> 2
+       or (select paid_rank from public.admin_referrals(1000) where student_id = rf_f3) is not null
+       or (select first_paid_at from public.admin_referrals(1000) where student_id = rf_f3) is not null then
+      raise exception 'FAIL: the second and the unpaid friend are not ranked 2 and not at all';
+    end if;
+    if (select count(*) from public.admin_referrals(2)) <> 2 or (select count(*) from public.admin_referrals(0)) <> 0 then
+      raise exception 'FAIL: admin_referrals does not keep to its limit';
+    end if;
+    n := n + 4;
+
+    -- The mark: set for a referral that counts, kept as first set, cleared, and refused
+    -- past the cap, for a student who was not referred and for one who does not exist.
+    perform public.admin_set_referral_cashback(rf_f1, adm, true, 10);
+    select referral_cashback_paid_at into rf_stamp from public.profiles where id = rf_f1;
+    if rf_stamp is null or (select referral_cashback_paid_by from public.profiles where id = rf_f1) <> adm then
+      raise exception 'FAIL: the cashback mark was not stored with the admin';
+    end if;
+    perform public.admin_set_referral_cashback(rf_f1, adm, true, 10);
+    if (select referral_cashback_paid_at from public.profiles where id = rf_f1) <> rf_stamp then
+      raise exception 'FAIL: marking a cashback twice changed when it was paid';
+    end if;
+    if (select cashback_paid_at from public.admin_referrals(1000) where student_id = rf_f1) is null then
+      raise exception 'FAIL: the admin list does not show the cashback mark';
+    end if;
+    perform public.admin_set_referral_cashback(rf_f1, adm, false, 10);
+    if (select referral_cashback_paid_at from public.profiles where id = rf_f1) is not null
+       or (select referral_cashback_paid_by from public.profiles where id = rf_f1) is not null then
+      raise exception 'FAIL: clearing a cashback mark left it';
+    end if;
+    foreach rf_state in array array['past the cap', 'within the cap', 'not referred', 'unknown', 'no cap'] loop
+      rf_code_err := null;
+      begin
+        case rf_state
+          when 'past the cap' then perform public.admin_set_referral_cashback(rf_f2, adm, true, 1);
+          when 'within the cap' then perform public.admin_set_referral_cashback(rf_f2, adm, true, 2);
+          when 'not referred' then perform public.admin_set_referral_cashback(rf_x, adm, true, 10);
+          when 'unknown' then perform public.admin_set_referral_cashback(gen_random_uuid(), adm, true, 10);
+          else perform public.admin_set_referral_cashback(rf_f1, adm, true, 0);
+        end case;
+      exception when others then get stacked diagnostics rf_code_err = returned_sqlstate;
+      end;
+      if rf_code_err is distinct from (case rf_state when 'past the cap' then '22023' when 'no cap' then '22023'
+                                                     when 'within the cap' then null else 'P0002' end) then
+        raise exception 'FAIL: a cashback mark (%) was not handled as expected (got %)', rf_state, coalesce(rf_code_err, 'no error');
+      end if;
+    end loop;
+    n := n + 9;
+    reset role;
+
+    -- A refund marked on both of f1's payments: f1 no longer counts, f2 moves up to first,
+    -- and f1's cashback can no longer be marked.
+    update public.payments set status = 'refunded' where user_id = rf_f1;
+    perform set_config('request.jwt.claims', '{"role":"service_role"}', true);
+    set local role service_role;
+    if (select paid_rank from public.admin_referrals(1000) where student_id = rf_f1) is not null
+       or (select paid_rank from public.admin_referrals(1000) where student_id = rf_f2) <> 1
+       or (public.referral_summary(rf_r)->>'paid')::int <> 1 then
+      raise exception 'FAIL: a refunded friend still counts as a paid referral';
+    end if;
+    rf_code_err := null;
+    begin
+      perform public.admin_set_referral_cashback(rf_f1, adm, true, 10);
+    exception when others then get stacked diagnostics rf_code_err = returned_sqlstate;
+    end;
+    reset role;
+    if rf_code_err is distinct from '22023' then
+      raise exception 'FAIL: a cashback was marked for a refunded friend (got %)', coalesce(rf_code_err, 'no error');
+    end if;
+    n := n + 2;
+  end;
+
+  -- ===== Free chapters and free papers (migrations 31 and 32, DEC-87) =====
+  -- A student WITHOUT a plan practises a chapter that is marked free, takes the paper of a
+  -- free chapter of the previous-year subject, and reads the published questions of free
+  -- chapters. Nothing wider: not a subject, not another test, not a test of their own.
+  declare
+    ft_tag text := replace(gen_random_uuid()::text, '-', '');
+    ft_s uuid := gen_random_uuid();
+    ft_c_free uuid := gen_random_uuid();     -- free chapter, two published questions and a draft
+    ft_c_paid uuid := gen_random_uuid();     -- paid chapter, two published questions
+    ft_py uuid;                              -- the previous-year subject
+    ft_p_free uuid := gen_random_uuid();     -- a free paper (a chapter of it)
+    ft_p_paid uuid := gen_random_uuid();     -- a paid paper
+    ft_u uuid := gen_random_uuid();          -- a student with no plan
+    ft_t_free uuid := gen_random_uuid();
+    ft_t_paid uuid := gen_random_uuid();
+    ft_t_chapter uuid := gen_random_uuid();  -- an ordinary chapter test on the free chapter
+    ft_t_mock uuid := gen_random_uuid();
+    ft_att uuid;
+    ft_q uuid;
+    ft_n bigint;
+    ft_code text;
+    ft_state text;
+    ft_rec record;
+    ft_opts jsonb := '[{"key":"A","text":"one"},{"key":"B","text":"two"}]'::jsonb;
+  begin
+    if has_function_privilege('authenticated', 'public.chapter_is_free(uuid)', 'execute')
+       or has_function_privilege('anon', 'public.chapter_is_free(uuid)', 'execute') then
+      raise exception 'FAIL: chapter_is_free is executable by signed-in or anonymous users';
+    end if;
+    n := n + 1;
+
+    -- Fixtures.
+    select id into ft_py from public.subjects where is_previous_year;
+    if ft_py is null then raise exception 'FAIL: no previous-year subject for the free tier block'; end if;
+    insert into public.subjects (id, name, slug) values (ft_s, 'RLS free ' || ft_tag, 'rls-free-' || ft_tag);
+    insert into public.chapters (id, subject_id, name, is_free) values
+      (ft_c_free, ft_s, 'RLS free chapter ' || ft_tag, true), (ft_c_paid, ft_s, 'RLS paid chapter ' || ft_tag, false),
+      (ft_p_free, ft_py, 'RLS free paper ' || ft_tag, true), (ft_p_paid, ft_py, 'RLS paid paper ' || ft_tag, false);
+    with made as (
+      insert into public.questions (subject_id, chapter_id, stem, options, difficulty, status, paper_position)
+      select x.subject_id, x.chapter_id, 'RLS free q ' || x.label || ' ' || ft_tag, ft_opts, x.difficulty::public.difficulty, x.status::public.question_status, x.pos
+      from (values
+        (ft_s, ft_c_free, 'f1', 'easy', 'published', null::int), (ft_s, ft_c_free, 'f2', 'easy', 'published', null), (ft_s, ft_c_free, 'f3', 'easy', 'draft', null),
+        (ft_s, ft_c_paid, 'p1', 'easy', 'published', null), (ft_s, ft_c_paid, 'p2', 'easy', 'published', null),
+        (ft_py, ft_p_free, 'fp1', null, 'published', 1), (ft_py, ft_p_free, 'fp2', null, 'published', 2),
+        (ft_py, ft_p_paid, 'pp1', null, 'published', 1)
+      ) as x(subject_id, chapter_id, label, difficulty, status, pos)
+      returning id
+    )
+    insert into public.question_solutions (question_id, correct_option, explanation) select id, 'A', 'because' from made;
+    insert into auth.users (id, email, raw_user_meta_data) values
+      (ft_u, 'rls-ft-' || ft_tag || '@example.test', jsonb_build_object('full_name', 'Free Student', 'mobile', '+919400000061'));
+    insert into public.tests (id, title, test_type, subject_id, chapter_id, duration_minutes, question_count, is_published) values
+      (ft_t_free, 'RLS free paper ' || ft_tag, 'chapter', ft_py, ft_p_free, 7, 2, true),
+      (ft_t_paid, 'RLS paid paper ' || ft_tag, 'chapter', ft_py, ft_p_paid, 7, 1, true),
+      (ft_t_chapter, 'RLS free chapter test ' || ft_tag, 'chapter', ft_s, ft_c_free, 7, 1, true);
+    insert into public.tests (id, title, test_type, duration_minutes, question_count, is_published)
+      values (ft_t_mock, 'RLS free mock ' || ft_tag, 'mock', 7, 1, true);
+
+    -- What the student without a plan reads: the published questions of the free chapter
+    -- and the free paper, none of the paid ones, no draft, and never an answer key.
+    perform set_config('request.jwt.claims', json_build_object('sub', ft_u::text, 'role', 'authenticated')::text, true);
+    set local role authenticated;
+    select count(*) into ft_n from public.questions where chapter_id in (ft_c_free, ft_p_free);
+    if ft_n <> 4 then reset role; raise exception 'FAIL: a student without a plan reads % questions of the free chapter and paper, not 4', ft_n; end if;
+    select count(*) into ft_n from public.questions where chapter_id in (ft_c_paid, ft_p_paid);
+    if ft_n <> 0 then reset role; raise exception 'FAIL: a student without a plan reads questions of a paid chapter or paper'; end if;
+    ok := false;
+    begin
+      select count(*) into ft_n from public.question_solutions;
+      ok := ft_n = 0;
+    exception when insufficient_privilege then ok := true;
+    end;
+    -- Nor can a student mark a chapter free.
+    update public.chapters set is_free = true where id = ft_c_paid;
+    get diagnostics rc = row_count;
+    reset role;
+    if not ok then raise exception 'FAIL: a student without a plan reads answer keys'; end if;
+    if rc <> 0 or (select is_free from public.chapters where id = ft_c_paid) then
+      raise exception 'FAIL: a student can mark a chapter free';
+    end if;
+    n := n + 4;
+    -- A visitor who is not signed in reads no question at all.
+    perform set_config('request.jwt.claims', '{"role":"anon"}', true);
+    set local role anon;
+    ok := false;
+    begin
+      select count(*) into ft_n from public.questions where chapter_id = ft_c_free;
+      ok := ft_n = 0;
+    exception when insufficient_privilege then ok := true;
+    end;
+    reset role;
+    if not ok then raise exception 'FAIL: a visitor reads the questions of a free chapter'; end if;
+    n := n + 1;
+
+    perform set_config('request.jwt.claims', '{"role":"service_role"}', true);
+    set local role service_role;
+
+    -- Practice: the free chapter, and only its published questions; nothing wider.
+    ft_att := public.start_practice_attempt(ft_u, 2500, null, ft_c_free);
+    if (select count(*) from public.attempt_questions where attempt_id = ft_att) <> 2
+       or exists (select 1 from public.attempt_questions aq join public.questions q on q.id = aq.question_id
+                  where aq.attempt_id = ft_att and q.chapter_id <> ft_c_free) then
+      raise exception 'FAIL: free practice is not the two published questions of the free chapter';
+    end if;
+    foreach ft_state in array array['paid chapter', 'subject', 'whole bank', 'unknown chapter'] loop
+      ft_code := null;
+      begin
+        case ft_state
+          when 'paid chapter' then perform public.start_practice_attempt(ft_u, 2500, null, ft_c_paid);
+          when 'subject' then perform public.start_practice_attempt(ft_u, 2500, ft_s, null);
+          when 'whole bank' then perform public.start_practice_attempt(ft_u, 10);
+          else perform public.start_practice_attempt(ft_u, 10, null, gen_random_uuid());
+        end case;
+      exception when others then get stacked diagnostics ft_code = returned_sqlstate;
+      end;
+      if ft_code is distinct from '42501' then
+        raise exception 'FAIL: practice of a % without a plan was not refused with 42501 (got %)', ft_state, coalesce(ft_code, 'a session');
+      end if;
+    end loop;
+    n := n + 5;
+
+    -- An answer in the free session is judged and its key returned; the same call for a
+    -- session that is not of a free chapter is refused (the paid chapter made free for a
+    -- moment to open a session there, then paid again).
+    select aq.question_id into ft_q from public.attempt_questions aq where aq.attempt_id = ft_att order by aq.position limit 1;
+    select * into ft_rec from public.record_practice_answer(ft_u, ft_att, ft_q, 'A');
+    if ft_rec.o_is_correct is not true or ft_rec.o_explanation <> 'because' then
+      raise exception 'FAIL: an answer in a free practice session was not judged: %', to_jsonb(ft_rec);
+    end if;
+    reset role;
+    update public.attempts set status = 'submitted', submitted_at = now() where id = ft_att;
+    update public.chapters set is_free = true where id = ft_c_paid;
+    perform set_config('request.jwt.claims', '{"role":"service_role"}', true);
+    set local role service_role;
+    ft_att := public.start_practice_attempt(ft_u, 2500, null, ft_c_paid);
+    reset role;
+    update public.chapters set is_free = false where id = ft_c_paid;
+    perform set_config('request.jwt.claims', '{"role":"service_role"}', true);
+    set local role service_role;
+    select aq.question_id into ft_q from public.attempt_questions aq where aq.attempt_id = ft_att order by aq.position limit 1;
+    ft_code := null;
+    begin
+      perform public.record_practice_answer(ft_u, ft_att, ft_q, 'A');
+    exception when others then get stacked diagnostics ft_code = returned_sqlstate;
+    end;
+    if ft_code is distinct from '42501' then
+      raise exception 'FAIL: an answer in a session of a chapter that is no longer free was accepted (got %)', coalesce(ft_code, 'an answer');
+    end if;
+    n := n + 2;
+    reset role;
+    update public.attempts set status = 'submitted', submitted_at = now() where id = ft_att;
+
+    perform set_config('request.jwt.claims', '{"role":"service_role"}', true);
+    set local role service_role;
+    -- Tests: the free paper starts; a paid paper, an ordinary chapter test on the free
+    -- chapter, a mock test and a test of the student's own all need a plan.
+    ft_att := public.start_test_attempt(ft_u, ft_t_free);
+    if (select count(*) from public.attempt_questions where attempt_id = ft_att) <> 2 then
+      raise exception 'FAIL: the free paper did not start with its two questions';
+    end if;
+    reset role;
+    update public.attempts set status = 'submitted', submitted_at = now() where id = ft_att;
+    perform set_config('request.jwt.claims', '{"role":"service_role"}', true);
+    set local role service_role;
+    foreach ft_state in array array['paid paper', 'chapter test on the free chapter', 'mock test', 'own test'] loop
+      ft_code := null;
+      begin
+        case ft_state
+          when 'paid paper' then perform public.start_test_attempt(ft_u, ft_t_paid);
+          when 'chapter test on the free chapter' then perform public.start_test_attempt(ft_u, ft_t_chapter);
+          when 'mock test' then perform public.start_test_attempt(ft_u, ft_t_mock);
+          else perform public.start_own_test(ft_u, 'x', null, ft_c_free, null, 1, 9, 5);
+        end case;
+      exception when others then get stacked diagnostics ft_code = returned_sqlstate;
+      end;
+      if ft_code is distinct from '42501' then
+        raise exception 'FAIL: a % without a plan was not refused with 42501 (got %)', ft_state, coalesce(ft_code, 'an attempt');
+      end if;
+    end loop;
+    n := n + 5;
+    reset role;
+
+    -- A free chapter that is deactivated, or whose subject is, is not free any more.
+    update public.chapters set is_active = false where id = ft_c_free;
+    perform set_config('request.jwt.claims', '{"role":"service_role"}', true);
+    set local role service_role;
+    ft_code := null;
+    begin
+      perform public.start_practice_attempt(ft_u, 2500, null, ft_c_free);
+    exception when others then get stacked diagnostics ft_code = returned_sqlstate;
+    end;
+    reset role;
+    if ft_code is distinct from '42501' then
+      raise exception 'FAIL: a deactivated free chapter can still be practised without a plan (got %)', coalesce(ft_code, 'a session');
+    end if;
+    perform set_config('request.jwt.claims', json_build_object('sub', ft_u::text, 'role', 'authenticated')::text, true);
+    set local role authenticated;
+    select count(*) into ft_n from public.questions where chapter_id = ft_c_free;
+    reset role;
+    if ft_n <> 0 then raise exception 'FAIL: the questions of a deactivated free chapter are still readable without a plan'; end if;
+    n := n + 2;
   end;
 
   raise exception 'PASS: % RLS checks passed (transaction rolled back, no data kept)', n;

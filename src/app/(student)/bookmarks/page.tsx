@@ -96,7 +96,11 @@ export default async function BookmarksPage() {
                       <span>
                         {question.subjects?.name} / {question.chapters?.name}
                       </span>
-                      <span className="capitalize">{question.difficulty}</span>
+                      {question.difficulty ? (
+                        <span className="capitalize">
+                          {question.difficulty}
+                        </span>
+                      ) : null}
                     </p>
                     <p className="break-words whitespace-pre-line">
                       {question.stem}

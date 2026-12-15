@@ -29,6 +29,8 @@ function pageAt(path: (typeof PAGES)[number]["path"]) {
   return entry;
 }
 
+const TEMPLATE_PATHS: readonly string[] = [];
+
 async function expectStaticPage(
   page: Page,
   entry: (typeof PAGES)[number],
@@ -40,10 +42,18 @@ async function expectStaticPage(
     page.getByRole("heading", { level: 1, name: entry.name, exact: true }),
     label,
   ).toBeVisible();
-  // The review notice is visible on every page (section 14).
-  await expect(page.getByRole("note"), label).toContainText(
-    /template text.*not reviewed legal advice/i,
-  );
+  // Every page is the client's own text or details now (DEC-85, DEC-86, DEC-87) and
+  // carries no template notice.
+  if (TEMPLATE_PATHS.includes(entry.path)) {
+    await expect(page.getByRole("note"), label).toContainText(
+      /template text.*not reviewed legal advice/i,
+    );
+  } else {
+    await expect(page.getByRole("note"), label).toHaveCount(0);
+    await expect(page.locator("main"), label).toContainText(
+      "founder@pharmquest.in",
+    );
+  }
   // It is inside the shared marketing layout: header, main, footer.
   await expect(page.getByRole("banner"), label).toBeVisible();
   await expect(
@@ -80,32 +90,49 @@ test.describe("static pages: a visitor", () => {
       .click();
     await expectStaticPage(page, pageAt("/privacy"), "visitor from /terms");
   });
-  test("the contact details are placeholders, not a real address", async ({
+  test("the contact page shows the client's email address and Instagram page, and no placeholder", async ({
     page,
   }) => {
     await page.goto("/contact");
     const main = page.locator("main");
-    for (const label of ["Email", "Phone", "Address", "Hours"]) {
-      await expect(main.getByText(label, { exact: true })).toBeVisible();
-    }
-    await expect(main.getByText("[to be provided]")).toHaveCount(4);
-    // Nothing to click that sends mail or dials: the client's details are not known yet.
     await expect(
-      main.locator('a[href^="mailto:"], a[href^="tel:"]'),
-    ).toHaveCount(0);
-    await expect(main).not.toContainText(/@|www\.|https?:\/\//i);
+      main.getByRole("link", { name: "founder@pharmquest.in" }),
+    ).toHaveAttribute("href", "mailto:founder@pharmquest.in");
+    const instagram = main.getByRole("link", { name: "@pharmquest_india" });
+    await expect(instagram).toHaveAttribute(
+      "href",
+      "https://www.instagram.com/pharmquest_india",
+    );
+    // A page on another site opens without handing this page to it.
+    await expect(instagram).toHaveAttribute("rel", /noopener/);
+    await expect(main).not.toContainText("[to be provided]");
+    // No phone number, address or hours for now.
+    for (const label of ["Phone", "Address", "Hours"]) {
+      await expect(main.getByText(label, { exact: true })).toHaveCount(0);
+    }
+    await expect(main.locator('a[href^="tel:"]')).toHaveCount(0);
   });
 
-  test("the refund page promises no timeline and no automatic refund", async ({
+  test("the refund page is the client's policy: its sections, and the plans as a table", async ({
     page,
   }) => {
     await page.goto("/refund-policy");
     const main = page.locator("main");
-    await expect(main).toContainText(/not automatic/i);
-    await expect(main).toContainText(/does not by itself end access/i);
-    await expect(main).not.toContainText(
-      /within \d+ (business |working )?days/i,
-    );
+    await expect(
+      main.getByRole("heading", { level: 2, name: "3. General Refund Policy" }),
+    ).toBeVisible();
+    await expect(
+      main.getByRole("heading", { level: 3, name: "A. Duplicate Payment" }),
+    ).toBeVisible();
+    const table = main.getByRole("table");
+    await expect(table).toHaveCount(1);
+    await expect(table.getByRole("columnheader")).toHaveText([
+      "Subscription",
+      "Price",
+    ]);
+    await expect(table.getByRole("row")).toHaveCount(5);
+    // Nothing of the old template text is left.
+    await expect(main).not.toContainText("[");
   });
 
   test("every page fits a phone: nothing makes it scroll sideways", async ({

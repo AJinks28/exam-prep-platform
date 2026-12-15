@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { BrandLogo } from "@/components/brand-logo";
 import { AdminMobileNav, AdminSidebar } from "@/components/admin/admin-nav";
 import { Button } from "@/components/ui/button";
 import { logout } from "@/lib/auth/actions";
@@ -21,7 +22,11 @@ export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
       <header className="bg-background/95 sticky top-0 z-40 border-b backdrop-blur">
         <div className="flex h-14 items-center gap-2 px-4">
           <AdminMobileNav items={adminNavItems} />
-          <Link href="/admin" className="text-sm font-semibold sm:text-base">
+          <Link
+            href="/admin"
+            className="inline-flex items-center gap-2 text-sm font-semibold sm:text-base"
+          >
+            <BrandLogo />
             Admin
           </Link>
           <div className="ml-auto flex min-w-0 items-center gap-2 sm:gap-3">

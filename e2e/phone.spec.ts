@@ -228,6 +228,7 @@ test.describe("every page fits a phone", () => {
     await check(page, "(student)/subscribe", "/subscribe");
     await check(page, "(student)/practice", "/practice");
     await check(page, "(student)/tests", "/tests");
+    await check(page, "(student)/papers", "/papers");
     await check(page, "(student)/bookmarks", "/bookmarks");
   });
 
@@ -237,7 +238,6 @@ test.describe("every page fits a phone", () => {
     await page
       .getByLabel("Subject", { exact: true })
       .selectOption({ label: world.subjectName });
-    await page.getByLabel("Number of questions").fill("3");
     await page.getByRole("button", { name: "Start practice" }).click();
     await expect(page).toHaveURL(/\/practice\/[0-9a-f-]{36}$/);
     practiceUrl = new URL(page.url()).pathname;
@@ -319,6 +319,7 @@ test.describe("every page fits a phone", () => {
     await check(adminPage, "admin/students", "/admin/students");
     await check(adminPage, "admin/subscriptions", "/admin/subscriptions");
     await check(adminPage, "admin/reports", "/admin/reports");
+    await check(adminPage, "admin/referrals", "/admin/referrals");
     await check(adminPage, "admin/blogs", "/admin/blogs");
     await check(adminPage, "admin/blogs/new", "/admin/blogs/new");
     await check(adminPage, "admin/blogs/[id]", `/admin/blogs/${postId}`);

@@ -2,11 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   accuracyPercent,
   answerState,
-  DEFAULT_QUESTION_COUNT,
   firstUnansweredIndex,
-  MAX_QUESTION_COUNT,
-  normalizeCount,
   keyChangedSince,
+  PRACTICE_QUESTION_LIMIT,
 } from "@/lib/practice/rules";
 import {
   attemptIdSchema,
@@ -15,31 +13,11 @@ import {
   startPracticeSchema,
 } from "@/lib/validation/practice";
 
-describe("normalizeCount", () => {
-  it("uses the default of 10 when nothing usable is given", () => {
-    expect(DEFAULT_QUESTION_COUNT).toBe(10);
-    for (const raw of [undefined, null, "", "  ", "abc", "NaN", "Infinity"]) {
-      expect(normalizeCount(raw)).toBe(10);
-    }
-  });
-
-  it("keeps a valid number", () => {
-    expect(normalizeCount("1")).toBe(1);
-    expect(normalizeCount("25")).toBe(25);
-    expect(normalizeCount("50")).toBe(50);
-  });
-
-  it("brings a number into 1 to 50", () => {
-    expect(MAX_QUESTION_COUNT).toBe(50);
-    expect(normalizeCount("0")).toBe(1);
-    expect(normalizeCount("-5")).toBe(1);
-    expect(normalizeCount("51")).toBe(50);
-    expect(normalizeCount("100000")).toBe(50);
-  });
-
-  it("rounds to a whole number", () => {
-    expect(normalizeCount("7.4")).toBe(7);
-    expect(normalizeCount("7.6")).toBe(8);
+describe("PRACTICE_QUESTION_LIMIT", () => {
+  it("holds the largest subject of the bank, inside what the database accepts", () => {
+    // About 2,000 questions in the largest subject; the function takes up to 5,000.
+    expect(PRACTICE_QUESTION_LIMIT).toBeGreaterThanOrEqual(2000);
+    expect(PRACTICE_QUESTION_LIMIT).toBeLessThanOrEqual(5000);
   });
 });
 
@@ -129,23 +107,21 @@ describe("firstUnansweredIndex", () => {
 const id = "0fdce553-9add-4088-8a7a-68634290acff";
 
 describe("startPracticeSchema", () => {
-  it("accepts an empty form as random practice of 10", () => {
+  it("needs a subject: an empty form, or one with only a chapter, is refused", () => {
     expect(
-      startPracticeSchema.parse({
+      startPracticeSchema.safeParse({
         subjectId: "",
         chapterId: "",
         difficulty: "",
-        count: "",
-      }),
-    ).toEqual({
-      subjectId: undefined,
-      chapterId: undefined,
-      difficulty: undefined,
-      count: 10,
-    });
+      }).success,
+    ).toBe(false);
+    expect(startPracticeSchema.safeParse({}).success).toBe(false);
+    expect(startPracticeSchema.safeParse({ chapterId: id }).success).toBe(
+      false,
+    );
   });
 
-  it("reads chosen values and clamps the count", () => {
+  it("reads the chosen subject, chapter and difficulty, and has no count", () => {
     expect(
       startPracticeSchema.parse({
         subjectId: id,
@@ -153,11 +129,12 @@ describe("startPracticeSchema", () => {
         difficulty: "hard",
         count: "999",
       }),
-    ).toEqual({ subjectId: id, chapterId: id, difficulty: "hard", count: 50 });
-  });
-
-  it("treats missing fields like empty ones", () => {
-    expect(startPracticeSchema.parse({})).toMatchObject({ count: 10 });
+    ).toEqual({ subjectId: id, chapterId: id, difficulty: "hard" });
+    expect(startPracticeSchema.parse({ subjectId: id })).toEqual({
+      subjectId: id,
+      chapterId: undefined,
+      difficulty: undefined,
+    });
   });
 
   it("rejects an id that is not a uuid and an unknown difficulty", () => {
@@ -165,7 +142,8 @@ describe("startPracticeSchema", () => {
       startPracticeSchema.safeParse({ subjectId: "1; drop table" }).success,
     ).toBe(false);
     expect(
-      startPracticeSchema.safeParse({ difficulty: "extreme" }).success,
+      startPracticeSchema.safeParse({ subjectId: id, difficulty: "extreme" })
+        .success,
     ).toBe(false);
   });
 });

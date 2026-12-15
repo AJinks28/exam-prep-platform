@@ -1,14 +1,18 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { OwnTestForm } from "@/components/tests/own-test-form";
+import { TestList } from "@/components/tests/test-list";
 import { Button } from "@/components/ui/button";
-import { testTypeLabels } from "@/lib/admin/test-rules";
+import { isPaper } from "@/lib/admin/test-rules";
 import { requireUser } from "@/lib/auth/require-user";
 import { formatDateIst } from "@/lib/format";
 import { accuracyPercent } from "@/lib/practice/rules";
 import { fetchAll } from "@/lib/supabase/fetch-all";
 import { createClient } from "@/lib/supabase/server";
-import { testScopeLabel } from "@/lib/tests/rules";
 import { finaliseExpiredAttempts } from "@/lib/tests/finalise";
+import { GPAT } from "@/lib/tests/gpat";
+import { ownTestsLeft, ownTestsLeftText } from "@/lib/tests/own";
+import { countOwnTestsMade } from "@/lib/tests/own-made";
 
 export const metadata: Metadata = { title: "Tests" };
 
@@ -71,43 +75,71 @@ export default async function TestsPage() {
     );
   }
 
-  const [tests, running, recent] = await Promise.all([
-    fetchAll((from, to) =>
+  const [tests, running, recent, subjects, chapters, madeToday] =
+    await Promise.all([
+      fetchAll((from, to) =>
+        supabase
+          .from("tests")
+          .select(
+            "id, title, description, test_type, duration_minutes, question_count, difficulty, subjects(name, is_previous_year), chapters(name)",
+          )
+          // RLS hides unpublished tests from students, not from an admin.
+          .eq("is_published", true)
+          // The student's own tests are made and taken once below, not listed (DEC-82).
+          .is("owner_id", null)
+          .order("title")
+          .order("id")
+          .range(from, to),
+      ),
       supabase
-        .from("tests")
+        .from("attempts")
+        .select("id, tests(title)")
+        .eq("user_id", user.id)
+        .eq("mode", "test")
+        .eq("status", "in_progress")
+        .maybeSingle(),
+      supabase
+        .from("attempts")
         .select(
-          "id, title, description, test_type, duration_minutes, question_count, difficulty, subjects(name), chapters(name)",
+          "id, status, started_at, total_questions, correct_count, incorrect_count, tests(title)",
         )
-        // RLS hides unpublished tests from students, not from an admin.
-        .eq("is_published", true)
-        .order("title")
-        .order("id")
-        .range(from, to),
-    ),
-    supabase
-      .from("attempts")
-      .select("id, tests(title)")
-      .eq("user_id", user.id)
-      .eq("mode", "test")
-      .eq("status", "in_progress")
-      .maybeSingle(),
-    supabase
-      .from("attempts")
-      .select(
-        "id, status, started_at, total_questions, correct_count, incorrect_count, tests(title)",
-      )
-      .eq("user_id", user.id)
-      .eq("mode", "test")
-      .neq("status", "in_progress")
-      .order("started_at", { ascending: false })
-      .limit(5),
-  ]);
+        .eq("user_id", user.id)
+        .eq("mode", "test")
+        .neq("status", "in_progress")
+        .order("started_at", { ascending: false })
+        .limit(5),
+      // What a student can make their own test from: the subjects and chapters offered
+      // for practice (active, and not the previous-year subject).
+      fetchAll((from, to) =>
+        supabase
+          .from("subjects")
+          .select("id, name")
+          .eq("is_previous_year", false)
+          .order("display_order")
+          .order("name")
+          .order("id")
+          .range(from, to),
+      ),
+      fetchAll((from, to) =>
+        supabase
+          .from("chapters")
+          .select("id, subject_id, name")
+          .order("display_order")
+          .order("name")
+          .order("id")
+          .range(from, to),
+      ),
+      countOwnTestsMade(supabase, user.id),
+    ]);
   if (running.error) {
     throw new Error(`attempt lookup failed: ${running.error.code}`);
   }
   if (recent.error) {
     throw new Error(`attempts lookup failed: ${recent.error.code}`);
   }
+
+  // The previous year papers have a page of their own (DEC-84).
+  const others = tests.filter((test) => !isPaper(test));
 
   return (
     <div className="space-y-8">
@@ -134,43 +166,47 @@ export default async function TestsPage() {
         </div>
       ) : null}
 
-      {tests.length === 0 ? (
+      {others.length === 0 ? (
         <p className="text-sm">No tests are available yet.</p>
       ) : (
-        <ul className="space-y-3">
-          {tests.map((test) => (
-            <li key={test.id} className="space-y-2 rounded-lg border p-4">
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div className="min-w-0 space-y-1">
-                  <Link
-                    href={`/tests/${test.id}`}
-                    className="font-medium underline-offset-4 hover:underline max-md:inline-flex max-md:min-h-11 max-md:items-center"
-                  >
-                    {test.title}
-                  </Link>
-                  <p className="text-muted-foreground flex flex-wrap gap-x-3 gap-y-1 text-sm">
-                    <span>{testTypeLabels[test.test_type]}</span>
-                    <span>
-                      {testScopeLabel({
-                        subjectName: test.subjects?.name ?? null,
-                        chapterName: test.chapters?.name ?? null,
-                      })}
-                    </span>
-                    {test.difficulty ? (
-                      <span className="capitalize">{test.difficulty}</span>
-                    ) : null}
-                    <span>{test.duration_minutes} min</span>
-                    <span>{test.question_count} questions</span>
-                  </p>
-                </div>
-                <Button asChild variant="outline" className="max-md:h-11">
-                  <Link href={`/tests/${test.id}`}>Details</Link>
-                </Button>
-              </div>
-            </li>
-          ))}
-        </ul>
+        <TestList tests={others} />
       )}
+
+      <p className="text-sm">
+        Looking for the papers of past years?{" "}
+        <Link href="/papers" className="underline">
+          Previous Year Papers
+        </Link>
+      </p>
+
+      <section aria-labelledby="own-test" className="space-y-3">
+        <div className="space-y-1">
+          <h2 id="own-test" className="text-lg font-semibold">
+            Make Your Own Test
+          </h2>
+          <p className="text-muted-foreground max-w-xl text-sm">
+            Choose what the test covers. You get {GPAT.questionCount} questions
+            picked at random and {GPAT.durationMinutes} minutes, marked like
+            every other test. It starts at once, and you take it one time.
+          </p>
+          <p className="text-sm" role="status">
+            {ownTestsLeftText(madeToday)}
+          </p>
+        </div>
+        <OwnTestForm
+          subjects={subjects}
+          chapters={chapters
+            .filter((chapter) =>
+              subjects.some((subject) => subject.id === chapter.subject_id),
+            )
+            .map((chapter) => ({
+              id: chapter.id,
+              subjectId: chapter.subject_id,
+              name: chapter.name,
+            }))}
+          canMake={ownTestsLeft(madeToday) > 0}
+        />
+      </section>
 
       {recent.data && recent.data.length > 0 ? (
         <section aria-labelledby="recent" className="max-w-xl space-y-3">

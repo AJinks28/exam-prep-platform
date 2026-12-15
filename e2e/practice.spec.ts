@@ -58,7 +58,6 @@ test.describe("practice", () => {
     await on
       .getByLabel("Subject", { exact: true })
       .selectOption({ label: world.subjectName });
-    await on.getByLabel("Number of questions").fill(String(count));
     await on.getByRole("button", { name: /^Start/ }).click();
     await expect(on).toHaveURL(/\/practice\/[0-9a-f-]{36}$/);
     await expect(
@@ -132,7 +131,7 @@ test.describe("practice", () => {
       `${world.marker} #${first}`,
     );
 
-    // The third is never answered. Finish.
+    // The rest are never answered (a session is the whole subject, DEC-84). Finish.
     await page
       .getByRole("button", { name: "Finish session", exact: true })
       .click();
@@ -142,10 +141,12 @@ test.describe("practice", () => {
     );
 
     const summary = await page.locator("main").innerText();
-    // 1 right, 1 wrong, 1 skipped: accuracy ignores the skipped one.
+    // 1 right, 1 wrong, the rest skipped: accuracy ignores the skipped ones.
+    const skipped = world.questions.length - 2;
+    expect(skipped).toBeGreaterThan(0);
     expect(summary).toMatch(/Correct\s*1/);
     expect(summary).toMatch(/Incorrect\s*1/);
-    expect(summary).toMatch(/Skipped\s*1/);
+    expect(summary).toMatch(new RegExp(`Skipped\\s*${skipped}`));
     expect(summary).toMatch(/Accuracy\s*50%/);
     // The key of an answered question is shown; the skipped question's is not.
     expect(markersIn([summary], world.marker)).toEqual(
@@ -157,7 +158,7 @@ test.describe("practice", () => {
       status: "submitted",
       correct_count: 1,
       incorrect_count: 1,
-      skipped_count: 1,
+      skipped_count: skipped,
     });
   });
 

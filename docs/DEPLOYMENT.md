@@ -22,16 +22,20 @@ For the person who creates the production Supabase project and puts the app on t
 
    ```sql
    insert into public.plans (name, description, price_paise, duration_days, display_order, one_per_student) values
-     ('<plan name>', '<one line>', <price in paise>, <days>, 1, false);
+     ('3 Months', null, 34900, 90, 1, false),
+     ('6 Months', null, 54900, 180, 2, false),
+     ('12 Months', null, 74900, 365, 3, false);
    ```
 
    `one_per_student` is `true` for a plan that one person may buy only once (the short intro plan: DEC-74); a person is one email, so `a.b+x@gmail.com` and `ab@gmail.com` are the same. A plan cannot cost 0 (`price_paise` must be above zero). A student who pays for such a plan a second time gets the money recorded and no plan: find it in the Razorpay dashboard (the host's log shows `[payments:webhook:attention]` with `duplicate_plan`, and the student was told on the page) and refund it by hand.
 5. **The first admin**: register normally through the site, verify the email, then in the SQL editor `update public.profiles set role = 'admin' where id = '<that user's id>';` (section 10.1 of the approach doc). There is no other way to become an admin.
-6. **The content**: subjects and chapters through the admin console, then the questions through the bulk upload (the template is on `/admin/questions/import`). The 100 questions in the development database were imported from the client's file (DEC-57); import them again here.
+6. **The content**: the client's question bank (about 38,000 questions in 40 subjects), the 34 previous year papers and the twelve blog posts. The question bank and the papers were loaded into the development project by scripts outside the repo (DEC-79, DEC-81): the admin upload takes 5,000 rows a file, creates no subject or chapter and cannot load a paper, so the same scripts are run again for production, against the client's files, with the same checks. The blog posts are `supabase/seed-blogs.sql`, run once after the client approves them (OQ-30). Do not run `supabase/seed.sql` here: it is sample data.
 7. **Keys**: from Project Settings, API Keys: the project URL, the publishable key and the secret key go into the host's environment (section 2), nowhere else.
 8. **Check from the Supabase dashboard**: the Security Advisor shows no table without RLS; no storage bucket exists; the Auth settings above are as listed.
 
 ## 2. The host (W5-06)
+
+**Hostinger's managed Node.js hosting, as its help articles describe it (read 2026-12-16, DEC-87; nothing tried on a real account):** it builds Next.js with `output: "standalone"` and starts the server itself; for this Next version the build must use webpack (`next build --webpack`); one process per app, which **stops after a time without traffic** and starts again on the next request (the abuse limits below are counters in that process, so they start from zero each time); `pharmquest.in` and `www.pharmquest.in` are two processes if both are attached, so attach one and redirect the other; Node 22 is selectable; SSL is issued for a domain pointed by an A record. Not documented: the largest request body (the bulk upload sends up to 5 MB) and the hop count behind the visitor's address. **The build command there is `npm run build -- --webpack`** (DEC-88: `postcss.config.mjs` compiles the styles for a webpack build; a standalone webpack build was run and opened in a browser locally, and the real host has not been tried). If Hostinger does not set standalone output itself, add `output: "standalone"` to `next.config.ts` for the deploy.
 
 **Environment variables** (set at build time **and** at run time: the build stops with an error naming a missing one):
 
@@ -68,7 +72,7 @@ For the person who creates the production Supabase project and puts the app on t
 Run it in this order; stop at the first failure and use the off switch or the rollback below.
 
 1. `https://<domain>/` loads over HTTPS; the response headers include `Strict-Transport-Security: max-age=2592000`, `X-Content-Type-Options`, `X-Frame-Options` and `Referrer-Policy`, and no `X-Powered-By`.
-2. The footer's eight pages (About Us, Terms, Privacy, Cookie Policy, Refund, Disclaimer, Contact, Copyright & Intellectual Property Rights Policy) open and show the "template text" notice (until the client's text replaces it).
+2. The footer's eight pages (About Us, Terms, Privacy, Cookie Policy, Refund, Disclaimer, Contact, Copyright & Intellectual Property Rights Policy) open. The six policies and About Us are the client's own text (DEC-85, DEC-86) and show no notice; Contact Us shows the client's email address and Instagram page (DEC-87).
 3. Register with a real mailbox; the verification email arrives; its link lands on the login page with "Email verified"; log in.
 4. The plans page lists the real plans with the right prices.
 5. Buy a plan with a small real payment; the plan is active within seconds; refund it in the Razorpay dashboard.

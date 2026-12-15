@@ -50,6 +50,7 @@ export type Database = {
           question_id: string;
           selected_option: string | null;
         };
+        ComputedFields: never;
         Insert: {
           answered_at?: string | null;
           attempt_id: string;
@@ -104,6 +105,7 @@ export type Database = {
           total_questions: number;
           user_id: string;
         };
+        ComputedFields: never;
         Insert: {
           chapter_id?: string | null;
           correct_count?: number;
@@ -180,6 +182,7 @@ export type Database = {
           title: string;
           updated_at: string;
         };
+        ComputedFields: never;
         Insert: {
           body: string;
           created_at?: string;
@@ -220,6 +223,7 @@ export type Database = {
           question_id: string;
           user_id: string;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
           question_id: string;
@@ -253,14 +257,17 @@ export type Database = {
           display_order: number;
           id: string;
           is_active: boolean;
+          is_free: boolean;
           name: string;
           subject_id: string;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
           display_order?: number;
           id?: string;
           is_active?: boolean;
+          is_free?: boolean;
           name: string;
           subject_id: string;
         };
@@ -269,6 +276,7 @@ export type Database = {
           display_order?: number;
           id?: string;
           is_active?: boolean;
+          is_free?: boolean;
           name?: string;
           subject_id?: string;
         };
@@ -292,6 +300,7 @@ export type Database = {
           user_agent: string | null;
           user_id: string;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
           id?: string;
@@ -324,21 +333,22 @@ export type Database = {
         Row: {
           event_type: string;
           id: string;
-          payload: Json;
+          payload: NonNullable<Json>;
           processed_at: string;
           razorpay_event_id: string;
         };
+        ComputedFields: never;
         Insert: {
           event_type: string;
           id?: string;
-          payload: Json;
+          payload: NonNullable<Json>;
           processed_at?: string;
           razorpay_event_id: string;
         };
         Update: {
           event_type?: string;
           id?: string;
-          payload?: Json;
+          payload?: NonNullable<Json>;
           processed_at?: string;
           razorpay_event_id?: string;
         };
@@ -357,6 +367,7 @@ export type Database = {
           status: Database["public"]["Enums"]["payment_status"];
           user_id: string;
         };
+        ComputedFields: never;
         Insert: {
           amount_paise: number;
           created_at?: string;
@@ -411,6 +422,7 @@ export type Database = {
           one_per_student: boolean;
           price_paise: number;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
           currency?: string;
@@ -445,10 +457,15 @@ export type Database = {
           full_name: string;
           id: string;
           mobile: string | null;
+          referral_cashback_paid_at: string | null;
+          referral_cashback_paid_by: string | null;
+          referral_code: string;
           referral_code_used: string | null;
+          referred_by: string | null;
           role: Database["public"]["Enums"]["user_role"];
           state: string | null;
         };
+        ComputedFields: never;
         Insert: {
           city?: string | null;
           college_name?: string | null;
@@ -456,7 +473,11 @@ export type Database = {
           full_name: string;
           id: string;
           mobile?: string | null;
+          referral_cashback_paid_at?: string | null;
+          referral_cashback_paid_by?: string | null;
+          referral_code?: string;
           referral_code_used?: string | null;
+          referred_by?: string | null;
           role?: Database["public"]["Enums"]["user_role"];
           state?: string | null;
         };
@@ -467,11 +488,30 @@ export type Database = {
           full_name?: string;
           id?: string;
           mobile?: string | null;
+          referral_cashback_paid_at?: string | null;
+          referral_cashback_paid_by?: string | null;
+          referral_code?: string;
           referral_code_used?: string | null;
+          referred_by?: string | null;
           role?: Database["public"]["Enums"]["user_role"];
           state?: string | null;
         };
-        Relationships: [];
+        Relationships: [
+          {
+            foreignKeyName: "profiles_referral_cashback_paid_by_fkey";
+            columns: ["referral_cashback_paid_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "profiles_referred_by_fkey";
+            columns: ["referred_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
       };
       question_reports: {
         Row: {
@@ -484,6 +524,7 @@ export type Database = {
           status: Database["public"]["Enums"]["report_status"];
           user_id: string;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
           id?: string;
@@ -535,6 +576,7 @@ export type Database = {
           explanation_image_url: string | null;
           question_id: string;
         };
+        ComputedFields: never;
         Insert: {
           correct_option: string;
           explanation: string;
@@ -562,22 +604,25 @@ export type Database = {
           chapter_id: string;
           created_at: string;
           created_by: string | null;
-          difficulty: Database["public"]["Enums"]["difficulty"];
+          difficulty: Database["public"]["Enums"]["difficulty"] | null;
           id: string;
-          options: Json;
+          options: NonNullable<Json>;
+          paper_position: number | null;
           status: Database["public"]["Enums"]["question_status"];
           stem: string;
           stem_image_url: string | null;
           subject_id: string;
           updated_at: string;
         };
+        ComputedFields: never;
         Insert: {
           chapter_id: string;
           created_at?: string;
           created_by?: string | null;
-          difficulty: Database["public"]["Enums"]["difficulty"];
+          difficulty?: Database["public"]["Enums"]["difficulty"] | null;
           id?: string;
-          options: Json;
+          options: NonNullable<Json>;
+          paper_position?: number | null;
           status?: Database["public"]["Enums"]["question_status"];
           stem: string;
           stem_image_url?: string | null;
@@ -588,9 +633,10 @@ export type Database = {
           chapter_id?: string;
           created_at?: string;
           created_by?: string | null;
-          difficulty?: Database["public"]["Enums"]["difficulty"];
+          difficulty?: Database["public"]["Enums"]["difficulty"] | null;
           id?: string;
-          options?: Json;
+          options?: NonNullable<Json>;
+          paper_position?: number | null;
           status?: Database["public"]["Enums"]["question_status"];
           stem?: string;
           stem_image_url?: string | null;
@@ -625,21 +671,22 @@ export type Database = {
         Row: {
           admin_id: string | null;
           created_at: string;
-          filters: Json;
+          filters: NonNullable<Json>;
           id: string;
           row_count: number;
         };
+        ComputedFields: never;
         Insert: {
           admin_id?: string | null;
           created_at?: string;
-          filters?: Json;
+          filters?: NonNullable<Json>;
           id?: string;
           row_count: number;
         };
         Update: {
           admin_id?: string | null;
           created_at?: string;
-          filters?: Json;
+          filters?: NonNullable<Json>;
           id?: string;
           row_count?: number;
         };
@@ -660,15 +707,18 @@ export type Database = {
           display_order: number;
           id: string;
           is_active: boolean;
+          is_previous_year: boolean;
           name: string;
           slug: string;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
           description?: string | null;
           display_order?: number;
           id?: string;
           is_active?: boolean;
+          is_previous_year?: boolean;
           name: string;
           slug: string;
         };
@@ -678,6 +728,7 @@ export type Database = {
           display_order?: number;
           id?: string;
           is_active?: boolean;
+          is_previous_year?: boolean;
           name?: string;
           slug?: string;
         };
@@ -694,6 +745,7 @@ export type Database = {
           status: Database["public"]["Enums"]["subscription_status"];
           user_id: string;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
           ends_at: string;
@@ -748,12 +800,14 @@ export type Database = {
           duration_minutes: number;
           id: string;
           is_published: boolean;
+          owner_id: string | null;
           question_count: number;
           subject_id: string | null;
           test_type: Database["public"]["Enums"]["test_type"];
           title: string;
           updated_at: string;
         };
+        ComputedFields: never;
         Insert: {
           chapter_id?: string | null;
           created_at?: string;
@@ -763,6 +817,7 @@ export type Database = {
           duration_minutes: number;
           id?: string;
           is_published?: boolean;
+          owner_id?: string | null;
           question_count: number;
           subject_id?: string | null;
           test_type: Database["public"]["Enums"]["test_type"];
@@ -778,6 +833,7 @@ export type Database = {
           duration_minutes?: number;
           id?: string;
           is_published?: boolean;
+          owner_id?: string | null;
           question_count?: number;
           subject_id?: string | null;
           test_type?: Database["public"]["Enums"]["test_type"];
@@ -795,6 +851,13 @@ export type Database = {
           {
             foreignKeyName: "tests_created_by_fkey";
             columns: ["created_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "tests_owner_id_fkey";
+            columns: ["owner_id"];
             isOneToOne: false;
             referencedRelation: "profiles";
             referencedColumns: ["id"];
@@ -825,7 +888,10 @@ export type Database = {
         };
         Returns: Json;
       };
-      admin_dashboard_stats: { Args: never; Returns: Json };
+      admin_dashboard_stats: {
+        Args: Record<PropertyKey, never>;
+        Returns: Json;
+      };
       admin_export_students: {
         Args: {
           p_admin_id: string;
@@ -855,6 +921,23 @@ export type Database = {
         Args: { p_filter?: string; p_limit?: number; p_offset?: number };
         Returns: Json;
       };
+      admin_referrals: {
+        Args: { p_limit: number };
+        Returns: {
+          cashback_paid_at: string;
+          first_paid_at: string;
+          joined_at: string;
+          paid_rank: number;
+          referrer_code: string;
+          referrer_email: string;
+          referrer_id: string;
+          referrer_mobile: string;
+          referrer_name: string;
+          student_email: string;
+          student_id: string;
+          student_name: string;
+        }[];
+      };
       admin_save_question: {
         Args: {
           p_chapter_id: string;
@@ -873,6 +956,15 @@ export type Database = {
       admin_set_mobile: {
         Args: { p_mobile: string; p_user_id: string };
         Returns: Json;
+      };
+      admin_set_referral_cashback: {
+        Args: {
+          p_admin_id: string;
+          p_cap: number;
+          p_paid: boolean;
+          p_student_id: string;
+        };
+        Returns: undefined;
       };
       admin_students_matching: {
         Args: {
@@ -906,6 +998,7 @@ export type Database = {
         };
         Returns: undefined;
       };
+      chapter_is_free: { Args: { p_chapter_id: string }; Returns: boolean };
       close_test_attempt: {
         Args: {
           p_attempt_id: string;
@@ -913,7 +1006,10 @@ export type Database = {
         };
         Returns: undefined;
       };
-      current_user_has_active_subscription: { Args: never; Returns: boolean };
+      current_user_has_active_subscription: {
+        Args: Record<PropertyKey, never>;
+        Returns: boolean;
+      };
       finalise_expired_attempts: {
         Args: { p_user_id: string };
         Returns: string;
@@ -928,7 +1024,8 @@ export type Database = {
         }[];
       };
       has_active_subscription: { Args: { uid: string }; Returns: boolean };
-      is_admin: { Args: never; Returns: boolean };
+      is_admin: { Args: Record<PropertyKey, never>; Returns: boolean };
+      new_referral_code: { Args: Record<PropertyKey, never>; Returns: string };
       normalised_email: { Args: { p_email: string }; Returns: string };
       options_are_valid: {
         Args: { p_correct: string; p_options: Json };
@@ -962,6 +1059,7 @@ export type Database = {
           o_selected: string;
         }[];
       };
+      referral_summary: { Args: { p_user_id: string }; Returns: Json };
       rotate_device_session: {
         Args: { p_token_hash: string; p_user_agent: string; p_user_id: string };
         Returns: string;
@@ -972,6 +1070,19 @@ export type Database = {
           p_marked: boolean;
           p_question_id: string;
           p_selected: string;
+          p_user_id: string;
+        };
+        Returns: string;
+      };
+      start_own_test: {
+        Args: {
+          p_chapter_id: string;
+          p_daily_limit: number;
+          p_difficulty: Database["public"]["Enums"]["difficulty"];
+          p_minutes: number;
+          p_question_count: number;
+          p_subject_id: string;
+          p_title: string;
           p_user_id: string;
         };
         Returns: string;

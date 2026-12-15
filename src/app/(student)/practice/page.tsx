@@ -24,11 +24,61 @@ export default async function PracticePage() {
   }
 
   if (!subscribed) {
+    // Without a plan a student practises the chapters marked free (DEC-87), one chapter
+    // at a time. The database refuses anything wider.
+    const freeChapters = await fetchAll((from, to) =>
+      supabase
+        .from("chapters")
+        .select(
+          "id, subject_id, name, subjects!inner(id, name, is_previous_year)",
+        )
+        .eq("is_free", true)
+        .eq("subjects.is_previous_year", false)
+        .order("display_order")
+        .order("name")
+        .order("id")
+        .range(from, to),
+    );
+    const freeSubjects = [
+      ...new Map(
+        freeChapters.map((chapter) => [
+          chapter.subjects.id,
+          { id: chapter.subjects.id, name: chapter.subjects.name },
+        ]),
+      ).values(),
+    ].sort((a, b) => a.name.localeCompare(b.name));
+
     return (
-      <div className="max-w-xl space-y-4">
+      <div className="max-w-xl space-y-6">
         <h1 className="text-2xl font-semibold">Practice</h1>
+        {freeChapters.length > 0 ? (
+          <section aria-labelledby="free-practice" className="space-y-4">
+            <div className="space-y-1">
+              <h2 id="free-practice" className="text-lg font-semibold">
+                Free practice
+              </h2>
+              <p className="text-muted-foreground text-sm">
+                These chapters are free. Choose one to practise all of its
+                questions, with the explanation for each.
+              </p>
+            </div>
+            <StartPracticeForm
+              requireChapter
+              subjects={freeSubjects}
+              chapters={freeChapters.map((chapter) => ({
+                id: chapter.id,
+                subjectId: chapter.subject_id,
+                name: chapter.name,
+              }))}
+            />
+          </section>
+        ) : null}
         <div className="space-y-3 rounded-lg border p-4">
-          <p className="font-medium">Practice needs an active subscription.</p>
+          <p className="font-medium">
+            {freeChapters.length > 0
+              ? "Every other chapter needs a plan."
+              : "Practice needs an active subscription."}
+          </p>
           <p className="text-muted-foreground text-sm">
             Choose a plan to practice questions by subject and chapter and see
             the explanation for each one.
@@ -47,6 +97,9 @@ export default async function PracticePage() {
       supabase
         .from("subjects")
         .select("id, name")
+        // Previous year questions are not practised: they belong to their papers
+        // and to mock tests (DEC-81). The start function refuses them as well.
+        .eq("is_previous_year", false)
         .order("display_order")
         .order("name")
         .order("id")
@@ -86,11 +139,16 @@ export default async function PracticePage() {
 
       <StartPracticeForm
         subjects={subjects}
-        chapters={chapters.map((chapter) => ({
-          id: chapter.id,
-          subjectId: chapter.subject_id,
-          name: chapter.name,
-        }))}
+        chapters={chapters
+          // Not the chapters of the previous-year subject, which is not listed.
+          .filter((chapter) =>
+            subjects.some((subject) => subject.id === chapter.subject_id),
+          )
+          .map((chapter) => ({
+            id: chapter.id,
+            subjectId: chapter.subject_id,
+            name: chapter.name,
+          }))}
       />
 
       {sessions.data && sessions.data.length > 0 ? (

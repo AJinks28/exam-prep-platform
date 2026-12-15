@@ -78,8 +78,9 @@ begin
   select id, correct, explanation from seed_questions;
 
   insert into public.plans (name, description, price_paise, duration_days, display_order) values
-    ('1 Month (placeholder)', 'Placeholder plan until the client confirms pricing.', 29900, 30, 1),
-    ('3 Months (placeholder)', 'Placeholder plan until the client confirms pricing.', 79900, 90, 2),
-    ('12 Months (placeholder)', 'Placeholder plan until the client confirms pricing.', 249900, 365, 3);
+    -- The client's plans (DEC-86): 3, 6 and 12 months.
+    ('3 Months', null, 34900, 90, 1),
+    ('6 Months', null, 54900, 180, 2),
+    ('12 Months', null, 74900, 365, 3);
 end;
 $$;

@@ -30,6 +30,9 @@ import {
 
 type Client = Awaited<ReturnType<typeof createClient>>;
 
+const PAPER_NOT_EDITABLE =
+  "Previous year papers are set up by the developer. Publish or unpublish them from the list of tests.";
+
 // A test can go live only when enough published questions match it. Checked on
 // every save of a published test and on every publish, and again when a student
 // starts it. A failed count refuses the publish: an unchecked test must not go live.
@@ -55,6 +58,20 @@ async function save(formData: FormData, id: string | null): Promise<Result> {
   const test = parsed.data;
 
   const supabase = await createClient();
+
+  // A previous year paper has its own length and time, which this form would
+  // overwrite with the pattern's (DEC-81): it is never created or saved here.
+  if (test.subjectId) {
+    const { data: subject, error } = await supabase
+      .from("subjects")
+      .select("is_previous_year")
+      .eq("id", test.subjectId)
+      .maybeSingle();
+    if (error) return fail("test-subject", error);
+    if (subject?.is_previous_year) {
+      return { ok: false, error: PAPER_NOT_EDITABLE };
+    }
+  }
 
   // The tests table does not tie the chapter to the subject, so check it here.
   if (test.testType === "chapter") {
@@ -104,6 +121,8 @@ async function save(formData: FormData, id: string | null): Promise<Result> {
       .from("tests")
       .update(row)
       .eq("id", id)
+      // Never a student's own test (DEC-82).
+      .is("owner_id", null)
       .select("id");
     if (error) return saveFailure("test-update", error);
     if (data.length === 0) return { ok: false, error: "Test not found." };
@@ -175,6 +194,7 @@ export async function setTestPublished(
       .from("tests")
       .select("test_type, subject_id, chapter_id, difficulty, question_count")
       .eq("id", fields.data.id)
+      .is("owner_id", null)
       .maybeSingle();
     if (error) return fail("test-publish", error);
     if (!test) return { ok: false, error: "Test not found." };
@@ -196,6 +216,7 @@ export async function setTestPublished(
     .from("tests")
     .update({ is_published: fields.data.publish })
     .eq("id", fields.data.id)
+    .is("owner_id", null)
     .select("id");
   if (error) return fail("test-publish", error);
   if (data.length === 0) return { ok: false, error: "Test not found." };

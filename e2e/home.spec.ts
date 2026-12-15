@@ -28,12 +28,12 @@ import { createWorld, deleteWorld, type World } from "./helpers/world";
 // the database: the homepage is checked in both states, whichever one the project is in.
 const sectionTitles = (hasPosts: boolean) => [
   about.title,
+  ...(hasPosts ? [blogSection.title] : []),
   prepTips.title,
   subjectsSection.title,
   howItWorks.title,
   pricingSection.title,
   testimonials.title,
-  ...(hasPosts ? [blogSection.title] : []),
   faq.title,
   finalCta.title,
 ];
@@ -90,9 +90,10 @@ test.describe("homepage: a visitor", () => {
     await expect(
       page.getByRole("link", { name: hero.primaryCta }).first(),
     ).toBeVisible();
+    // The second button, which led to the same place, is gone (DEC-86).
     await expect(
-      page.getByRole("link", { name: hero.secondaryCta }),
-    ).toBeVisible();
+      page.getByRole("link", { name: "Buy Subscription" }),
+    ).toHaveCount(0);
     const { count, error } = await admin
       .from("blog_posts")
       .select("id", { count: "exact", head: true })
@@ -197,7 +198,7 @@ test.describe("homepage: a visitor", () => {
     await page.goto("/");
     const cta = [
       page.getByRole("link", { name: hero.primaryCta }),
-      page.getByRole("link", { name: hero.secondaryCta }),
+      page.getByRole("link", { name: pricingSection.cta }),
     ];
     for (const link of cta) {
       for (const each of await link.all()) {
@@ -226,7 +227,9 @@ test.describe("homepage: a visitor", () => {
       const { data } = await admin
         .from("subjects")
         .select("name")
-        .eq("is_active", true);
+        .eq("is_active", true)
+        // The previous-year subject holds papers and is not listed (DEC-81).
+        .eq("is_previous_year", false);
       return (data ?? []).map((row) => row.name).sort();
     };
 
@@ -318,21 +321,28 @@ test.describe("homepage: signed in", () => {
     ]);
   });
 
-  for (const [who, destination, headerLink] of [
-    ["student", "/subscribe", "Dashboard"],
-    ["admin", "/admin", "Admin"],
+  // "Start Preparing" leads a student to the dashboard and the plans' buttons to the
+  // pricing page (DEC-86); an admin's all lead to the console.
+  for (const [who, start, plans, headerLink] of [
+    ["student", "/dashboard", "/subscribe", "Dashboard"],
+    ["admin", "/admin", "/admin", "Admin"],
   ] as const) {
-    test(`${who === "admin" ? "an" : "a"} ${who}'s buttons lead to ${destination} and the header shows ${headerLink}`, async () => {
+    test(`${who === "admin" ? "an" : "a"} ${who}'s Start Preparing leads to ${start}, the plans' buttons to ${plans}, and the header shows ${headerLink}`, async () => {
       const page = who === "student" ? studentPage : adminPage;
       await page.goto("/");
-      const links = [
-        ...(await page.getByRole("link", { name: hero.primaryCta }).all()),
-        ...(await page.getByRole("link", { name: hero.secondaryCta }).all()),
-        ...(await page.getByRole("link", { name: pricingSection.cta }).all()),
-      ];
-      expect(links.length).toBeGreaterThan(3);
-      for (const link of links) {
-        await expect(link).toHaveAttribute("href", destination);
+      const starts = await page
+        .getByRole("link", { name: hero.primaryCta })
+        .all();
+      const buys = await page
+        .getByRole("link", { name: pricingSection.cta })
+        .all();
+      expect(starts.length).toBe(2);
+      expect(buys.length).toBeGreaterThan(0);
+      for (const link of starts) {
+        await expect(link).toHaveAttribute("href", start);
+      }
+      for (const link of buys) {
+        await expect(link).toHaveAttribute("href", plans);
       }
       const header = page.getByRole("banner");
       await expect(

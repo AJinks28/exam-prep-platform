@@ -3,6 +3,7 @@ import Link from "next/link";
 import { ChevronDown } from "lucide-react";
 import { PostCard } from "@/components/blog/post-card";
 import { Section } from "@/components/marketing/section";
+import { HeroCarousel } from "@/components/marketing/hero-carousel";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -18,6 +19,7 @@ import {
   faq,
   finalCta,
   hero,
+  heroSlides,
   howItWorks,
   prepTips,
   pricingSection,
@@ -28,22 +30,31 @@ import { getCurrentUser } from "@/lib/auth/require-user";
 import { formatDuration, formatRupees } from "@/lib/format";
 import { getLatestPosts } from "@/lib/blog/data";
 import { getActivePlans, getActiveSubjects } from "@/lib/marketing/data";
+import { cn } from "@/lib/utils";
+import {
+  BEST_VALUE_CARD,
+  BEST_VALUE_LABEL,
+  bestValuePlanId,
+} from "@/lib/subscribe/rules";
 
 export const metadata: Metadata = {
   title: {
-    absolute: "Exam Preparation Platform | MCQ practice and mock tests",
+    absolute: "PharmQuest | GPAT practice and mock tests",
   },
 };
 
 export default async function HomePage() {
   const user = await getCurrentUser();
-  // Section 14: visitors are sent to register, logged-in students to subscribe.
-  // Admins do not buy plans, so their buttons lead to the admin console.
+  // Section 14: visitors are sent to register. Admins do not buy plans, so their
+  // buttons lead to the admin console. For a signed-in student the plans' buttons lead
+  // to the pricing page and "Start Preparing" to the dashboard (the owner, 2026-12-16,
+  // DEC-86: it used to lead to the pricing page too).
   const ctaHref = !user
     ? "/register"
     : user.role === "admin"
       ? "/admin"
       : "/subscribe";
+  const startHref = user?.role === "student" ? "/dashboard" : ctaHref;
 
   const [
     { subjects, failed: subjectsFailed },
@@ -54,29 +65,26 @@ export default async function HomePage() {
     getActivePlans(),
     getLatestPosts(3),
   ]);
+  const bestValue = bestValuePlanId(plans);
 
   return (
     <>
-      <section className="mx-auto max-w-6xl px-4 py-14 sm:py-20">
-        <h1 className="max-w-3xl text-3xl font-bold tracking-tight sm:text-5xl">
-          {hero.title}
-        </h1>
-        <p className="text-muted-foreground mt-4 max-w-2xl text-base sm:text-lg">
-          {hero.subtitle}
-        </p>
-        <div className="mt-8 flex flex-col gap-3 sm:flex-row">
-          <Button asChild size="lg" className="h-11 px-6 text-base">
-            <Link href={ctaHref}>{hero.primaryCta}</Link>
-          </Button>
-          <Button
-            asChild
-            size="lg"
-            variant="outline"
-            className="h-11 px-6 text-base"
-          >
-            <Link href={ctaHref}>{hero.secondaryCta}</Link>
-          </Button>
+      {/* The headline on the left and the slides on the right (below it on a phone). */}
+      <section className="mx-auto grid max-w-6xl items-center gap-10 px-4 py-14 sm:py-20 lg:grid-cols-[minmax(0,1fr)_minmax(0,26rem)]">
+        <div>
+          <h1 className="max-w-3xl text-3xl font-bold tracking-tight sm:text-5xl">
+            {hero.title}
+          </h1>
+          <p className="text-muted-foreground mt-4 max-w-2xl text-base sm:text-lg">
+            {hero.subtitle}
+          </p>
+          <div className="mt-8 flex flex-col gap-3 sm:flex-row">
+            <Button asChild size="lg" className="h-11 px-6 text-base">
+              <Link href={startHref}>{hero.primaryCta}</Link>
+            </Button>
+          </div>
         </div>
+        <HeroCarousel slides={heroSlides} />
       </section>
 
       <Section title={about.title} description={about.description} tinted>
@@ -93,6 +101,26 @@ export default async function HomePage() {
           ))}
         </ul>
       </Section>
+
+      {/* The latest posts come before the tips (the owner, 2026-12-15, DEC-86). */}
+      {posts.length > 0 ? (
+        <Section
+          id="blog"
+          title={blogSection.title}
+          description={blogSection.description}
+        >
+          <ul className="grid gap-4 md:grid-cols-3">
+            {posts.map((post) => (
+              <li key={post.id} className="min-w-0">
+                <PostCard post={post} headingLevel={3} />
+              </li>
+            ))}
+          </ul>
+          <Button asChild variant="outline" className="mt-6 h-11 md:h-8">
+            <Link href="/blog">{blogSection.cta}</Link>
+          </Button>
+        </Section>
+      ) : null}
 
       <Section title={prepTips.title}>
         <ul className="grid gap-4 sm:grid-cols-2">
@@ -176,12 +204,27 @@ export default async function HomePage() {
           <ul className="grid gap-4 md:grid-cols-3">
             {plans.map((plan) => (
               <li key={plan.id}>
-                <Card className="h-full">
+                <Card
+                  className={cn(
+                    "h-full",
+                    plan.id === bestValue && BEST_VALUE_CARD,
+                  )}
+                >
                   <CardHeader>
+                    {plan.id === bestValue ? (
+                      <p className="text-xs font-semibold tracking-wide uppercase">
+                        {BEST_VALUE_LABEL}
+                      </p>
+                    ) : null}
                     <CardTitle>{plan.name}</CardTitle>
                     <p className="text-3xl font-bold">
                       {formatRupees(plan.price_paise)}
-                      <span className="text-muted-foreground text-sm font-normal">
+                      <span
+                        className={cn(
+                          "text-sm font-normal",
+                          plan.id !== bestValue && "text-muted-foreground",
+                        )}
+                      >
                         {" "}
                         for {formatDuration(plan.duration_days)}
                       </span>
@@ -220,25 +263,6 @@ export default async function HomePage() {
         </ul>
       </Section>
 
-      {posts.length > 0 ? (
-        <Section
-          id="blog"
-          title={blogSection.title}
-          description={blogSection.description}
-        >
-          <ul className="grid gap-4 md:grid-cols-3">
-            {posts.map((post) => (
-              <li key={post.id} className="min-w-0">
-                <PostCard post={post} headingLevel={3} />
-              </li>
-            ))}
-          </ul>
-          <Button asChild variant="outline" className="mt-6 h-11 md:h-8">
-            <Link href="/blog">{blogSection.cta}</Link>
-          </Button>
-        </Section>
-      ) : null}
-
       <Section id="faq" title={faq.title} tinted>
         <div className="max-w-3xl divide-y rounded-lg border">
           {faq.items.map((item) => (
@@ -266,7 +290,7 @@ export default async function HomePage() {
           {finalCta.text}
         </p>
         <Button asChild size="lg" className="mt-6 h-11 px-6 text-base">
-          <Link href={ctaHref}>{hero.primaryCta}</Link>
+          <Link href={startHref}>{hero.primaryCta}</Link>
         </Button>
       </section>
     </>

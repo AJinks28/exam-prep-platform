@@ -3,8 +3,9 @@
 import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 import type { ActionResult } from "@/lib/action-result";
-import { fail, invalid } from "@/lib/admin/results";
+import { fail } from "@/lib/admin/results";
 import { requireUser } from "@/lib/auth/require-user";
+import { PRACTICE_QUESTION_LIMIT } from "@/lib/practice/rules";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { readFields } from "@/lib/validation/auth";
 import {
@@ -34,15 +35,18 @@ export async function startPractice(
 ): Promise<ActionResult<never>> {
   const user = await requireUser();
   const parsed = startPracticeSchema.safeParse(
-    readFields(formData, ["subjectId", "chapterId", "difficulty", "count"]),
+    readFields(formData, ["subjectId", "chapterId", "difficulty"]),
   );
-  if (!parsed.success) return invalid(parsed.error);
+  if (!parsed.success) {
+    return { ok: false, error: "Choose a subject to practise." };
+  }
 
   const { data, error } = await createAdminClient().rpc(
     "start_practice_attempt",
     {
       p_user_id: user.id,
-      p_count: parsed.data.count,
+      // Every question that matches, up to the most a session holds (DEC-84).
+      p_count: PRACTICE_QUESTION_LIMIT,
       p_subject_id: parsed.data.subjectId,
       p_chapter_id: parsed.data.chapterId,
       p_difficulty: parsed.data.difficulty,

@@ -8,6 +8,7 @@ export const adminNavItems: readonly AdminNavItem[] = [
   { label: "Tests", href: "/admin/tests" },
   { label: "Students", href: "/admin/students" },
   { label: "Subscriptions", href: "/admin/subscriptions" },
+  { label: "Referrals", href: "/admin/referrals" },
   { label: "Reports", href: "/admin/reports" },
   { label: "Blogs", href: "/admin/blogs" },
 ];

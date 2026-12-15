@@ -145,9 +145,11 @@ export function TestResults({
                   >
                     {stateLabels[item.state]}
                   </span>
-                  <span className="bg-muted rounded px-1.5 py-0.5 text-xs capitalize">
-                    {item.difficulty}
-                  </span>
+                  {item.difficulty ? (
+                    <span className="bg-muted rounded px-1.5 py-0.5 text-xs capitalize">
+                      {item.difficulty}
+                    </span>
+                  ) : null}
                   {item.marked ? (
                     <span className="bg-muted rounded px-1.5 py-0.5 text-xs">
                       Marked for review
