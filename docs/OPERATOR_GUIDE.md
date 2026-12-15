@@ -72,7 +72,7 @@ Rules to know:
 
 Use this to add many questions at once. Open Questions, then "Import from file".
 
-Before you start, the subjects and chapters in your file must already exist (section 2). An upload never creates a subject or a chapter.
+Before you start, the subjects and chapters in your file must already exist (section 2). An upload never creates a subject or a chapter. Questions cannot be uploaded into a previous year paper (section 5): the upload does not know that subject.
 
 1. Press "Download the template". It is a CSV file that opens in Excel.
 2. Delete the two example rows. They use a made-up subject, "Example subject", and would be reported as errors.
@@ -137,6 +137,18 @@ On the Tests list, each test shows its matching count and a Publish or Unpublish
 Tests made before the GPAT pattern was introduced keep their old length until they are saved again in this form, which sets them to 180 minutes and 125 questions.
 
 There is no Delete for tests. To hide a test, press Unpublish. The list shows the 50 most recently changed tests.
+
+### Previous year papers
+
+The papers of past years are tests too. Students see them on their Tests page under the heading "Previous Year Papers", newest first, apart from the other tests.
+
+- A paper has its own questions, in the paper's own order, and its own length and time. It does not have to be 125 questions. It is marked the same way: +4, -1, 0.
+- In the list of tests a paper says "Previous year paper". You can Publish or Unpublish it there. Opening it shows what it is, with no form: its questions, length and time cannot be changed in the console.
+- The papers and their questions are loaded by the developer. To add a paper, send the developer the file.
+- The questions of the papers are kept in one subject, "GPAT Previous Year Papers", with one chapter for each paper. You can find a paper's questions in Questions by choosing that subject and the paper's chapter.
+- To correct the text of a paper's question, open it from Questions and save it. A paper's question has no difficulty, and it cannot be moved to another subject. A new question cannot be added to a paper in the console.
+- If you set one of a paper's questions to Draft, students can no longer start that paper, and the list of tests says it is short. Publish the question again, or ask the developer to shorten the paper.
+- Students cannot practise the questions of the papers, and the papers' subject is not shown on the homepage. A mock test that covers all subjects and any difficulty can draw them.
 
 ## 6. Students
 
@@ -265,6 +277,7 @@ Under "Tests", each test shows its number of finished attempts (and how many tim
 - Add pictures anywhere: not in questions, explanations, tests or blog posts.
 - Add links in blog posts.
 - Delete a test (you can only unpublish it).
+- Add a previous year paper, add a question to one, or change a paper's length or time. The developer loads the papers.
 - Show who downloaded the student file, or a history of mobile number changes.
 - Create subjects or chapters from the bulk upload.
 - Upload more than 5,000 questions or 5 MB in one file.
