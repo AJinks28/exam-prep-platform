@@ -146,7 +146,7 @@ These tests belong to the student. They are not in your list of tests and not in
 
 ### Previous year papers
 
-The papers of past years are tests too. Students see them on their Tests page under the heading "Previous Year Papers", newest first, apart from the other tests.
+The papers of past years are tests too. Students see them on a page of their own, "Previous Year Papers" in their menu, newest first.
 
 - A paper has its own questions, in the paper's own order, and its own length and time. It does not have to be 125 questions. It is marked the same way: +4, -1, 0.
 - In the list of tests a paper says "Previous year paper". You can Publish or Unpublish it there. Opening it shows what it is, with no form: its questions, length and time cannot be changed in the console.

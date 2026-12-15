@@ -660,3 +660,14 @@ Migration 29, on the branch `feat/revision-round-final`, applied to the developm
 | Browser (`e2e/referrals.spec.ts`, 4 tests, a production build) | The register form refuses a code that is nobody's with its message, keeps what was typed and makes no account; the dashboard shows the student's code and "Nobody has joined", then "2 friends have joined ... 0 of them", then "1 of them has bought a plan", and never names the friends; the admin reaches Referrals from the menu, sees the referrer's card (name, email, code, "2 joined, 1 counts, 0 cashbacks paid, 1 to pay"), "Counts (1 of 10)" with a button for the friend who paid and no button for the one who has not, marks the cashback paid (stored with the admin), and takes it back after a question; a student cannot open the page | Pass |
 | Unit tests | `src/lib/referrals.test.ts` (8; 767 in all) | Pass |
 | Not verified | Mutation checks of migration 29 (not done); a sign-up through the real form with a valid code and a real email; an eleventh paying friend in a browser (the cap is checked in the proof with a cap of 1 and 2); the page with hundreds of referrals; the whole browser suite after items 3, 5 and 8 | Open |
+
+## The owner's interface changes (DEC-84, 2026-12-15)
+
+Migration 30, on the branch `feat/revision-round-final`, applied to the development project.
+
+| Area | What was checked | Result |
+|---|---|---|
+| Static checks | Typecheck, lint, format check, build; 763 unit tests (the practice form needs a subject and has no count; `PRACTICE_QUESTION_LIMIT`); the RLS proof 664 (the refused count is 5,001 now) | Pass |
+| Browser, the specs most affected (48 tests, a production build) | `papers` (the menu entry, the page of papers, the Tests page without them), `own-tests`, `referrals`, `navigation` (the renamed entry), `subscribe` (the renamed heading), `home` (the subjects of the homepage, without the previous-year subject), `test-engine` (the navigator's five states in its new place) | Pass |
+| A defect found on the way | A star inside the label's text broke every login of the suite (fields are looked up by their exact label): the star is drawn by the style sheet now | Fixed |
+| Not verified | The header's name link and the "Back to the homepage" link by a spec of their own; the dashboard's scrolling box; the star's colour and place by eye on a phone; the question list on the left at 768 px exactly; a practice session of a subject of 2,000 questions; the whole browser suite | Open |
