@@ -4144,6 +4144,226 @@ begin
     n := n + 1;
   end;
 
+  -- ===== Referrals (migration 29, DEC-83) =====
+  -- Every profile has a code; the sign-up trigger records whose code a new student typed;
+  -- the admin's list says who has paid and in what order; the cashback mark is for a
+  -- referral that counts. Nothing rewards anyone and the payment path is untouched.
+  declare
+    rf_tag text := replace(gen_random_uuid()::text, '-', '');
+    rf_r uuid := gen_random_uuid();     -- the referrer
+    rf_f1 uuid := gen_random_uuid();    -- joined with the code, pays first
+    rf_f2 uuid := gen_random_uuid();    -- joined with the code, pays second
+    rf_f3 uuid := gen_random_uuid();    -- joined with the code, never pays
+    rf_x uuid := gen_random_uuid();     -- typed a code that is nobody's
+    rf_y uuid := gen_random_uuid();     -- typed the admin's code
+    rf_code text;
+    rf_pay1 uuid;
+    rf_row record;
+    rf_j jsonb;
+    rf_n bigint;
+    rf_code_err text;
+    rf_state text;
+    rf_fn text;
+    rf_stamp timestamptz;
+  begin
+    foreach rf_fn in array array['public.admin_referrals(integer)', 'public.admin_set_referral_cashback(uuid, uuid, boolean, integer)',
+                                 'public.referral_summary(uuid)', 'public.new_referral_code()'] loop
+      if has_function_privilege('authenticated', rf_fn, 'execute') or has_function_privilege('anon', rf_fn, 'execute') then
+        raise exception 'FAIL: % is executable by signed-in or anonymous users', rf_fn;
+      end if;
+      if rf_fn <> 'public.new_referral_code()' and not has_function_privilege('service_role', rf_fn, 'execute') then
+        raise exception 'FAIL: service_role cannot execute %', rf_fn;
+      end if;
+    end loop;
+    n := n + 2;
+
+    -- Every profile has its own code, in capitals and digits.
+    if exists (select 1 from public.profiles where referral_code is null or referral_code !~ '^[0-9A-Z]{8}$')
+       or (select count(*) from public.profiles) <> (select count(distinct referral_code) from public.profiles) then
+      raise exception 'FAIL: a profile has no referral code, a malformed one or a shared one';
+    end if;
+    n := n + 1;
+
+    -- The referrer signs up and gets a code; friends type it (in small letters, with
+    -- spaces), a code that is nobody's, and the admin's code.
+    insert into auth.users (id, email, raw_user_meta_data) values
+      (rf_r, 'rls-rf-r-' || rf_tag || '@example.test', jsonb_build_object('full_name', 'Ref Errer', 'mobile', '+919400000051'));
+    select referral_code into rf_code from public.profiles where id = rf_r;
+    insert into auth.users (id, email, raw_user_meta_data) values
+      (rf_f1, 'rls-rf-1-' || rf_tag || '@example.test', jsonb_build_object('full_name', 'Friend One', 'mobile', '+919400000052', 'referral_code', '  ' || lower(rf_code) || ' ')),
+      (rf_f2, 'rls-rf-2-' || rf_tag || '@example.test', jsonb_build_object('full_name', 'Friend Two', 'mobile', '+919400000053', 'referral_code', rf_code)),
+      (rf_f3, 'rls-rf-3-' || rf_tag || '@example.test', jsonb_build_object('full_name', 'Friend Three', 'mobile', '+919400000054', 'referral_code', rf_code)),
+      (rf_x, 'rls-rf-x-' || rf_tag || '@example.test', jsonb_build_object('full_name', 'No Friend', 'mobile', '+919400000055', 'referral_code', 'NOBODY99')),
+      (rf_y, 'rls-rf-y-' || rf_tag || '@example.test', jsonb_build_object('full_name', 'Admin Friend', 'mobile', '+919400000056',
+                                                                         'referral_code', (select referral_code from public.profiles where id = adm)));
+    if (select count(*) from public.profiles where id in (rf_f1, rf_f2, rf_f3) and referred_by = rf_r) <> 3 then
+      raise exception 'FAIL: a student who typed a student''s code is not recorded as referred by them';
+    end if;
+    if (select referral_code_used from public.profiles where id = rf_f1) <> lower(rf_code) then
+      raise exception 'FAIL: the typed referral code is not kept as typed (trimmed)';
+    end if;
+    if (select referred_by from public.profiles where id = rf_x) is not null
+       or (select referral_code_used from public.profiles where id = rf_x) <> 'NOBODY99'
+       or (select referred_by from public.profiles where id = rf_y) is not null then
+      raise exception 'FAIL: a code that is nobody''s, or an admin''s code, made a referral (or lost the sign-up)';
+    end if;
+    n := n + 3;
+
+    -- A student cannot give themselves a referrer, a code or a cashback mark.
+    perform set_config('request.jwt.claims', json_build_object('sub', rf_x::text, 'role', 'authenticated')::text, true);
+    set local role authenticated;
+    foreach rf_state in array array['referred_by', 'referral_code', 'referral_cashback_paid_at'] loop
+      ok := false;
+      begin
+        if rf_state = 'referred_by' then update public.profiles set referred_by = rf_r where id = rf_x;
+        elsif rf_state = 'referral_code' then update public.profiles set referral_code = 'AAAAAAAA' where id = rf_x;
+        else update public.profiles set referral_cashback_paid_at = now() where id = rf_x;
+        end if;
+      exception when insufficient_privilege then ok := true;
+      end;
+      if not ok then reset role; raise exception 'FAIL: a student can change their own %', rf_state; end if;
+    end loop;
+    -- Nor call the functions, nor read another student's code.
+    ok := false;
+    begin
+      perform public.referral_summary(rf_x);
+    exception when insufficient_privilege then ok := true;
+    end;
+    select count(*) into rf_n from public.profiles where id = rf_r;
+    reset role;
+    if not ok then raise exception 'FAIL: a student can call referral_summary'; end if;
+    if rf_n <> 0 then raise exception 'FAIL: a student can read another student''s profile and code'; end if;
+    n := n + 5;
+
+    -- The row's own rules: no self-referral, no cashback mark without a referrer.
+    foreach rf_state in array array['self', 'mark'] loop
+      ok := false;
+      begin
+        if rf_state = 'self' then update public.profiles set referred_by = id where id = rf_x;
+        else update public.profiles set referral_cashback_paid_at = now() where id = rf_x;
+        end if;
+      exception when check_violation then ok := true;
+      end;
+      if not ok then raise exception 'FAIL: the profiles table accepts a referral that is wrong (%)', rf_state; end if;
+    end loop;
+    n := n + 2;
+
+    perform set_config('request.jwt.claims', '{"role":"service_role"}', true);
+    set local role service_role;
+    -- Before anyone pays: three joined, none paid; nothing counts; no mark can be set.
+    rf_j := public.referral_summary(rf_r);
+    if rf_j <> jsonb_build_object('code', rf_code, 'joined', 3, 'paid', 0) then
+      raise exception 'FAIL: the referral summary before any payment is %', rf_j;
+    end if;
+    if (select count(*) from public.admin_referrals(1000) where referrer_id = rf_r) <> 3
+       or exists (select 1 from public.admin_referrals(1000) where referrer_id = rf_r and (first_paid_at is not null or paid_rank is not null)) then
+      raise exception 'FAIL: the admin list before any payment is not three unpaid referrals';
+    end if;
+    rf_code_err := null;
+    begin
+      perform public.admin_set_referral_cashback(rf_f1, adm, true, 10);
+    exception when others then get stacked diagnostics rf_code_err = returned_sqlstate;
+    end;
+    if rf_code_err is distinct from '22023' then
+      raise exception 'FAIL: a cashback was marked for a student who has not paid (got %)', coalesce(rf_code_err, 'no error');
+    end if;
+    n := n + 3;
+    reset role;
+
+    -- f1 pays, then f2 (a created order and a failed one of f3 are not payments).
+    insert into public.payments (user_id, plan_id, razorpay_order_id, razorpay_payment_id, amount_paise, status, paid_at)
+      values (rf_f1, p, 'order_rf_1_' || rf_tag, 'pay_rf_1_' || rf_tag, 500, 'paid', now() - interval '2 hours') returning id into rf_pay1;
+    insert into public.payments (user_id, plan_id, razorpay_order_id, razorpay_payment_id, amount_paise, status, paid_at) values
+      (rf_f1, p, 'order_rf_1b_' || rf_tag, 'pay_rf_1b_' || rf_tag, 500, 'paid', now() - interval '1 hour'),
+      (rf_f2, p, 'order_rf_2_' || rf_tag, 'pay_rf_2_' || rf_tag, 500, 'paid', now() - interval '30 minutes');
+    insert into public.payments (user_id, plan_id, razorpay_order_id, amount_paise, status) values
+      (rf_f3, p, 'order_rf_3_' || rf_tag, 500, 'created'), (rf_f3, p, 'order_rf_3b_' || rf_tag, 500, 'failed');
+
+    perform set_config('request.jwt.claims', '{"role":"service_role"}', true);
+    set local role service_role;
+    rf_j := public.referral_summary(rf_r);
+    if (rf_j->>'joined')::int <> 3 or (rf_j->>'paid')::int <> 2 then
+      raise exception 'FAIL: the referral summary after two friends paid is %', rf_j;
+    end if;
+    -- The list: f1 first (by the first of its two payments), f2 second, f3 unpaid; with
+    -- the referrer's name, email and code and the friend's email.
+    select * into rf_row from public.admin_referrals(1000) where student_id = rf_f1;
+    if rf_row.paid_rank <> 1 or rf_row.first_paid_at > now() - interval '110 minutes' or rf_row.referrer_code <> rf_code
+       or rf_row.referrer_name <> 'Ref Errer' or rf_row.referrer_email <> 'rls-rf-r-' || rf_tag || '@example.test'
+       or rf_row.student_email <> 'rls-rf-1-' || rf_tag || '@example.test' or rf_row.cashback_paid_at is not null then
+      raise exception 'FAIL: the first friend''s row in the admin list is %', to_jsonb(rf_row);
+    end if;
+    if (select paid_rank from public.admin_referrals(1000) where student_id = rf_f2) <> 2
+       or (select paid_rank from public.admin_referrals(1000) where student_id = rf_f3) is not null
+       or (select first_paid_at from public.admin_referrals(1000) where student_id = rf_f3) is not null then
+      raise exception 'FAIL: the second and the unpaid friend are not ranked 2 and not at all';
+    end if;
+    if (select count(*) from public.admin_referrals(2)) <> 2 or (select count(*) from public.admin_referrals(0)) <> 0 then
+      raise exception 'FAIL: admin_referrals does not keep to its limit';
+    end if;
+    n := n + 4;
+
+    -- The mark: set for a referral that counts, kept as first set, cleared, and refused
+    -- past the cap, for a student who was not referred and for one who does not exist.
+    perform public.admin_set_referral_cashback(rf_f1, adm, true, 10);
+    select referral_cashback_paid_at into rf_stamp from public.profiles where id = rf_f1;
+    if rf_stamp is null or (select referral_cashback_paid_by from public.profiles where id = rf_f1) <> adm then
+      raise exception 'FAIL: the cashback mark was not stored with the admin';
+    end if;
+    perform public.admin_set_referral_cashback(rf_f1, adm, true, 10);
+    if (select referral_cashback_paid_at from public.profiles where id = rf_f1) <> rf_stamp then
+      raise exception 'FAIL: marking a cashback twice changed when it was paid';
+    end if;
+    if (select cashback_paid_at from public.admin_referrals(1000) where student_id = rf_f1) is null then
+      raise exception 'FAIL: the admin list does not show the cashback mark';
+    end if;
+    perform public.admin_set_referral_cashback(rf_f1, adm, false, 10);
+    if (select referral_cashback_paid_at from public.profiles where id = rf_f1) is not null
+       or (select referral_cashback_paid_by from public.profiles where id = rf_f1) is not null then
+      raise exception 'FAIL: clearing a cashback mark left it';
+    end if;
+    foreach rf_state in array array['past the cap', 'within the cap', 'not referred', 'unknown', 'no cap'] loop
+      rf_code_err := null;
+      begin
+        case rf_state
+          when 'past the cap' then perform public.admin_set_referral_cashback(rf_f2, adm, true, 1);
+          when 'within the cap' then perform public.admin_set_referral_cashback(rf_f2, adm, true, 2);
+          when 'not referred' then perform public.admin_set_referral_cashback(rf_x, adm, true, 10);
+          when 'unknown' then perform public.admin_set_referral_cashback(gen_random_uuid(), adm, true, 10);
+          else perform public.admin_set_referral_cashback(rf_f1, adm, true, 0);
+        end case;
+      exception when others then get stacked diagnostics rf_code_err = returned_sqlstate;
+      end;
+      if rf_code_err is distinct from (case rf_state when 'past the cap' then '22023' when 'no cap' then '22023'
+                                                     when 'within the cap' then null else 'P0002' end) then
+        raise exception 'FAIL: a cashback mark (%) was not handled as expected (got %)', rf_state, coalesce(rf_code_err, 'no error');
+      end if;
+    end loop;
+    n := n + 9;
+    reset role;
+
+    -- A refund marked on both of f1's payments: f1 no longer counts, f2 moves up to first,
+    -- and f1's cashback can no longer be marked.
+    update public.payments set status = 'refunded' where user_id = rf_f1;
+    perform set_config('request.jwt.claims', '{"role":"service_role"}', true);
+    set local role service_role;
+    if (select paid_rank from public.admin_referrals(1000) where student_id = rf_f1) is not null
+       or (select paid_rank from public.admin_referrals(1000) where student_id = rf_f2) <> 1
+       or (public.referral_summary(rf_r)->>'paid')::int <> 1 then
+      raise exception 'FAIL: a refunded friend still counts as a paid referral';
+    end if;
+    rf_code_err := null;
+    begin
+      perform public.admin_set_referral_cashback(rf_f1, adm, true, 10);
+    exception when others then get stacked diagnostics rf_code_err = returned_sqlstate;
+    end;
+    reset role;
+    if rf_code_err is distinct from '22023' then
+      raise exception 'FAIL: a cashback was marked for a refunded friend (got %)', coalesce(rf_code_err, 'no error');
+    end if;
+    n := n + 2;
+  end;
+
   raise exception 'PASS: % RLS checks passed (transaction rolled back, no data kept)', n;
 end;
 $$;

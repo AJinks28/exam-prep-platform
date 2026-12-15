@@ -454,7 +454,11 @@ export type Database = {
           full_name: string;
           id: string;
           mobile: string | null;
+          referral_cashback_paid_at: string | null;
+          referral_cashback_paid_by: string | null;
+          referral_code: string;
           referral_code_used: string | null;
+          referred_by: string | null;
           role: Database["public"]["Enums"]["user_role"];
           state: string | null;
         };
@@ -466,7 +470,11 @@ export type Database = {
           full_name: string;
           id: string;
           mobile?: string | null;
+          referral_cashback_paid_at?: string | null;
+          referral_cashback_paid_by?: string | null;
+          referral_code?: string;
           referral_code_used?: string | null;
+          referred_by?: string | null;
           role?: Database["public"]["Enums"]["user_role"];
           state?: string | null;
         };
@@ -477,11 +485,30 @@ export type Database = {
           full_name?: string;
           id?: string;
           mobile?: string | null;
+          referral_cashback_paid_at?: string | null;
+          referral_cashback_paid_by?: string | null;
+          referral_code?: string;
           referral_code_used?: string | null;
+          referred_by?: string | null;
           role?: Database["public"]["Enums"]["user_role"];
           state?: string | null;
         };
-        Relationships: [];
+        Relationships: [
+          {
+            foreignKeyName: "profiles_referral_cashback_paid_by_fkey";
+            columns: ["referral_cashback_paid_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "profiles_referred_by_fkey";
+            columns: ["referred_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
       };
       question_reports: {
         Row: {
@@ -891,6 +918,23 @@ export type Database = {
         Args: { p_filter?: string; p_limit?: number; p_offset?: number };
         Returns: Json;
       };
+      admin_referrals: {
+        Args: { p_limit: number };
+        Returns: {
+          cashback_paid_at: string;
+          first_paid_at: string;
+          joined_at: string;
+          paid_rank: number;
+          referrer_code: string;
+          referrer_email: string;
+          referrer_id: string;
+          referrer_mobile: string;
+          referrer_name: string;
+          student_email: string;
+          student_id: string;
+          student_name: string;
+        }[];
+      };
       admin_save_question: {
         Args: {
           p_chapter_id: string;
@@ -909,6 +953,15 @@ export type Database = {
       admin_set_mobile: {
         Args: { p_mobile: string; p_user_id: string };
         Returns: Json;
+      };
+      admin_set_referral_cashback: {
+        Args: {
+          p_admin_id: string;
+          p_cap: number;
+          p_paid: boolean;
+          p_student_id: string;
+        };
+        Returns: undefined;
       };
       admin_students_matching: {
         Args: {
@@ -968,6 +1021,7 @@ export type Database = {
       };
       has_active_subscription: { Args: { uid: string }; Returns: boolean };
       is_admin: { Args: Record<PropertyKey, never>; Returns: boolean };
+      new_referral_code: { Args: Record<PropertyKey, never>; Returns: string };
       normalised_email: { Args: { p_email: string }; Returns: string };
       options_are_valid: {
         Args: { p_correct: string; p_options: Json };
@@ -1001,6 +1055,7 @@ export type Database = {
           o_selected: string;
         }[];
       };
+      referral_summary: { Args: { p_user_id: string }; Returns: Json };
       rotate_device_session: {
         Args: { p_token_hash: string; p_user_agent: string; p_user_id: string };
         Returns: string;

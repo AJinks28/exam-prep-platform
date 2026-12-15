@@ -1,6 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
+import { normalizeReferralCode } from "@/lib/referrals";
 import { z } from "zod";
 import type { ActionResult } from "@/lib/action-result";
 import {
@@ -87,6 +88,33 @@ export async function register(
 
   // Anonymous visitors cannot read profiles, so check with the admin client.
   const admin = createAdminClient();
+
+  // A referral code must be a student's code (DEC-83): a mistyped one is said now, while
+  // it can be corrected, because it cannot be added after the account exists.
+  if (referralCode) {
+    const { data: referrer, error: referrerError } = await admin
+      .from("profiles")
+      .select("id")
+      .eq("referral_code", normalizeReferralCode(referralCode))
+      .eq("role", "student")
+      .maybeSingle();
+    if (referrerError) {
+      logAuthError("register-referral", referrerError);
+      return { ok: false, error: GENERIC_ERROR };
+    }
+    if (!referrer) {
+      return {
+        ok: false,
+        error: "Please fix the highlighted fields.",
+        fieldErrors: {
+          referralCode: [
+            "This referral code is not valid. Check it with your friend, or leave it empty.",
+          ],
+        },
+      };
+    }
+  }
+
   const { data: existing, error: lookupError } = await admin
     .from("profiles")
     .select("id")

@@ -4,6 +4,8 @@ import { redirect } from "next/navigation";
 import { ProgressBar } from "@/components/dashboard/progress-bar";
 import { Button } from "@/components/ui/button";
 import { requireUser } from "@/lib/auth/require-user";
+import { referralSummaryText } from "@/lib/referrals";
+import { loadReferralSummary } from "@/lib/referrals-load";
 import { loadDashboardStats } from "@/lib/dashboard/load-stats";
 import {
   historyEntries,
@@ -48,7 +50,7 @@ export default async function DashboardPage() {
       .in("status", ["submitted", "expired"])
       .order("started_at", { ascending: false });
 
-  const [stats, recentTests, history, bookmarks] = await Promise.all([
+  const [stats, recentTests, history, bookmarks, referral] = await Promise.all([
     loadDashboardStats(user.id),
     finished().eq("mode", "test").limit(TESTS_SHOWN),
     finished().limit(HISTORY_SHOWN),
@@ -56,6 +58,7 @@ export default async function DashboardPage() {
       .from("bookmarks")
       .select("question_id", { count: "exact", head: true })
       .eq("user_id", user.id),
+    loadReferralSummary(user.id),
   ]);
   for (const result of [recentTests, history, bookmarks]) {
     if (result.error) {
@@ -314,6 +317,25 @@ export default async function DashboardPage() {
         <Button asChild variant="outline" className="max-md:h-11">
           <Link href="/bookmarks">Open bookmarks</Link>
         </Button>
+      </section>
+
+      <section
+        aria-labelledby="referral"
+        className="space-y-2 rounded-lg border p-4"
+      >
+        <h2 id="referral" className="text-sm font-medium">
+          Your referral code
+        </h2>
+        <p className="font-mono text-lg font-semibold tracking-widest">
+          {referral.code}
+        </p>
+        <p className="text-sm">
+          Share this code with a friend. They enter it in the Referral code box
+          when they register.
+        </p>
+        <p className="text-muted-foreground text-sm">
+          {referralSummaryText(referral.joined, referral.paid)}
+        </p>
       </section>
     </div>
   );
