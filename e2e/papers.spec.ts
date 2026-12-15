@@ -174,34 +174,42 @@ test.describe("previous year papers", () => {
     ]);
   });
 
-  test("the Tests page lists papers under their own heading, apart from the other tests", async () => {
+  test("the papers have a page of their own, reached from the menu, apart from the other tests", async () => {
     await page.goto("/tests");
-    const papers = page.locator('section[aria-labelledby="papers"]');
-    const others = page.locator('section[aria-labelledby="other-tests"]');
+    await page
+      .getByRole("navigation", { name: "Student" })
+      .getByRole("link", { name: "Previous Year Papers" })
+      .click();
+    await expect(page).toHaveURL(/\/papers$/);
     await expect(
-      papers.getByRole("heading", { name: "Previous Year Papers" }),
-    ).toBeVisible();
-    await expect(
-      others.getByRole("heading", { name: "Mock, Subject and Chapter Tests" }),
+      page.getByRole("heading", { name: "Previous Year Papers", level: 1 }),
     ).toBeVisible();
 
-    const card = papers.getByRole("listitem").filter({ hasText: paper.title });
+    const card = page
+      .locator("main")
+      .getByRole("listitem")
+      .filter({ hasText: paper.title });
     await expect(card).toHaveCount(1);
     await expect(card).toContainText("Previous year paper");
     await expect(card).toContainText("6 min");
     await expect(card).toContainText(`${PAPER_SIZE} questions`);
-    // A paper is not called a chapter test, and it is not among the other tests.
+    // A paper is not called a chapter test, and an ordinary test is not on this page.
     await expect(card).not.toContainText("Chapter test");
-    await expect(
-      others.getByRole("listitem").filter({ hasText: paper.title }),
-    ).toHaveCount(0);
+    await expect(page.locator("main")).not.toContainText(ordinaryTest.title);
 
-    // The ordinary test is under the other heading and not among the papers.
+    // The Tests page has the ordinary test and not the paper.
+    await page.goto("/tests");
     await expect(
-      others.getByRole("listitem").filter({ hasText: ordinaryTest.title }),
+      page
+        .locator("main")
+        .getByRole("listitem")
+        .filter({ hasText: ordinaryTest.title }),
     ).toHaveCount(1);
     await expect(
-      papers.getByRole("listitem").filter({ hasText: ordinaryTest.title }),
+      page
+        .locator("main")
+        .getByRole("listitem")
+        .filter({ hasText: paper.title }),
     ).toHaveCount(0);
   });
 

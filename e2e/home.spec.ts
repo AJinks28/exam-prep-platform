@@ -226,7 +226,9 @@ test.describe("homepage: a visitor", () => {
       const { data } = await admin
         .from("subjects")
         .select("name")
-        .eq("is_active", true);
+        .eq("is_active", true)
+        // The previous-year subject holds papers and is not listed (DEC-81).
+        .eq("is_previous_year", false);
       return (data ?? []).map((row) => row.name).sort();
     };
 

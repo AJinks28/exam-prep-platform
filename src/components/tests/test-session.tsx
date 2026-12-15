@@ -377,118 +377,131 @@ export function TestSession({
         </Alert>
       ) : null}
 
-      <section aria-labelledby="question" className="space-y-4">
-        <p
-          id="question"
-          aria-live="polite"
-          className="text-muted-foreground text-sm"
+      {/* On a wide screen the list of questions is a narrow column on the left of the
+          question (the owner's instruction of 2026-12-15, DEC-84); on a phone it stays
+          below it. */}
+      <div className="space-y-5 md:grid md:grid-cols-[10.5rem_minmax(0,1fr)] md:items-start md:gap-6 md:space-y-0">
+        <section
+          aria-labelledby="question"
+          className="space-y-4 md:col-start-2 md:row-start-1"
         >
-          Question {index + 1} of {questions.length}
-        </p>
-        <p className="font-medium break-words whitespace-pre-line">
-          {question.stem}
-        </p>
-        {/* min-w-0: see the practice session; a fieldset grows with an unbroken word. */}
-        <fieldset className="min-w-0 space-y-2">
-          <legend className="sr-only">Options</legend>
-          {question.options.map((option) => (
-            <label
-              key={option.key}
-              className={cn(
-                "flex min-h-11 cursor-pointer items-start gap-3 rounded-lg border p-3 text-sm",
-                current.selected === option.key && "border-foreground bg-muted",
-              )}
-            >
-              <input
-                type="radio"
-                name={`q-${question.id}`}
-                value={option.key}
-                checked={current.selected === option.key}
-                onChange={() => change(question.id, { selected: option.key })}
-                className="mt-0.5 size-4"
-              />
-              <span className="min-w-0 break-words">
-                <span className="font-medium">{option.key}.</span> {option.text}
-              </span>
-            </label>
-          ))}
-        </fieldset>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
-            variant="outline"
-            className="max-md:h-11"
-            disabled={index === 0}
-            onClick={() => go(index - 1)}
+          <p
+            id="question"
+            aria-live="polite"
+            className="text-muted-foreground text-sm"
           >
-            Previous
-          </Button>
-          <Button
-            variant="outline"
-            className="max-md:h-11"
-            disabled={index === questions.length - 1}
-            onClick={() => go(index + 1)}
-          >
-            {current.selected === null ? "Skip" : "Next"}
-          </Button>
-          <Button
-            variant="outline"
-            className="max-md:h-11"
-            aria-pressed={current.marked}
-            onClick={() => change(question.id, { marked: !current.marked })}
-          >
-            {current.marked ? "Unmark review" : "Mark for review"}
-          </Button>
-          <Button
-            variant="ghost"
-            className="max-md:h-11"
-            disabled={current.selected === null}
-            onClick={() => change(question.id, { selected: null })}
-          >
-            Clear answer
-          </Button>
-        </div>
-      </section>
-
-      <section aria-labelledby="navigator" className="space-y-3">
-        <h2 id="navigator" className="text-sm font-medium">
-          Questions
-        </h2>
-        <ol className="flex flex-wrap gap-2">
-          {questions.map((q, i) => (
-            <li key={q.id}>
-              <button
-                type="button"
-                onClick={() => go(i)}
-                aria-current={i === index ? "true" : undefined}
-                aria-label={`Question ${i + 1}, ${stateLabels[states[i]]}`}
+            Question {index + 1} of {questions.length}
+          </p>
+          <p className="font-medium break-words whitespace-pre-line">
+            {question.stem}
+          </p>
+          {/* min-w-0: see the practice session; a fieldset grows with an unbroken word. */}
+          <fieldset className="min-w-0 space-y-2">
+            <legend className="sr-only">Options</legend>
+            {question.options.map((option) => (
+              <label
+                key={option.key}
                 className={cn(
-                  "size-11 rounded-md text-sm font-medium",
-                  stateStyles[states[i]],
-                  i === index &&
-                    "outline-foreground outline-2 outline-offset-2",
+                  "flex min-h-11 cursor-pointer items-start gap-3 rounded-lg border p-3 text-sm",
+                  current.selected === option.key &&
+                    "border-foreground bg-muted",
                 )}
               >
-                {i + 1}
-              </button>
-            </li>
-          ))}
-        </ol>
-        <ul className="text-muted-foreground flex flex-wrap gap-x-4 gap-y-1 text-xs">
-          {(Object.keys(stateLabels) as NavigatorState[]).map((state) => (
-            <li key={state} className="flex items-center gap-1.5">
-              <span
-                aria-hidden
-                className={cn(
-                  "inline-block size-3 rounded-sm",
-                  stateStyles[state],
-                )}
-              />
-              {stateLabels[state]}
-            </li>
-          ))}
-        </ul>
-      </section>
+                <input
+                  type="radio"
+                  name={`q-${question.id}`}
+                  value={option.key}
+                  checked={current.selected === option.key}
+                  onChange={() => change(question.id, { selected: option.key })}
+                  className="mt-0.5 size-4"
+                />
+                <span className="min-w-0 break-words">
+                  <span className="font-medium">{option.key}.</span>{" "}
+                  {option.text}
+                </span>
+              </label>
+            ))}
+          </fieldset>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              variant="outline"
+              className="max-md:h-11"
+              disabled={index === 0}
+              onClick={() => go(index - 1)}
+            >
+              Previous
+            </Button>
+            <Button
+              variant="outline"
+              className="max-md:h-11"
+              disabled={index === questions.length - 1}
+              onClick={() => go(index + 1)}
+            >
+              {current.selected === null ? "Skip" : "Next"}
+            </Button>
+            <Button
+              variant="outline"
+              className="max-md:h-11"
+              aria-pressed={current.marked}
+              onClick={() => change(question.id, { marked: !current.marked })}
+            >
+              {current.marked ? "Unmark review" : "Mark for review"}
+            </Button>
+            <Button
+              variant="ghost"
+              className="max-md:h-11"
+              disabled={current.selected === null}
+              onClick={() => change(question.id, { selected: null })}
+            >
+              Clear answer
+            </Button>
+          </div>
+        </section>
+
+        <section
+          aria-labelledby="navigator"
+          className="space-y-3 md:sticky md:top-32 md:col-start-1 md:row-start-1 md:max-h-[calc(100svh-10rem)] md:overflow-y-auto md:pr-1"
+        >
+          <h2 id="navigator" className="text-sm font-medium">
+            Questions
+          </h2>
+          <ol className="flex flex-wrap gap-1.5">
+            {questions.map((q, i) => (
+              <li key={q.id}>
+                <button
+                  type="button"
+                  onClick={() => go(i)}
+                  aria-current={i === index ? "true" : undefined}
+                  aria-label={`Question ${i + 1}, ${stateLabels[states[i]]}`}
+                  className={cn(
+                    "size-9 rounded-md text-xs font-medium md:size-7",
+                    stateStyles[states[i]],
+                    i === index &&
+                      "outline-foreground outline-2 outline-offset-2",
+                  )}
+                >
+                  {i + 1}
+                </button>
+              </li>
+            ))}
+          </ol>
+          <ul className="text-muted-foreground flex flex-wrap gap-x-4 gap-y-1 text-xs">
+            {(Object.keys(stateLabels) as NavigatorState[]).map((state) => (
+              <li key={state} className="flex items-center gap-1.5">
+                <span
+                  aria-hidden
+                  className={cn(
+                    "inline-block size-3 rounded-sm",
+                    stateStyles[state],
+                  )}
+                />
+                {stateLabels[state]}
+              </li>
+            ))}
+          </ul>
+        </section>
+      </div>
 
       <section aria-labelledby="submit" className="space-y-3 border-t pt-4">
         <h2 id="submit" className="sr-only">

@@ -788,7 +788,7 @@ begin
   -- Every way a start must be refused, and the attempt row must not survive it.
   foreach bad in array array[
     '22023|' || format('select public.start_practice_attempt(%L, 0, %L)', a, s),
-    '22023|' || format('select public.start_practice_attempt(%L, 51, %L)', a, s),
+    '22023|' || format('select public.start_practice_attempt(%L, 5001, %L)', a, s),
     '22023|' || format('select public.start_practice_attempt(%L, null, %L)', a, s),
     '42501|' || format('select public.start_practice_attempt(%L, 5, %L)', d, s),
     '42501|' || format('select public.start_practice_attempt(%L, 5, %L)', gen_random_uuid(), s),

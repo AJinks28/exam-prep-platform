@@ -37,7 +37,17 @@ export function FormField({
 
   return (
     <div className="space-y-2">
-      <Label htmlFor={id}>
+      {/* A required field has a star, drawn by the style sheet so that the label's
+          text stays the field's name; the input's own "required" is what a screen
+          reader announces (the owner's instruction of 2026-12-15, DEC-84). */}
+      <Label
+        htmlFor={id}
+        className={
+          required
+            ? "after:text-destructive after:ml-0.5 after:content-['*']"
+            : undefined
+        }
+      >
         {label}
         {required ? null : (
           <span className="text-muted-foreground font-normal"> (optional)</span>

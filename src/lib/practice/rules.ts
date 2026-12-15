@@ -2,19 +2,11 @@
 // from the pages so they can be unit tested. The counts the database stores when a
 // session is finished (migration 7) follow the same definitions.
 
-export const DEFAULT_QUESTION_COUNT = 10;
-export const MAX_QUESTION_COUNT = 50;
-
-// How many questions a session should have, from what the form sent. Anything that
-// is not a whole number falls back to the default; a number is kept in 1 to 50.
-export function normalizeCount(raw: string | undefined | null): number {
-  if (raw === undefined || raw === null || raw.trim() === "") {
-    return DEFAULT_QUESTION_COUNT;
-  }
-  const value = Number(raw);
-  if (!Number.isFinite(value)) return DEFAULT_QUESTION_COUNT;
-  return Math.min(MAX_QUESTION_COUNT, Math.max(1, Math.round(value)));
-}
+// A practice session is every question of the chosen subject or chapter (and
+// difficulty), in a random order (the owner's instruction of 2026-12-15, DEC-84; it was
+// a number from 1 to 50). The most one session holds: the largest subject of the bank
+// has about 2,000 questions, and the database function accepts up to 5,000.
+export const PRACTICE_QUESTION_LIMIT = 2500;
 
 // Accuracy % = correct / (correct + incorrect) x 100, ignoring skipped and
 // unanswered questions (section 8). 0 when nothing was answered. One decimal.

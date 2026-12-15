@@ -28,7 +28,16 @@ export function SelectField({
 
   return (
     <div className="space-y-2">
-      <Label htmlFor={name}>{label}</Label>
+      <Label
+        htmlFor={name}
+        className={
+          required
+            ? "after:text-destructive after:ml-0.5 after:content-['*']"
+            : undefined
+        }
+      >
+        {label}
+      </Label>
       <Select
         // React reads a select's defaultValue only when it mounts, so after a failed
         // submit the form reset would blank it. A new key remounts it with the saved value.

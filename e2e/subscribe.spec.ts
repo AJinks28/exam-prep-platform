@@ -121,7 +121,7 @@ test.describe("plans page", () => {
     await page.getByRole("link", { name: "See the plans" }).click();
     await expect(page).toHaveURL(/\/subscribe$/);
     await expect(
-      page.getByRole("heading", { name: "Plans", exact: true }),
+      page.getByRole("heading", { name: "Pricing & Referral", exact: true }),
     ).toBeVisible();
   });
 

@@ -19,8 +19,9 @@ export default async function StudentLayout({ children }: LayoutProps<"/">) {
       </a>
       <header className="bg-background/95 z-40 border-b backdrop-blur md:sticky md:top-0">
         <div className="mx-auto flex max-w-3xl flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2">
+          {/* The name leads to the public homepage; Dashboard is the next link (DEC-84). */}
           <Link
-            href="/dashboard"
+            href="/"
             className="text-sm font-semibold max-md:inline-flex max-md:min-h-11 max-md:items-center sm:text-base"
           >
             {brand.name}
@@ -59,6 +60,12 @@ export default async function StudentLayout({ children }: LayoutProps<"/">) {
               Tests
             </Link>
             <Link
+              href="/papers"
+              className="text-muted-foreground hover:text-foreground rounded px-2 py-2.5 max-md:inline-flex max-md:min-h-11 max-md:items-center"
+            >
+              Previous Year Papers
+            </Link>
+            <Link
               href="/bookmarks"
               className="text-muted-foreground hover:text-foreground rounded px-2 py-2.5 max-md:inline-flex max-md:min-h-11 max-md:items-center"
             >
@@ -71,7 +78,7 @@ export default async function StudentLayout({ children }: LayoutProps<"/">) {
                 href="/subscribe"
                 className="text-muted-foreground hover:text-foreground rounded px-2 py-2.5 max-md:inline-flex max-md:min-h-11 max-md:items-center"
               >
-                Plans
+                Pricing &amp; Referral
               </Link>
             )}
           </nav>

@@ -13,6 +13,8 @@ import { BuyButton } from "@/components/subscribe/buy-button";
 import { requireUser } from "@/lib/auth/require-user";
 import { subscriptionLine } from "@/lib/dashboard/rules";
 import { getActivePlans } from "@/lib/marketing/data";
+import { referralSummaryText } from "@/lib/referrals";
+import { loadReferralSummary } from "@/lib/referrals-load";
 import { boughtBySamePerson } from "@/lib/payments/bought-before";
 import { ALREADY_BOUGHT_MESSAGE } from "@/lib/payments/one-per-student";
 import { razorpayConfig } from "@/lib/payments/razorpay";
@@ -20,7 +22,7 @@ import { createClient } from "@/lib/supabase/server";
 import { planPriceText, summariseSubscription } from "@/lib/subscribe/rules";
 import { cn } from "@/lib/utils";
 
-export const metadata: Metadata = { title: "Plans" };
+export const metadata: Metadata = { title: "Pricing & Referral" };
 
 // The plans page (section 12, W4-01). The plans are public data; the student's own
 // subscriptions are read through RLS, named by user id because RLS lets an admin read
@@ -34,7 +36,7 @@ export default async function SubscribePage() {
   if (user.role === "admin") {
     return (
       <div className="max-w-3xl space-y-4">
-        <h1 className="text-2xl font-semibold">Plans</h1>
+        <h1 className="text-2xl font-semibold">Pricing &amp; Referral</h1>
         <p className="text-sm">Admin accounts do not buy plans.</p>
         <Button asChild className="max-md:h-11">
           <Link href="/admin">Back to the admin console</Link>
@@ -44,8 +46,9 @@ export default async function SubscribePage() {
   }
 
   const supabase = await createClient();
-  const [{ plans, failed }, subscriptions] = await Promise.all([
+  const [{ plans, failed }, referral, subscriptions] = await Promise.all([
     getActivePlans(),
+    loadReferralSummary(user.id),
     supabase
       .from("subscriptions")
       .select("status, starts_at, ends_at")
@@ -77,7 +80,7 @@ export default async function SubscribePage() {
   return (
     <div className="max-w-3xl space-y-8">
       <div className="space-y-1">
-        <h1 className="text-2xl font-semibold">Plans</h1>
+        <h1 className="text-2xl font-semibold">Pricing &amp; Referral</h1>
         <p className="text-muted-foreground text-sm">
           Choose the plan that fits your preparation.
         </p>
@@ -161,6 +164,26 @@ export default async function SubscribePage() {
             </ul>
           </>
         )}
+      </section>
+
+      <section
+        aria-labelledby="referral"
+        className="space-y-2 rounded-lg border p-4"
+      >
+        <h2 id="referral" className="text-lg font-semibold">
+          Refer a friend
+        </h2>
+        <p className="text-sm">Your referral code</p>
+        <p className="font-mono text-lg font-semibold tracking-widest">
+          {referral.code}
+        </p>
+        <p className="text-sm">
+          Share this code with a friend. They enter it in the Referral code box
+          when they register.
+        </p>
+        <p className="text-muted-foreground text-sm">
+          {referralSummaryText(referral.joined, referral.paid)}
+        </p>
       </section>
     </div>
   );
