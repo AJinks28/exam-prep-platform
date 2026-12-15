@@ -1037,3 +1037,4 @@ Defaults apply until answered. "Owner" means the developer/repo owner; "Client" 
 | 1.45 | 2026-12-16 | The owner's second round of interface changes, the client's logo, name, About Us and plans, the carousel and the referral offer (DEC-86, OQ-34): sections 1, 21 and 22, the QA checklist, the operator guide and the session handoff updated |
 | 1.46 | 2026-12-16 | The free tier (migrations 31 and 32), six more papers, the contact details, the practice page for long sessions, the Hostinger check and the two setup guides (DEC-87, OQ-35, OQ-36) |
 | 1.47 | 2026-12-16 | The Tailwind PostCSS plugin, so that a webpack build has styles; the Hostinger-style build checked locally (DEC-88, OQ-35 settled); the runbook's build command |
+| 1.48 | 2026-12-16 | The handover: `docs/kt/` (five pages and a guide for a new AI session) and the content-load scripts in `scripts/content-load/` |

@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Next steps | PharmQuest handover</title>
+<style>
+:root{--green:#094f4b;--green2:#0d6b64;--deep:#062f2d;--amber:#f2a625;--cream:#f4f2e9;--ink:#14302d;--muted:#4f5d5a;--line:#d9d4c3;--card:#fff;--red:#b3261e;--blue:#1d4f91}
+*{box-sizing:border-box}html{scroll-behavior:smooth}
+body{margin:0;font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--cream);color:var(--ink);line-height:1.55;font-size:16px}
+a{color:var(--green);text-underline-offset:3px}
+nav.top{position:sticky;top:0;z-index:20;background:rgba(6,47,45,.96);backdrop-filter:blur(6px);display:flex;flex-wrap:wrap;gap:.25rem 1rem;align-items:center;padding:.6rem 1.25rem}
+nav.top .brand{color:#fff;font-weight:800;letter-spacing:.02em;margin-right:auto;text-decoration:none}
+nav.top .brand span{color:var(--amber)}
+nav.top a.l{color:#d6e5e2;text-decoration:none;font-size:.9rem;padding:.3rem .6rem;border-radius:999px}
+nav.top a.l:hover{background:rgba(255,255,255,.12);color:#fff}
+nav.top a.l.on{background:var(--amber);color:var(--deep);font-weight:700}
+header.hero{background:radial-gradient(1200px 500px at 85% -10%,rgba(242,166,37,.28),transparent 60%),linear-gradient(135deg,var(--deep),var(--green) 55%,var(--green2));color:#fff;padding:3.5rem 1.25rem 3rem;position:relative;overflow:hidden}
+header.hero:after{content:"";position:absolute;right:-80px;bottom:-120px;width:360px;height:360px;border:36px solid rgba(255,255,255,.06);border-radius:28%;transform:rotate(18deg)}
+.wrap{max-width:1100px;margin:0 auto;position:relative;z-index:1}
+.eyebrow{color:var(--amber);font-size:.78rem;font-weight:800;letter-spacing:.14em;text-transform:uppercase}
+h1{font-size:clamp(2rem,5vw,3.4rem);line-height:1.05;margin:.4rem 0 .8rem;letter-spacing:-.02em}
+h1 em{font-style:normal;color:var(--amber)}
+.lede{max-width:46rem;color:#dbe9e6;font-size:1.08rem;margin:0}
+.chips{display:flex;flex-wrap:wrap;gap:.6rem;margin-top:1.6rem}
+.chip{background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.18);border-radius:14px;padding:.55rem .9rem;min-width:7.5rem}
+.chip b{display:block;font-size:1.45rem;line-height:1.1;color:#fff}
+.chip span{font-size:.78rem;color:#c9dcd8}
+main{padding:2.2rem 1.25rem 4rem}
+section{margin:0 0 2.8rem}
+h2{font-size:1.6rem;margin:0 0 .3rem;color:var(--green);letter-spacing:-.01em}
+h2 small{display:block;font-size:.85rem;font-weight:500;color:var(--muted);letter-spacing:0;margin-top:.15rem}
+h3{font-size:1.05rem;margin:0 0 .35rem;color:var(--ink)}
+p{margin:.5rem 0}
+.grid{display:grid;gap:1rem;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));margin-top:1rem}
+.grid.two{grid-template-columns:repeat(auto-fit,minmax(320px,1fr))}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:1.1rem 1.15rem;box-shadow:0 1px 0 rgba(20,48,45,.04)}
+.card.green{background:var(--green);color:#fff;border-color:var(--green)}.card.green h3{color:#fff}.card.green a{color:var(--amber)}
+.card.amber{background:#fdf1d6;border-color:#f0cf8a}
+.card.red{background:#fdecea;border-color:#f1b9b4}
+.card ul{margin:.4rem 0 0;padding-left:1.1rem}.card li{margin:.2rem 0}
+.tag{display:inline-block;font-size:.7rem;font-weight:800;letter-spacing:.06em;text-transform:uppercase;border-radius:999px;padding:.15rem .55rem;margin-right:.3rem;vertical-align:middle}
+.tag.ok{background:#d9f0e3;color:#0b5c3a}.tag.warn{background:#fde8b8;color:#7a4b00}.tag.no{background:#f8d3cf;color:#8a1c14}.tag.info{background:#dbe7f5;color:var(--blue)}.tag.dark{background:var(--deep);color:#fff}
+table{width:100%;border-collapse:collapse;margin-top:.8rem;background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden;font-size:.93rem}
+th,td{text-align:left;padding:.6rem .75rem;border-bottom:1px solid var(--line);vertical-align:top}
+th{background:#ece8da;font-size:.78rem;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+tr:last-child td{border-bottom:0}
+code,kbd{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.86em;background:#ece8da;border-radius:6px;padding:.08rem .35rem}
+pre{background:var(--deep);color:#e6f2ef;border-radius:14px;padding:1rem 1.1rem;overflow:auto;font-size:.86rem;line-height:1.5}
+pre code{background:none;padding:0;color:inherit}
+.layers{display:grid;gap:.7rem;margin-top:1rem}
+.layer{border-radius:16px;padding:1rem 1.1rem;border:1px solid var(--line);background:var(--card);position:relative}
+.layer .n{position:absolute;right:1rem;top:.8rem;font-size:.72rem;font-weight:800;color:var(--muted);letter-spacing:.1em}
+.layer.l1{background:#fff7e6;border-color:#f0cf8a}.layer.l2{background:#eef6f4;border-color:#bcd9d3}.layer.l3{background:var(--green);color:#fff;border-color:var(--green)}.layer.l3 h3,.layer.l3 code{color:#fff}.layer.l3 code{background:rgba(255,255,255,.14)}.layer.l3 .n{color:#bfe0da}.layer.l4{background:var(--deep);color:#e6f2ef;border-color:var(--deep)}.layer.l4 h3{color:var(--amber)}.layer.l4 code{background:rgba(255,255,255,.12);color:#fff}.layer.l4 .n{color:#9cc3bc}
+.arrow{text-align:center;color:var(--muted);font-size:1.1rem;line-height:1}
+.pills{display:flex;flex-wrap:wrap;gap:.35rem;margin-top:.5rem}
+.pill{font-size:.8rem;border-radius:999px;padding:.18rem .6rem;background:rgba(9,79,75,.09);border:1px solid rgba(9,79,75,.18)}
+.l3 .pill,.l4 .pill{background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.22)}
+.flow{counter-reset:s;display:grid;gap:.6rem;margin-top:.8rem}
+.step{counter-increment:s;display:grid;grid-template-columns:2.4rem 1fr;gap:.8rem;align-items:start;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:.75rem .9rem}
+.step:before{content:counter(s);width:2.2rem;height:2.2rem;border-radius:50%;background:var(--green);color:#fff;font-weight:800;display:grid;place-items:center}
+.step b{display:block}
+.step.wait:before{background:var(--amber);color:var(--deep)}.step.done:before{content:"✓";background:#0b5c3a}
+.tl{border-left:3px solid var(--green);margin:1rem 0 0 .5rem;padding-left:1.1rem;display:grid;gap:.9rem}
+.tl .e{position:relative}.tl .e:before{content:"";position:absolute;left:-1.55rem;top:.35rem;width:.8rem;height:.8rem;border-radius:50%;background:var(--amber);border:3px solid var(--cream)}
+.tl .when{font-size:.75rem;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+details{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:.7rem .95rem;margin-top:.6rem}
+details summary{cursor:pointer;font-weight:700}
+details[open] summary{margin-bottom:.4rem}
+.note{border-left:5px solid var(--amber);background:#fdf1d6;border-radius:0 12px 12px 0;padding:.7rem .95rem;margin-top:.9rem}
+.note.red{border-color:var(--red);background:#fdecea}.note.green{border-color:var(--green);background:#e6f2ef}
+.meter{height:.7rem;border-radius:999px;background:#e3dfd0;overflow:hidden;margin:.4rem 0 .2rem}
+.meter i{display:block;height:100%;background:linear-gradient(90deg,var(--green),var(--amber))}
+.toc{display:flex;flex-wrap:wrap;gap:.4rem;margin-top:1.4rem}
+.toc a{font-size:.82rem;text-decoration:none;color:#fff;border:1px solid rgba(255,255,255,.3);border-radius:999px;padding:.25rem .7rem}
+.toc a:hover{background:rgba(255,255,255,.14)}
+footer{border-top:1px solid var(--line);padding:1.2rem 1.25rem 2.5rem;color:var(--muted);font-size:.85rem}
+@media print{nav.top{position:static}header.hero{-webkit-print-color-adjust:exact;print-color-adjust:exact}details{break-inside:avoid}}
+</style>
+</head>
+<body>
+<nav class="top" aria-label="Handover pages">
+  <a class="brand" href="index.html">Pharm<span>Quest</span> handover</a>
+  <a class="l" href="index.html">Start here</a>
+  <a class="l" href="architecture.html">Architecture</a>
+  <a class="l" href="how-it-works.html">How it works</a>
+  <a class="l" href="work-done.html">Work done</a>
+  <a class="l on" href="next-steps.html">Next steps</a>
+  <a class="l" href="LLM_GUIDE.md">AI guide</a>
+</nav>
+<header class="hero"><div class="wrap">
+
+<p class="eyebrow">Page 4 of 4</p>
+<h1>From here to <em>a live site</em>.</h1>
+<p class="lede">The work is built. What is left is merging it, buying two things, setting up five, and testing on the real host. In order, with who does each step and what it waits for.</p>
+<div class="toc"><a href="#now">Today</a><a href="#path">The path</a><a href="#decide">Open decisions</a><a href="#risk">Risks</a><a href="#later">After launch</a></div>
+</div></header>
+<main><div class="wrap">
+
+<section id="now">
+<h2>Do today <small>Before the laptop goes back.</small></h2>
+<div class="flow">
+  <div class="step"><div><b>Copy the client's files off this machine.</b>From Downloads: <code>PharmQuest_Master_MCQ_Bank.xlsx</code>, the folder <code>12 Previous Years Questions</code>, the six <code>GPAT 2022</code> to <code>2026</code> workbooks, the folder <code>docs exam-prep</code>, and the two "not loaded" CSV lists. They are not in the repository and production cannot be loaded without them.</div></div>
+  <div class="step"><div><b>Open the pull request and merge it</b>when its checks are green: <code>feat/revision-round-final</code> into <code>main</code>. The link is in the session's last message. The GitHub CLI must not be used here; do it in the browser.</div></div>
+  <div class="step"><div><b>Tag the merge as v1.0.0</b>on <code>main</code>: <code>git tag -a v1.0.0 -m "PharmQuest v1" &amp;&amp; git push origin v1.0.0</code>.</div></div>
+  <div class="step"><div><b>Keep the credentials you own.</b>The Supabase login, the repository's SSH key and <code>.env.local</code> are on this machine. A new machine needs them (create <code>.env.local</code> again from <code>.env.example</code>; never commit it).</div></div>
+  <div class="step"><div><b>Note the demo logins or make new ones.</b>The demo script prints passwords once; on a new machine run it again.</div></div>
+</div>
+</section>
+
+<section id="path">
+<h2>The path to launch <small>Green is ready, amber waits for someone.</small></h2>
+<div class="flow">
+  <div class="step done"><div><b>The code</b>is built and pushed.</div></div>
+  <div class="step wait"><div><b>Client: buy Hostinger "Unlimited"</b>(12 months, about ₹3,000) and grant account access. <span class="tag ok">Cleared</span> The Hostinger-style build was checked locally. Guide: <code>docs/ACCESS_AND_ACCOUNTS.md</code>.</div></div>
+  <div class="step wait"><div><b>Client: GoDaddy delegate access, and a mailbox password</b>for the site to send email from (ideally a new <code>noreply@pharmquest.in</code>).</div></div>
+  <div class="step"><div><b>Create the production database</b>in the owner's Supabase account (free plan, Mumbai). Apply the Auth settings, then all 32 migrations, from a <b>separate clone</b> of the repository. <code>docs/DEPLOYMENT.md</code> section 1.</div></div>
+  <div class="step"><div><b>Load production:</b>the three plans, the question bank, the 40 papers, the 12 blog posts, the five free papers. <code>scripts/content-load/README.md</code>.</div></div>
+  <div class="step"><div><b>Set up email</b>(custom SMTP in Supabase), the two email templates, and the raised sign-in limits. Send yourself a verification and a reset email.</div></div>
+  <div class="step"><div><b>Deploy to Hostinger</b>with the build command <code>npm run build -- --webpack</code>, Node 22, the Supabase settings in the panel, and the three Razorpay settings <b>left empty</b>. Attach only one of the bare domain and www; redirect the other.</div></div>
+  <div class="step"><div><b>Point the domain:</b>change only the <code>@</code> and <code>www</code> records at GoDaddy. Leave nameservers, MX and SPF alone: they carry the client's email. Install SSL, force HTTPS.</div></div>
+  <div class="step"><div><b>Make the first admin,</b>then run the smoke test in <code>docs/DEPLOYMENT.md</code> section 3, plus the three Hostinger checks below.</div></div>
+  <div class="step wait"><div><b>Razorpay, when the client's account is ready:</b>follow <code>docs/RAZORPAY_SETUP.md</code>. Test mode first, then one small real payment.</div></div>
+</div>
+<div class="grid">
+  <div class="card amber"><h3>Hostinger check 1</h3><p>Upload a 5 MB question file in the admin console. If it is refused, upload in smaller files.</p></div>
+  <div class="card amber"><h3>Hostinger check 2</h3><p>The two-network test: five wrong passwords from one network must not block a correct login from another.</p></div>
+  <div class="card amber"><h3>Hostinger check 3</h3><p>Start a test, leave the site idle until Hostinger stops the app, come back. The test should still be running with its answers.</p></div>
+</div>
+</section>
+
+<section>
+<h2>Before real students: the checks that were skipped</h2>
+<div class="flow">
+  <div class="step"><div><b>Run the whole browser suite once,</b>on a quiet machine, against the development database: <code>npm run test:e2e -- --grep-invert webhook</code>. About 30 minutes. Read the first failure, rerun that spec alone.</div></div>
+  <div class="step"><div><b>Get an independent review of the branch.</b>A fresh reviewer (a new AI session with no memory of the work is fine) reading the diff of 13 to 16 December for security and correctness. Every earlier review found real bugs.</div></div>
+  <div class="step"><div><b>Wrong-version checks for the referral functions</b>(migration 29): change a rule, run <code>npm run test:rls</code>, confirm it fails, change it back.</div></div>
+  <div class="step"><div><b>Run the webhook spec</b>once <code>RAZORPAY_WEBHOOK_SECRET</code> exists.</div></div>
+</div>
+</section>
+
+<section id="decide">
+<h2>Decisions still open</h2>
+<table>
+<tr><th>Question</th><th>Who</th><th>Default in place</th></tr>
+<tr><td>Which ordinary chapters are free? (OQ-36)</td><td>Client</td><td>None. Five newest papers are free.</td></tr>
+<tr><td>Is the ₹1 offer to be built? (OQ-34)</td><td>Client</td><td>The slide stays; nothing sells it.</td></tr>
+<tr><td>The 187 questions that were not loaded (101 from the bank, 86 from papers)</td><td>Client</td><td>Left out. Lists are in the two CSV files.</td></tr>
+<tr><td>The admin Referrals page does not show which plan a friend bought, so not whether ₹49 or ₹99 is owed</td><td>Owner</td><td>Look the student up under Subscriptions.</td></tr>
+<tr><td>A CAPTCHA on sign-up and reset (OQ-28)</td><td>Owner / client</td><td>Not built. Recommended before a public launch.</td></tr>
+<tr><td>Record when a student accepted the terms (OQ-27)</td><td>Client's lawyer</td><td>Not stored.</td></tr>
+<tr><td>Internal material and commit identity in the repo before it goes to the client (OQ-17)</td><td>Owner</td><td>Unchanged.</td></tr>
+<tr><td>Supabase Pro, and moving the project to the client's own account</td><td>Owner / client</td><td>Free plan, owner's account, no backups.</td></tr>
+<tr><td>Do the policy documents change to match the platform, or the platform to match them? (OQ-33)</td><td>Client</td><td>Documents shown as written.</td></tr>
+</table>
+</section>
+
+<section id="risk">
+<h2>Risks to keep in view</h2>
+<div class="grid two">
+  <div class="card red"><h3>No backups</h3><p>On the free Supabase plan a lost database is lost for good: plans, payments records, history. Take a manual export regularly, and upgrade before many students have paid.</p></div>
+  <div class="card red"><h3>Payments are unproven</h3><p>Not one real delivery from Razorpay has been seen. Go live in test mode first and watch the first real payment yourself.</p></div>
+  <div class="card amber"><h3>Abuse limits reset</h3><p>They are in the server's memory. Hostinger stops an idle app, so the counters start again. They still slow an attacker; they do not stop a patient one. A CAPTCHA closes most of the gap.</p></div>
+  <div class="card amber"><h3>Email volume</h3><p>A GoDaddy mailbox sends a limited number of messages a day. A busy registration day could exhaust it and new students would not get their verification email.</p></div>
+  <div class="card amber"><h3>The free plan pauses</h3><p>A Supabase free project pauses after about a week with no activity. The development project already did. Restoring is one click in the dashboard.</p></div>
+  <div class="card amber"><h3>Claims on the site</h3><p>The ₹1 offer and a few lines of the policies describe things that do not exist. See "Work done".</p></div>
+</div>
+</section>
+
+<section id="later">
+<h2>After launch <small>Ideas already sketched, none started.</small></h2>
+<div class="grid">
+  <div class="card"><h3>The ₹1 offer</h3><p>A ₹1 plan bought once per person (the mechanism exists: <code>plans.one_per_student</code>) plus a 50-question allowance, which is a new rule in practice and tests.</p></div>
+  <div class="card"><h3>Plan and amount on the Referrals page</h3><p>A small change to <code>admin_referrals</code> and the page.</p></div>
+  <div class="card"><h3>An admin screen to add a paper</h3><p>Today papers are loaded by script.</p></div>
+  <div class="card"><h3>Payments page for the admin</h3><p>There is none; refunds and "paid but no plan" are handled in Razorpay and the SQL editor.</p></div>
+  <div class="card"><h3>Durable abuse limits</h3><p>Move the counters to the database so restarts do not reset them.</p></div>
+  <div class="card"><h3>Images in questions</h3><p>Some questions were left out because their options were structures or formulas in the original. Images are out of scope today (DEC-42).</p></div>
+</div>
+</section>
+</div></main>
+<footer><div class="wrap">Written on 16 December 2026 from the code and the project's records, at commit time of the branch <code>feat/revision-round-final</code>. The source of truth stays <code>docs/PROJECT_APPROACH.md</code>: if this page and that file disagree, trust the file and the code. Every count on these pages was true on that day in the <b>development</b> database; nothing is live yet.</div></footer>
+</body>
+</html>

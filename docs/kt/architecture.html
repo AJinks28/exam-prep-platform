@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Architecture | PharmQuest handover</title>
+<style>
+:root{--green:#094f4b;--green2:#0d6b64;--deep:#062f2d;--amber:#f2a625;--cream:#f4f2e9;--ink:#14302d;--muted:#4f5d5a;--line:#d9d4c3;--card:#fff;--red:#b3261e;--blue:#1d4f91}
+*{box-sizing:border-box}html{scroll-behavior:smooth}
+body{margin:0;font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--cream);color:var(--ink);line-height:1.55;font-size:16px}
+a{color:var(--green);text-underline-offset:3px}
+nav.top{position:sticky;top:0;z-index:20;background:rgba(6,47,45,.96);backdrop-filter:blur(6px);display:flex;flex-wrap:wrap;gap:.25rem 1rem;align-items:center;padding:.6rem 1.25rem}
+nav.top .brand{color:#fff;font-weight:800;letter-spacing:.02em;margin-right:auto;text-decoration:none}
+nav.top .brand span{color:var(--amber)}
+nav.top a.l{color:#d6e5e2;text-decoration:none;font-size:.9rem;padding:.3rem .6rem;border-radius:999px}
+nav.top a.l:hover{background:rgba(255,255,255,.12);color:#fff}
+nav.top a.l.on{background:var(--amber);color:var(--deep);font-weight:700}
+header.hero{background:radial-gradient(1200px 500px at 85% -10%,rgba(242,166,37,.28),transparent 60%),linear-gradient(135deg,var(--deep),var(--green) 55%,var(--green2));color:#fff;padding:3.5rem 1.25rem 3rem;position:relative;overflow:hidden}
+header.hero:after{content:"";position:absolute;right:-80px;bottom:-120px;width:360px;height:360px;border:36px solid rgba(255,255,255,.06);border-radius:28%;transform:rotate(18deg)}
+.wrap{max-width:1100px;margin:0 auto;position:relative;z-index:1}
+.eyebrow{color:var(--amber);font-size:.78rem;font-weight:800;letter-spacing:.14em;text-transform:uppercase}
+h1{font-size:clamp(2rem,5vw,3.4rem);line-height:1.05;margin:.4rem 0 .8rem;letter-spacing:-.02em}
+h1 em{font-style:normal;color:var(--amber)}
+.lede{max-width:46rem;color:#dbe9e6;font-size:1.08rem;margin:0}
+.chips{display:flex;flex-wrap:wrap;gap:.6rem;margin-top:1.6rem}
+.chip{background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.18);border-radius:14px;padding:.55rem .9rem;min-width:7.5rem}
+.chip b{display:block;font-size:1.45rem;line-height:1.1;color:#fff}
+.chip span{font-size:.78rem;color:#c9dcd8}
+main{padding:2.2rem 1.25rem 4rem}
+section{margin:0 0 2.8rem}
+h2{font-size:1.6rem;margin:0 0 .3rem;color:var(--green);letter-spacing:-.01em}
+h2 small{display:block;font-size:.85rem;font-weight:500;color:var(--muted);letter-spacing:0;margin-top:.15rem}
+h3{font-size:1.05rem;margin:0 0 .35rem;color:var(--ink)}
+p{margin:.5rem 0}
+.grid{display:grid;gap:1rem;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));margin-top:1rem}
+.grid.two{grid-template-columns:repeat(auto-fit,minmax(320px,1fr))}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:1.1rem 1.15rem;box-shadow:0 1px 0 rgba(20,48,45,.04)}
+.card.green{background:var(--green);color:#fff;border-color:var(--green)}.card.green h3{color:#fff}.card.green a{color:var(--amber)}
+.card.amber{background:#fdf1d6;border-color:#f0cf8a}
+.card.red{background:#fdecea;border-color:#f1b9b4}
+.card ul{margin:.4rem 0 0;padding-left:1.1rem}.card li{margin:.2rem 0}
+.tag{display:inline-block;font-size:.7rem;font-weight:800;letter-spacing:.06em;text-transform:uppercase;border-radius:999px;padding:.15rem .55rem;margin-right:.3rem;vertical-align:middle}
+.tag.ok{background:#d9f0e3;color:#0b5c3a}.tag.warn{background:#fde8b8;color:#7a4b00}.tag.no{background:#f8d3cf;color:#8a1c14}.tag.info{background:#dbe7f5;color:var(--blue)}.tag.dark{background:var(--deep);color:#fff}
+table{width:100%;border-collapse:collapse;margin-top:.8rem;background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden;font-size:.93rem}
+th,td{text-align:left;padding:.6rem .75rem;border-bottom:1px solid var(--line);vertical-align:top}
+th{background:#ece8da;font-size:.78rem;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+tr:last-child td{border-bottom:0}
+code,kbd{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.86em;background:#ece8da;border-radius:6px;padding:.08rem .35rem}
+pre{background:var(--deep);color:#e6f2ef;border-radius:14px;padding:1rem 1.1rem;overflow:auto;font-size:.86rem;line-height:1.5}
+pre code{background:none;padding:0;color:inherit}
+.layers{display:grid;gap:.7rem;margin-top:1rem}
+.layer{border-radius:16px;padding:1rem 1.1rem;border:1px solid var(--line);background:var(--card);position:relative}
+.layer .n{position:absolute;right:1rem;top:.8rem;font-size:.72rem;font-weight:800;color:var(--muted);letter-spacing:.1em}
+.layer.l1{background:#fff7e6;border-color:#f0cf8a}.layer.l2{background:#eef6f4;border-color:#bcd9d3}.layer.l3{background:var(--green);color:#fff;border-color:var(--green)}.layer.l3 h3,.layer.l3 code{color:#fff}.layer.l3 code{background:rgba(255,255,255,.14)}.layer.l3 .n{color:#bfe0da}.layer.l4{background:var(--deep);color:#e6f2ef;border-color:var(--deep)}.layer.l4 h3{color:var(--amber)}.layer.l4 code{background:rgba(255,255,255,.12);color:#fff}.layer.l4 .n{color:#9cc3bc}
+.arrow{text-align:center;color:var(--muted);font-size:1.1rem;line-height:1}
+.pills{display:flex;flex-wrap:wrap;gap:.35rem;margin-top:.5rem}
+.pill{font-size:.8rem;border-radius:999px;padding:.18rem .6rem;background:rgba(9,79,75,.09);border:1px solid rgba(9,79,75,.18)}
+.l3 .pill,.l4 .pill{background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.22)}
+.flow{counter-reset:s;display:grid;gap:.6rem;margin-top:.8rem}
+.step{counter-increment:s;display:grid;grid-template-columns:2.4rem 1fr;gap:.8rem;align-items:start;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:.75rem .9rem}
+.step:before{content:counter(s);width:2.2rem;height:2.2rem;border-radius:50%;background:var(--green);color:#fff;font-weight:800;display:grid;place-items:center}
+.step b{display:block}
+.step.wait:before{background:var(--amber);color:var(--deep)}.step.done:before{content:"✓";background:#0b5c3a}
+.tl{border-left:3px solid var(--green);margin:1rem 0 0 .5rem;padding-left:1.1rem;display:grid;gap:.9rem}
+.tl .e{position:relative}.tl .e:before{content:"";position:absolute;left:-1.55rem;top:.35rem;width:.8rem;height:.8rem;border-radius:50%;background:var(--amber);border:3px solid var(--cream)}
+.tl .when{font-size:.75rem;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+details{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:.7rem .95rem;margin-top:.6rem}
+details summary{cursor:pointer;font-weight:700}
+details[open] summary{margin-bottom:.4rem}
+.note{border-left:5px solid var(--amber);background:#fdf1d6;border-radius:0 12px 12px 0;padding:.7rem .95rem;margin-top:.9rem}
+.note.red{border-color:var(--red);background:#fdecea}.note.green{border-color:var(--green);background:#e6f2ef}
+.meter{height:.7rem;border-radius:999px;background:#e3dfd0;overflow:hidden;margin:.4rem 0 .2rem}
+.meter i{display:block;height:100%;background:linear-gradient(90deg,var(--green),var(--amber))}
+.toc{display:flex;flex-wrap:wrap;gap:.4rem;margin-top:1.4rem}
+.toc a{font-size:.82rem;text-decoration:none;color:#fff;border:1px solid rgba(255,255,255,.3);border-radius:999px;padding:.25rem .7rem}
+.toc a:hover{background:rgba(255,255,255,.14)}
+footer{border-top:1px solid var(--line);padding:1.2rem 1.25rem 2.5rem;color:var(--muted);font-size:.85rem}
+@media print{nav.top{position:static}header.hero{-webkit-print-color-adjust:exact;print-color-adjust:exact}details{break-inside:avoid}}
+</style>
+</head>
+<body>
+<nav class="top" aria-label="Handover pages">
+  <a class="brand" href="index.html">Pharm<span>Quest</span> handover</a>
+  <a class="l" href="index.html">Start here</a>
+  <a class="l on" href="architecture.html">Architecture</a>
+  <a class="l" href="how-it-works.html">How it works</a>
+  <a class="l" href="work-done.html">Work done</a>
+  <a class="l" href="next-steps.html">Next steps</a>
+  <a class="l" href="LLM_GUIDE.md">AI guide</a>
+</nav>
+<header class="hero"><div class="wrap">
+
+<p class="eyebrow">Page 1 of 4</p>
+<h1>One Next.js app, one Postgres, and the <em>database is the judge</em>.</h1>
+<p class="lede">There is no separate backend. The Next.js server renders the pages and runs the actions; Supabase gives it Postgres, sign-in and row-level security. Every rule that matters (who may read a question, whether a plan is active, how a test is marked) is enforced inside the database, so the app cannot get it wrong by accident.</p>
+<div class="toc"><a href="#stack">Stack</a><a href="#layers">Layers</a><a href="#request">A request</a><a href="#security">Security</a><a href="#data">Tables</a><a href="#functions">Functions</a><a href="#routes">Pages</a><a href="#repo">Repo map</a><a href="#rules">Design rules</a></div>
+</div></header>
+<main><div class="wrap">
+
+<section id="stack">
+<h2>The stack <small>Versions are pinned exactly in package.json.</small></h2>
+<div class="grid">
+  <div class="card"><h3>Web</h3><div class="pills"><span class="pill">Next.js 16.4.6 (App Router)</span><span class="pill">React 19.3</span><span class="pill">TypeScript 5.9 strict</span><span class="pill">Tailwind 4.3</span><span class="pill">shadcn/ui</span><span class="pill">zod 4</span></div></div>
+  <div class="card"><h3>Data and sign-in</h3><div class="pills"><span class="pill">Supabase</span><span class="pill">Postgres 17</span><span class="pill">Supabase Auth</span><span class="pill">Row-level security</span><span class="pill">32 SQL migrations</span></div></div>
+  <div class="card"><h3>Money</h3><div class="pills"><span class="pill">Razorpay Checkout</span><span class="pill">Webhook</span><span class="pill">Amounts in paise</span><span class="pill">Refunds by hand</span></div></div>
+  <div class="card"><h3>Proof</h3><div class="pills"><span class="pill">Vitest 4 (767 tests)</span><span class="pill">Playwright 1.65 (268 tests)</span><span class="pill">rls.sql (684 checks)</span><span class="pill">ESLint, Prettier</span></div></div>
+  <div class="card"><h3>Runs on</h3><div class="pills"><span class="pill">Node 22 or newer</span><span class="pill">One server process</span><span class="pill">Planned host: Hostinger</span></div></div>
+</div>
+</section>
+
+<section id="layers">
+<h2>The layers <small>Top to bottom: who can do what gets stricter as you go down.</small></h2>
+<div class="layers">
+  <div class="layer l1"><span class="n">BROWSER</span><h3>Pages and forms</h3><p>Server-rendered pages. A few client components where the screen has to react: the test screen (timer, autosave), the practice screen, forms that keep what was typed, the homepage carousel. The browser never holds a secret and never talks to the database for anything sensitive.</p></div>
+  <div class="arrow">▼ cookies (httpOnly) ▼</div>
+  <div class="layer l2"><span class="n">NEXT.JS SERVER</span><h3>Route guards, pages, server actions, three API routes</h3><p><code>src/proxy.ts</code> turns away the wrong visitor early. Every page and every action then calls <code>requireUser()</code> or <code>requireAdmin()</code> itself: a layout check alone is never trusted. Input is parsed with zod schemas in <code>src/lib/validation</code>.</p>
+  <div class="pills"><span class="pill">User client: acts as the signed-in person, RLS applies</span><span class="pill">Admin client: the secret key, bypasses RLS, used only after a check and only for what users must not read</span></div></div>
+  <div class="arrow">▼ SQL and RPC ▼</div>
+  <div class="layer l3"><span class="n">POSTGRES: FUNCTIONS</span><h3>The rules, as SQL functions</h3><p>Starting a practice session, starting and closing a test, judging answers, activating a payment, importing questions: each is one function, one transaction. They are callable by the server's role only, take the user id from the session, and check ownership and the plan again inside.</p>
+  <div class="pills"><span class="pill">start_test_attempt</span><span class="pill">submit_test_attempt</span><span class="pill">start_practice_attempt</span><span class="pill">record_practice_answer</span><span class="pill">activate_payment</span><span class="pill">admin_import_questions</span><span class="pill">start_own_test</span></div></div>
+  <div class="arrow">▼ every row ▼</div>
+  <div class="layer l4"><span class="n">POSTGRES: TABLES + RLS</span><h3>17 tables, every one with row-level security</h3><p>Grants say which columns a role may touch at all; policies say which rows. A student reads only published questions of active content, and only with a plan or in a free chapter. The answer key lives in its own table that no user can read.</p>
+  <div class="pills"><span class="pill">question_solutions: no user access</span><span class="pill">attempts: read own, never write</span><span class="pill">profiles: update name and mobile only</span></div></div>
+</div>
+<div class="grid two">
+  <div class="card"><h3>Outside services</h3><ul><li><b>Supabase</b>: database and sign-in (development project in the owner's account; production not created yet).</li><li><b>Razorpay</b>: the payment screen and a webhook to <code>/api/webhooks/razorpay</code>.</li><li><b>Email</b>: Supabase sends verification and reset emails through an SMTP sender (planned: the client's GoDaddy mailbox).</li><li>No analytics, no CDN scripts, no file storage. Fonts are downloaded at build time and served by the site.</li></ul></div>
+  <div class="card amber"><h3>Things that live in the server's memory</h3><p>The abuse limits (sign-in attempts per address, downloads per admin) are counters in the Node process. That is why the app must run as <b>exactly one process</b>, and why a restart resets them. On Hostinger the process stops when idle, so they reset then too.</p></div>
+</div>
+</section>
+
+<section id="request">
+<h2>What happens on one request <small>A student answers a practice question.</small></h2>
+<div class="flow">
+  <div class="step"><div><b>The browser calls a server action</b>with the attempt id, the question id and the chosen option. Nothing else.</div></div>
+  <div class="step"><div><b><code>requireUser()</code></b>reads the session cookie, checks the one-device token against the database, and returns the user or sends the browser to the login page.</div></div>
+  <div class="step"><div><b>zod parses the input.</b>A malformed id or option never reaches the database.</div></div>
+  <div class="step"><div><b>The admin client calls <code>record_practice_answer</code></b>with the user id from the session. Inside, the function checks the plan (or that the session's chapter is free), locks the attempt row, checks it is this user's open session, stores the first answer only, and judges it.</div></div>
+  <div class="step"><div><b>The key comes back for that one question.</b>The correct option and the explanation leave the database here and nowhere earlier. A second click returns the stored answer unchanged.</div></div>
+</div>
+</section>
+
+<section id="security">
+<h2>Where security lives <small>Four independent layers. Breaking one is not enough.</small></h2>
+<table>
+<tr><th>Layer</th><th>What it does</th><th>Where</th></tr>
+<tr><td>Route guard</td><td>Sends visitors away from <code>/admin</code> and the student pages before anything renders.</td><td><code>src/proxy.ts</code></td></tr>
+<tr><td>Per-page and per-action check</td><td>Every page and action asks who is calling, again. Admin pages re-check the role.</td><td><code>src/lib/auth/require-user.ts</code></td></tr>
+<tr><td>Grants and policies</td><td>Column-level grants and row-level policies on all 17 tables. The answer key, payments and attempts cannot be written by users at all.</td><td>Migrations 2 to 4, and each later one</td></tr>
+<tr><td>Functions re-check</td><td>Each SQL function re-checks ownership, the plan and the state, in one transaction, with locks where two requests could race.</td><td><code>supabase/migrations/</code></td></tr>
+</table>
+<div class="grid two">
+  <div class="card"><h3>The proof</h3><p><code>supabase/tests/rls.sql</code> is one script of 684 checks. It creates its own users and rows, acts as a student, an expired student, a visitor, an admin and the server, and then <b>always rolls back</b>. Success is an error that starts <code>PASS:</code>. Run it after any migration that touches policies, grants or functions: <code>npm run test:rls</code>.</p></div>
+  <div class="card"><h3>The answer key rule</h3><p>A test is judged only when it ends. Until then <code>is_correct</code> is null and the key stays in <code>question_solutions</code>. In practice, the key for a question is released only after that question is answered. The pages are written so the key never travels in a response for a question that is not shown.</p></div>
+</div>
+</section>
+
+<section id="data">
+<h2>The 17 tables</h2>
+<table>
+<tr><th>Table</th><th>Holds</th><th>Worth knowing</th></tr>
+<tr><td><code>profiles</code></td><td>One row per account: name, mobile, role, college, city, state, referral code, who referred them.</td><td>Made by a trigger on sign-up. The role is never read from what the user sent.</td></tr>
+<tr><td><code>subjects</code>, <code>chapters</code></td><td>The catalogue. 41 subjects, 823 chapters.</td><td><code>subjects.is_previous_year</code> marks the one subject that holds the papers. <code>chapters.is_free</code> opens a chapter (or a paper) to students without a plan.</td></tr>
+<tr><td><code>questions</code></td><td>Stem, 2 to 5 options, difficulty, status.</td><td>Text only, no images. A paper's question has <code>paper_position</code> and no difficulty; a trigger keeps the two kinds apart.</td></tr>
+<tr><td><code>question_solutions</code></td><td>Correct option and explanation.</td><td>No user can read it. Only the server can.</td></tr>
+<tr><td><code>tests</code></td><td>Test definitions: type (chapter, subject, mock), scope, length, time.</td><td>A previous year paper is a chapter test on a chapter of the previous-year subject. <code>owner_id</code> marks a test a student made for themselves.</td></tr>
+<tr><td><code>attempts</code>, <code>attempt_questions</code></td><td>One practice session or test sitting, and its questions with the answers given.</td><td>A snapshot: the questions are fixed when the attempt starts. One running test per student.</td></tr>
+<tr><td><code>bookmarks</code>, <code>question_reports</code></td><td>A student's saved questions and "this looks wrong" reports.</td><td>One open report per student and question.</td></tr>
+<tr><td><code>plans</code>, <code>payments</code>, <code>payment_events</code>, <code>subscriptions</code></td><td>What is sold, each order and payment, every webhook event, and the plan periods that result.</td><td>Money is integer paise. A subscription is a period with dates; "active" is a date rule, not a flag.</td></tr>
+<tr><td><code>device_sessions</code></td><td>The one device a student is signed in on.</td><td>A partial unique index allows one active row per user.</td></tr>
+<tr><td><code>student_exports</code></td><td>A log of each CSV download of student data by an admin.</td><td>Who, when, how many, which filters.</td></tr>
+<tr><td><code>blog_posts</code></td><td>Posts in a plain-text format.</td><td>Rendered as React text, never as HTML.</td></tr>
+</table>
+</section>
+
+<section id="functions">
+<h2>The database functions <small>Grouped by what they are for. All are in supabase/migrations/.</small></h2>
+<div class="grid two">
+  <div class="card"><h3>Practice</h3><p><code>start_practice_attempt</code> <code>record_practice_answer</code> <code>finish_practice_attempt</code></p></div>
+  <div class="card"><h3>Tests</h3><p><code>start_test_attempt</code> <code>save_test_answer</code> <code>submit_test_attempt</code> <code>close_test_attempt</code> <code>finalise_expired_attempts</code> <code>start_own_test</code></p></div>
+  <div class="card"><h3>Payments</h3><p><code>activate_payment</code> <code>record_payment_failure</code> <code>plan_bought_by_same_person</code> <code>person_key</code> <code>normalised_email</code></p></div>
+  <div class="card"><h3>Access rules</h3><p><code>has_active_subscription</code> <code>current_user_has_active_subscription</code> <code>chapter_is_free</code> <code>is_admin</code></p></div>
+  <div class="card"><h3>Admin</h3><p><code>admin_save_question</code> <code>admin_import_questions</code> <code>admin_dashboard_stats</code> <code>admin_list_students</code> <code>admin_students_matching</code> <code>admin_export_students</code> <code>admin_list_subscriptions</code> <code>admin_set_mobile</code> <code>admin_referrals</code> <code>admin_set_referral_cashback</code></p></div>
+  <div class="card"><h3>Sign-in and triggers</h3><p><code>handle_new_user</code> <code>rotate_device_session</code> <code>new_referral_code</code> <code>referral_summary</code> <code>student_dashboard_stats</code> <code>questions_check_kind</code> <code>subjects_keep_previous_year</code> <code>options_are_valid</code> <code>set_updated_at</code></p></div>
+</div>
+<div class="note"><b>Error codes are the contract.</b> A function refuses with a SQLSTATE code and the action maps it to a message: <code>42501</code> no plan, <code>P0002</code> not found, <code>P0001</code> not enough questions, <code>23505</code> a test already running or a duplicate, <code>22023</code> bad input, <code>PY001</code> a paper's question in the wrong place, <code>OT001</code> the daily limit of own tests. <b>Never invent a code that starts with <code>PT</code>:</b> the API layer reads those as HTTP statuses.</div>
+</section>
+
+<section id="routes">
+<h2>The pages</h2>
+<div class="grid two">
+  <div class="card"><h3>Public</h3><p><code>/</code> <code>/blog</code> <code>/blog/[slug]</code> <code>/about</code> <code>/contact</code> <code>/terms</code> <code>/privacy</code> <code>/refund-policy</code> <code>/disclaimer</code> <code>/cookies</code> <code>/copyright</code></p></div>
+  <div class="card"><h3>Sign-in</h3><p><code>/login</code> <code>/register</code> <code>/forgot-password</code> <code>/reset-password</code> <code>/auth/confirm</code> <code>/auth/signout</code></p></div>
+  <div class="card"><h3>Student</h3><p><code>/dashboard</code> <code>/practice</code> <code>/practice/[id]</code> <code>/tests</code> <code>/tests/[id]</code> <code>/papers</code> <code>/attempts/[id]</code> <code>/results/[id]</code> <code>/bookmarks</code> <code>/subscribe</code> (shown as "Pricing &amp; Referral")</p></div>
+  <div class="card"><h3>Admin</h3><p><code>/admin</code> <code>/admin/subjects</code> <code>/admin/questions</code> <code>/admin/questions/import</code> <code>/admin/tests</code> <code>/admin/students</code> <code>/admin/subscriptions</code> <code>/admin/referrals</code> <code>/admin/reports</code> <code>/admin/blogs</code></p></div>
+  <div class="card"><h3>API routes</h3><p><code>/api/payments/create-order</code> <code>/api/payments/verify</code> <code>/api/webhooks/razorpay</code> and two downloads: the upload template and the students CSV.</p></div>
+</div>
+</section>
+
+<section id="repo">
+<h2>Repo map</h2>
+<pre><code>src/app/(marketing)/   the public site and the static pages
+src/app/(auth)/        login, register, password pages
+src/app/(student)/     everything a signed-in student uses
+src/app/admin/         the admin console (pages + actions.ts beside each)
+src/app/api/           payments and the Razorpay webhook
+src/components/        UI, grouped by area (admin, tests, practice, marketing ...)
+src/content/           all site text: home.ts, legal.ts, and the client's own
+                       text in *-client.ts files (generated or transcribed)
+src/lib/               pure rules and helpers, each with its .test.ts
+  auth/ payments/ tests/ practice/ import/ validation/ security/ supabase/
+src/types/database.ts  generated from the database, never edited by hand
+src/proxy.ts           the route guard
+supabase/migrations/   32 files, applied in order, never edited after applying
+supabase/tests/rls.sql the security proof
+supabase/seed.sql      sample data for an empty development project
+e2e/                   26 Playwright specs and their helpers
+scripts/               demo accounts, the RLS runner, content-load/
+docs/                  the written record (and this folder)</code></pre>
+</section>
+
+<section id="rules">
+<h2>Design rules that explain most of the code</h2>
+<div class="grid">
+  <div class="card"><h3>Rules live once</h3><p>The GPAT pattern (125 questions, 180 minutes, +4, -1, 0) is in <code>src/lib/tests/gpat.ts</code> only. SQL functions are handed the numbers; they do not repeat them.</p></div>
+  <div class="card"><h3>Pure logic is tested, pages are not</h3><p>Anything with a decision in it is a pure function in <code>src/lib</code> with unit tests. Pages call them.</p></div>
+  <div class="card"><h3>Migrations only go forward</h3><p>An applied migration is never edited. A mistake is fixed by the next migration. That is why several come in pairs (25 and 26, 27 and 28, 31 and 32).</p></div>
+  <div class="card"><h3>Explicit columns</h3><p>Never <code>select *</code>. A query names the columns it needs, so a new sensitive column cannot leak by default.</p></div>
+  <div class="card"><h3>Long lists are read in pieces</h3><p>The API returns at most 1,000 rows and a long list of ids does not fit in one request. Use <code>fetchAll</code> and <code>inChunks</code>.</p></div>
+  <div class="card"><h3>The client's words are not ours</h3><p>Policies, About Us and contact details are in <code>*-client.ts</code> files. The policies are generated from the client's documents and never edited by hand.</p></div>
+</div>
+</section>
+</div></main>
+<footer><div class="wrap">Written on 16 December 2026 from the code and the project's records, at commit time of the branch <code>feat/revision-round-final</code>. The source of truth stays <code>docs/PROJECT_APPROACH.md</code>: if this page and that file disagree, trust the file and the code. Every count on these pages was true on that day in the <b>development</b> database; nothing is live yet.</div></footer>
+</body>
+</html>

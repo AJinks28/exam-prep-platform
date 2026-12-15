@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How it works | PharmQuest handover</title>
+<style>
+:root{--green:#094f4b;--green2:#0d6b64;--deep:#062f2d;--amber:#f2a625;--cream:#f4f2e9;--ink:#14302d;--muted:#4f5d5a;--line:#d9d4c3;--card:#fff;--red:#b3261e;--blue:#1d4f91}
+*{box-sizing:border-box}html{scroll-behavior:smooth}
+body{margin:0;font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--cream);color:var(--ink);line-height:1.55;font-size:16px}
+a{color:var(--green);text-underline-offset:3px}
+nav.top{position:sticky;top:0;z-index:20;background:rgba(6,47,45,.96);backdrop-filter:blur(6px);display:flex;flex-wrap:wrap;gap:.25rem 1rem;align-items:center;padding:.6rem 1.25rem}
+nav.top .brand{color:#fff;font-weight:800;letter-spacing:.02em;margin-right:auto;text-decoration:none}
+nav.top .brand span{color:var(--amber)}
+nav.top a.l{color:#d6e5e2;text-decoration:none;font-size:.9rem;padding:.3rem .6rem;border-radius:999px}
+nav.top a.l:hover{background:rgba(255,255,255,.12);color:#fff}
+nav.top a.l.on{background:var(--amber);color:var(--deep);font-weight:700}
+header.hero{background:radial-gradient(1200px 500px at 85% -10%,rgba(242,166,37,.28),transparent 60%),linear-gradient(135deg,var(--deep),var(--green) 55%,var(--green2));color:#fff;padding:3.5rem 1.25rem 3rem;position:relative;overflow:hidden}
+header.hero:after{content:"";position:absolute;right:-80px;bottom:-120px;width:360px;height:360px;border:36px solid rgba(255,255,255,.06);border-radius:28%;transform:rotate(18deg)}
+.wrap{max-width:1100px;margin:0 auto;position:relative;z-index:1}
+.eyebrow{color:var(--amber);font-size:.78rem;font-weight:800;letter-spacing:.14em;text-transform:uppercase}
+h1{font-size:clamp(2rem,5vw,3.4rem);line-height:1.05;margin:.4rem 0 .8rem;letter-spacing:-.02em}
+h1 em{font-style:normal;color:var(--amber)}
+.lede{max-width:46rem;color:#dbe9e6;font-size:1.08rem;margin:0}
+.chips{display:flex;flex-wrap:wrap;gap:.6rem;margin-top:1.6rem}
+.chip{background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.18);border-radius:14px;padding:.55rem .9rem;min-width:7.5rem}
+.chip b{display:block;font-size:1.45rem;line-height:1.1;color:#fff}
+.chip span{font-size:.78rem;color:#c9dcd8}
+main{padding:2.2rem 1.25rem 4rem}
+section{margin:0 0 2.8rem}
+h2{font-size:1.6rem;margin:0 0 .3rem;color:var(--green);letter-spacing:-.01em}
+h2 small{display:block;font-size:.85rem;font-weight:500;color:var(--muted);letter-spacing:0;margin-top:.15rem}
+h3{font-size:1.05rem;margin:0 0 .35rem;color:var(--ink)}
+p{margin:.5rem 0}
+.grid{display:grid;gap:1rem;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));margin-top:1rem}
+.grid.two{grid-template-columns:repeat(auto-fit,minmax(320px,1fr))}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:1.1rem 1.15rem;box-shadow:0 1px 0 rgba(20,48,45,.04)}
+.card.green{background:var(--green);color:#fff;border-color:var(--green)}.card.green h3{color:#fff}.card.green a{color:var(--amber)}
+.card.amber{background:#fdf1d6;border-color:#f0cf8a}
+.card.red{background:#fdecea;border-color:#f1b9b4}
+.card ul{margin:.4rem 0 0;padding-left:1.1rem}.card li{margin:.2rem 0}
+.tag{display:inline-block;font-size:.7rem;font-weight:800;letter-spacing:.06em;text-transform:uppercase;border-radius:999px;padding:.15rem .55rem;margin-right:.3rem;vertical-align:middle}
+.tag.ok{background:#d9f0e3;color:#0b5c3a}.tag.warn{background:#fde8b8;color:#7a4b00}.tag.no{background:#f8d3cf;color:#8a1c14}.tag.info{background:#dbe7f5;color:var(--blue)}.tag.dark{background:var(--deep);color:#fff}
+table{width:100%;border-collapse:collapse;margin-top:.8rem;background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden;font-size:.93rem}
+th,td{text-align:left;padding:.6rem .75rem;border-bottom:1px solid var(--line);vertical-align:top}
+th{background:#ece8da;font-size:.78rem;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+tr:last-child td{border-bottom:0}
+code,kbd{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.86em;background:#ece8da;border-radius:6px;padding:.08rem .35rem}
+pre{background:var(--deep);color:#e6f2ef;border-radius:14px;padding:1rem 1.1rem;overflow:auto;font-size:.86rem;line-height:1.5}
+pre code{background:none;padding:0;color:inherit}
+.layers{display:grid;gap:.7rem;margin-top:1rem}
+.layer{border-radius:16px;padding:1rem 1.1rem;border:1px solid var(--line);background:var(--card);position:relative}
+.layer .n{position:absolute;right:1rem;top:.8rem;font-size:.72rem;font-weight:800;color:var(--muted);letter-spacing:.1em}
+.layer.l1{background:#fff7e6;border-color:#f0cf8a}.layer.l2{background:#eef6f4;border-color:#bcd9d3}.layer.l3{background:var(--green);color:#fff;border-color:var(--green)}.layer.l3 h3,.layer.l3 code{color:#fff}.layer.l3 code{background:rgba(255,255,255,.14)}.layer.l3 .n{color:#bfe0da}.layer.l4{background:var(--deep);color:#e6f2ef;border-color:var(--deep)}.layer.l4 h3{color:var(--amber)}.layer.l4 code{background:rgba(255,255,255,.12);color:#fff}.layer.l4 .n{color:#9cc3bc}
+.arrow{text-align:center;color:var(--muted);font-size:1.1rem;line-height:1}
+.pills{display:flex;flex-wrap:wrap;gap:.35rem;margin-top:.5rem}
+.pill{font-size:.8rem;border-radius:999px;padding:.18rem .6rem;background:rgba(9,79,75,.09);border:1px solid rgba(9,79,75,.18)}
+.l3 .pill,.l4 .pill{background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.22)}
+.flow{counter-reset:s;display:grid;gap:.6rem;margin-top:.8rem}
+.step{counter-increment:s;display:grid;grid-template-columns:2.4rem 1fr;gap:.8rem;align-items:start;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:.75rem .9rem}
+.step:before{content:counter(s);width:2.2rem;height:2.2rem;border-radius:50%;background:var(--green);color:#fff;font-weight:800;display:grid;place-items:center}
+.step b{display:block}
+.step.wait:before{background:var(--amber);color:var(--deep)}.step.done:before{content:"✓";background:#0b5c3a}
+.tl{border-left:3px solid var(--green);margin:1rem 0 0 .5rem;padding-left:1.1rem;display:grid;gap:.9rem}
+.tl .e{position:relative}.tl .e:before{content:"";position:absolute;left:-1.55rem;top:.35rem;width:.8rem;height:.8rem;border-radius:50%;background:var(--amber);border:3px solid var(--cream)}
+.tl .when{font-size:.75rem;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+details{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:.7rem .95rem;margin-top:.6rem}
+details summary{cursor:pointer;font-weight:700}
+details[open] summary{margin-bottom:.4rem}
+.note{border-left:5px solid var(--amber);background:#fdf1d6;border-radius:0 12px 12px 0;padding:.7rem .95rem;margin-top:.9rem}
+.note.red{border-color:var(--red);background:#fdecea}.note.green{border-color:var(--green);background:#e6f2ef}
+.meter{height:.7rem;border-radius:999px;background:#e3dfd0;overflow:hidden;margin:.4rem 0 .2rem}
+.meter i{display:block;height:100%;background:linear-gradient(90deg,var(--green),var(--amber))}
+.toc{display:flex;flex-wrap:wrap;gap:.4rem;margin-top:1.4rem}
+.toc a{font-size:.82rem;text-decoration:none;color:#fff;border:1px solid rgba(255,255,255,.3);border-radius:999px;padding:.25rem .7rem}
+.toc a:hover{background:rgba(255,255,255,.14)}
+footer{border-top:1px solid var(--line);padding:1.2rem 1.25rem 2.5rem;color:var(--muted);font-size:.85rem}
+@media print{nav.top{position:static}header.hero{-webkit-print-color-adjust:exact;print-color-adjust:exact}details{break-inside:avoid}}
+</style>
+</head>
+<body>
+<nav class="top" aria-label="Handover pages">
+  <a class="brand" href="index.html">Pharm<span>Quest</span> handover</a>
+  <a class="l" href="index.html">Start here</a>
+  <a class="l" href="architecture.html">Architecture</a>
+  <a class="l on" href="how-it-works.html">How it works</a>
+  <a class="l" href="work-done.html">Work done</a>
+  <a class="l" href="next-steps.html">Next steps</a>
+  <a class="l" href="LLM_GUIDE.md">AI guide</a>
+</nav>
+<header class="hero"><div class="wrap">
+
+<p class="eyebrow">Page 2 of 4</p>
+<h1>Each feature, <em>step by step</em>.</h1>
+<p class="lede">What a person does, what the server does, and what the database decides. Then the commands for a normal working day. Open a section; each stands on its own.</p>
+<div class="toc"><a href="#people">Accounts</a><a href="#learn">Practice and tests</a><a href="#papers">Papers and free tier</a><a href="#money">Money</a><a href="#admin">Admin</a><a href="#day">A working day</a><a href="#content">Loading content</a></div>
+</div></header>
+<main><div class="wrap">
+
+<section id="people">
+<h2>Accounts and sign-in</h2>
+<details open><summary>Registering</summary>
+<div class="flow">
+<div class="step"><div><b>The form</b>asks for name, email, an Indian mobile number, college, city, state, a password, an optional referral code and a tick on the terms. Required fields carry a red star.</div></div>
+<div class="step"><div><b>The server checks</b>the mobile number is not already on a verified account, and that a referral code, if given, is a real student's code.</div></div>
+<div class="step"><div><b>Supabase creates the account</b>and sends a verification email. A database trigger creates the profile row and records who referred it; the row gets its own referral code.</div></div>
+<div class="step"><div><b>The link in the email</b>lands on <code>/auth/confirm</code>, and the student can then log in.</div></div>
+</div></details>
+<details><summary>The one-device rule</summary>
+<p>A student can be signed in on one browser at a time. Admins are exempt.</p>
+<div class="flow">
+<div class="step"><div><b>On login</b>the server makes a random device token, stores its hash as the one active row for that user, and puts the token in an httpOnly cookie that lasts about 13 months.</div></div>
+<div class="step"><div><b>On every request</b><code>requireUser()</code> compares the cookie with the active row.</div></div>
+<div class="step"><div><b>A second login</b>replaces the row. The first browser's token no longer matches, so on its next request it is signed out and told the account was opened on another device.</div></div>
+</div>
+<p>Several tabs of one browser share the cookie and count as one device. A password reset ends every open session.</p></details>
+<details><summary>Roles</summary><p>Two roles: <code>student</code> and <code>admin</code>. There is no screen to make an admin: register normally, then set the role in the database (<code>docs/DEPLOYMENT.md</code>, section 1, step 5).</p></details>
+</section>
+
+<section id="learn">
+<h2>Practice and tests</h2>
+<details open><summary>Practice</summary>
+<p>The student chooses a subject, optionally a chapter and a difficulty. The session is <b>every</b> published question that matches, in a random order. There is no question count any more. A whole subject can be 2,000 questions; that was tried and opens in about 7 seconds.</p>
+<p>Each question is answered and checked one at a time; the explanation shows after the check. The first answer is final. The student can skip, come back, bookmark, report a question, and finish whenever they like. Previous year questions never appear in practice.</p></details>
+<details><summary>A timed test</summary>
+<div class="flow">
+<div class="step"><div><b>Start</b>draws the questions at random from the test's scope and fixes them for this sitting. The deadline is stored in the database.</div></div>
+<div class="step"><div><b>During the test</b>each answer autosaves. Nothing is judged. The screen shows a panel of question numbers on the left (not visited, not answered, answered, marked for review), the question in a card, and the clock with Submit test beside it.</div></div>
+<div class="step"><div><b>Submit</b>or the deadline closes it. Answers are judged in one transaction. A test left open in a closed browser is closed the next time the student opens the site.</div></div>
+<div class="step"><div><b>The result</b>shows marks by the GPAT rule (+4, -1, 0), the counts, and a review of every question with its explanation.</div></div>
+</div>
+<p>Every admin-made test is 125 questions and 180 minutes. A test cannot be published unless 125 published questions match it.</p></details>
+<details><summary>A test the student makes themselves</summary>
+<p>On the Tests page: choose all subjects, a subject or a chapter, and a difficulty. The server makes a private 125-question test and starts it in one step. It is taken once. Five can be made in any 24 hours. If fewer than 125 questions match, the student is told how many do and nothing is counted. Other students and the admin's lists never see these tests.</p></details>
+</section>
+
+<section id="papers">
+<h2>Previous year papers and the free tier</h2>
+<details open><summary>How a paper is stored</summary>
+<p>There is no "paper" table. One subject is flagged as the previous-year subject. Each paper is a <b>chapter</b> of it, and the thing a student starts is an ordinary <b>chapter test</b> on that chapter. Starting it takes every published question of the chapter in the order of <code>paper_position</code>, with the paper's own length and time (1.44 minutes a question).</p>
+<p>A paper's questions have no difficulty. They appear in their own paper and in a mock test that covers all subjects at any difficulty, and nowhere else. The admin can publish or unpublish a paper and fix a question's text, but cannot create a paper or change its length: papers are loaded by script.</p>
+<p>Students see papers on their own page, <code>/papers</code>, as square tiles, newest first.</p></details>
+<details><summary>The free tier</summary>
+<p>An admin presses <b>Make free</b> on a chapter (on its subject's page). Because a paper is a chapter, the same button makes a paper free.</p>
+<table><tr><th>A student without a plan</th><th>Can</th></tr>
+<tr><td>Practise a free chapter, one chapter at a time</td><td><span class="tag ok">Yes</span></td></tr>
+<tr><td>Take and review a free paper</td><td><span class="tag ok">Yes</span></td></tr>
+<tr><td>Practise a whole subject, or a paid chapter</td><td><span class="tag no">No</span></td></tr>
+<tr><td>Mock, subject and chapter tests; their own tests</td><td><span class="tag no">No</span></td></tr>
+<tr><td>The bookmarks page</td><td><span class="tag no">No</span></td></tr></table>
+<p>One function, <code>chapter_is_free</code>, is the rule. Every place in the database that used to ask "has a plan?" now asks "has a plan, or is this chapter free?". Today the five newest papers are free and no ordinary chapter is.</p></details>
+</section>
+
+<section id="money">
+<h2>Plans, payments and referrals</h2>
+<details open><summary>Buying a plan</summary>
+<div class="flow">
+<div class="step"><div><b>Buy</b>calls <code>/api/payments/create-order</code>. The server reads the plan's price from the database, creates a Razorpay order, and stores a payment row as "created".</div></div>
+<div class="step"><div><b>Razorpay Checkout</b>opens in the browser. Card, UPI and bank details go to Razorpay only.</div></div>
+<div class="step"><div><b>On success</b>the browser posts Razorpay's signed result to <code>/api/payments/verify</code>. The server checks the signature and calls <code>activate_payment</code>.</div></div>
+<div class="step"><div><b><code>activate_payment</code></b>marks the payment paid and starts the plan. Buying while a plan runs adds the new length to the end. It can run twice safely.</div></div>
+<div class="step"><div><b>The webhook</b>does the same from Razorpay's side, for the case where the browser never came back.</div></div>
+</div>
+<p>With the three Razorpay settings empty, Buy stays disabled: that is the off switch. Refunds are made by hand in Razorpay and then marked in the database. Three plans exist: 3 Months ₹349, 6 Months ₹549, 12 Months ₹749. The one that costs least per day is shown in amber as "Best value".</p></details>
+<details><summary>Referrals</summary>
+<p>Every student has a code, shown on the Pricing &amp; Referral page with the offer: ₹49 cashback when a friend buys the 6 Months plan, ₹99 for 12 Months. A friend types the code when registering. <b>The platform pays nothing.</b> The admin's Referrals page lists who joined with whose code and whether they have bought a plan; the client pays the cashback by hand and presses "Mark cashback paid". A refunded friend stops counting. There is no limit on referrals.</p></details>
+</section>
+
+<section id="admin">
+<h2>The admin console</h2>
+<table>
+<tr><th>Page</th><th>What an admin does there</th></tr>
+<tr><td>Overview</td><td>Registered users, paid users, active plans, revenue, questions attempted, accuracy, and each test's attempts and average marks.</td></tr>
+<tr><td>Subjects</td><td>Create, rename, reorder, deactivate; chapters inside each; make a chapter free.</td></tr>
+<tr><td>Questions</td><td>Search and filter, create, edit, delete. Bulk upload from CSV or Excel (5 MB, 5,000 rows) with a preview of every problem row.</td></tr>
+<tr><td>Tests</td><td>Create chapter, subject and mock tests; publish and unpublish. A paper shows a notice instead of a form.</td></tr>
+<tr><td>Students</td><td>Search and filter by state, college and plan; download a CSV (each download is logged); change or release a mobile number.</td></tr>
+<tr><td>Subscriptions</td><td>Every plan period with its payment reference.</td></tr>
+<tr><td>Referrals</td><td>Who referred whom, who has paid, and the cashback mark.</td></tr>
+<tr><td>Reports</td><td>Students' "this looks wrong" reports: resolve or dismiss.</td></tr>
+<tr><td>Blogs</td><td>Write, preview, publish, unpublish, delete.</td></tr>
+</table>
+<p>The client-facing version of this is <code>docs/OPERATOR_GUIDE.md</code>.</p>
+</section>
+
+<section id="day">
+<h2>A working day <small>The commands, in the order you will use them.</small></h2>
+<pre><code># 1. Identity: this repo uses its own git identity and SSH key. Check before any commit.
+git config --show-origin user.email      # must come from .git/config
+
+# 2. Is the development database awake? (Supabase pauses a free project after a week idle.)
+npx supabase migration list --linked     # 32 migrations, local and remote the same
+
+# 3. Run the app
+npm run dev                              # http://localhost:3000
+
+# 4. The four checks that must pass before a task is done (run each on its own)
+npm run typecheck
+npm run lint
+npm run format:check
+npm test
+npm run build
+
+# 5. After a migration that touches policies, grants or functions
+npm run test:rls                         # success is a line starting PASS:
+
+# 6. Browser tests (they build and start the app themselves if port 3000 is free)
+npx playwright test e2e/papers.spec.ts   # one spec
+npm run test:e2e -- --grep-invert webhook   # everything, about 30 minutes
+
+# 7. A database change
+npx supabase migration new &lt;name&gt;        # then write the SQL
+npx supabase db push --linked
+npx supabase gen types typescript --linked &gt; src/types/database.ts
+
+# 8. Demo accounts (prints passwords once; needs .env.local)
+node --env-file=.env.local scripts/demo-accounts.mjs create --yes</code></pre>
+<div class="note red"><b>Hard rules.</b> Never use the GitHub CLI (<code>gh</code>) in this repo: it is signed in to a different account. Never open, print or commit <code>.env</code> files. Never push, merge to main, deploy or run a destructive command unless the owner asks in that conversation. The owner opens and merges pull requests in the browser.</div>
+</section>
+
+<section id="content">
+<h2>Loading content into a new database</h2>
+<p>The admin upload takes 5,000 rows a file and creates no subject or chapter, so the client's content was loaded by scripts. They are in <code>scripts/content-load/</code> with a README. They only write <code>.sql</code> files; you run those with the Supabase CLI.</p>
+<table>
+<tr><th>Content</th><th>Source (the client's file)</th><th>Loaded</th><th>Left out</th></tr>
+<tr><td>Question bank</td><td>One workbook, 38,220 rows, 40 subjects</td><td>38,119</td><td>101 (repeats and repeated options)</td></tr>
+<tr><td>Previous year papers</td><td>40 workbooks, 1988 to 2026</td><td>3,476</td><td>86 (repeated options, dropped questions, repeats)</td></tr>
+<tr><td>Blog posts</td><td>12 posts</td><td>12</td><td>None</td></tr>
+<tr><td>Policies</td><td>6 Word documents</td><td>All, word for word</td><td>None</td></tr>
+<tr><td>Plans</td><td>The brochure</td><td>3</td><td>None</td></tr>
+</table>
+<div class="note"><b>The source files are not in the repository.</b> They are the client's data. Whoever loads production needs their own copy.</div>
+</section>
+</div></main>
+<footer><div class="wrap">Written on 16 December 2026 from the code and the project's records, at commit time of the branch <code>feat/revision-round-final</code>. The source of truth stays <code>docs/PROJECT_APPROACH.md</code>: if this page and that file disagree, trust the file and the code. Every count on these pages was true on that day in the <b>development</b> database; nothing is live yet.</div></footer>
+</body>
+</html>
