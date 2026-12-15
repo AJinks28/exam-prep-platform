@@ -2682,8 +2682,8 @@ begin
   -- (which must not be counted as a student's); s1 renews (two overlapping plans, two paid
   -- payments), s2 has an ended plan and a refunded payment, s3 a created and a failed
   -- payment, s4 nothing. One test with two handed-in attempts, one that timed out and one
-  -- still running; a test nobody took; a finished practice session; and two tests for the
-  -- 99.9 cap (one attempt missing a single question of 2000, one with everything right).
+  -- still running; a test nobody took; a finished practice session; and two tests that
+  -- report their own counts (one attempt missing a single question of 2000, one with everything right; migration 24).
   declare
     dh_tag text := replace(gen_random_uuid()::text, '-', '');
     dh_s1 uuid := gen_random_uuid();
@@ -2692,7 +2692,7 @@ begin
     dh_s4 uuid := gen_random_uuid();
     dh_t1 uuid := gen_random_uuid();
     dh_t2 uuid := gen_random_uuid();
-    dh_t3 uuid := gen_random_uuid();       -- one attempt that missed 1 of 2000: 99.95 must not show as 100
+    dh_t3 uuid := gen_random_uuid();       -- one attempt that missed 1 of 2000 (its averages are its own counts)
     dh_t4 uuid := gen_random_uuid();       -- one perfect attempt: 100
     dh_q uuid[] := array[gen_random_uuid(), gen_random_uuid(), gen_random_uuid()];
     dh_a uuid;
@@ -2850,11 +2850,14 @@ begin
     end if;
     n := n + 1;
 
-    -- The test with attempts: 3 finished (the running one is not), 1 timed out, the mean of
-    -- 66.7, 33.3 and 0 percent, and 390 seconds (600 and 180 of the two handed in).
+    -- The test with attempts: 3 finished (the running one is not), 1 timed out, the means
+    -- the marking rule needs (migration 24, DEC-80): 1 correct (2, 1 and 0), 1.3333
+    -- incorrect (1, 1 and 2) and 3 questions; and 390 seconds (600 and 180 of the two
+    -- handed in).
     select el into dh_row from jsonb_array_elements(dh_after->'tests') el where (el->>'id')::uuid = dh_t1;
     if dh_row is null or (dh_row->>'attempts')::int <> 3 or (dh_row->>'timed_out')::int <> 1
-       or (dh_row->>'avg_score_percent')::numeric <> 33.3 or (dh_row->>'avg_seconds')::numeric <> 390
+       or (dh_row->>'avg_correct')::numeric <> 1 or (dh_row->>'avg_incorrect')::numeric <> 1.3333
+       or (dh_row->>'avg_questions')::numeric <> 3 or (dh_row->>'avg_seconds')::numeric <> 390
        or dh_row->>'title' <> 'Dash test ' || dh_tag or (dh_row->>'is_published')::boolean is not true then
       raise exception 'FAIL: the figures of the test with attempts are %', dh_row;
     end if;
@@ -2862,7 +2865,8 @@ begin
     -- The test nobody took has no averages, and is listed after the one that was taken.
     select el into dh_row from jsonb_array_elements(dh_after->'tests') el where (el->>'id')::uuid = dh_t2;
     if dh_row is null or (dh_row->>'attempts')::int <> 0 or (dh_row->>'timed_out')::int <> 0
-       or dh_row->'avg_score_percent' <> 'null'::jsonb or dh_row->'avg_seconds' <> 'null'::jsonb
+       or dh_row->'avg_correct' <> 'null'::jsonb or dh_row->'avg_incorrect' <> 'null'::jsonb
+       or dh_row->'avg_questions' <> 'null'::jsonb or dh_row->'avg_seconds' <> 'null'::jsonb
        or (dh_row->>'is_published')::boolean is not false then
       raise exception 'FAIL: the figures of the untaken test are %', dh_row;
     end if;
@@ -2879,17 +2883,20 @@ begin
       raise exception 'FAIL: the attempts per test changed by something other than the five finished test attempts';
     end if;
     n := n + 1;
-    -- 1999 of 2000 right is 99.95 and must not show as 100; a perfect attempt is 100.
-    if (select (el->>'avg_score_percent')::numeric from jsonb_array_elements(dh_after->'tests') el where (el->>'id')::uuid = dh_t3) <> 99.9
-       or (select (el->>'avg_score_percent')::numeric from jsonb_array_elements(dh_after->'tests') el where (el->>'id')::uuid = dh_t4) <> 100 then
-      raise exception 'FAIL: the average score near and at 100 is wrong (99.9 and 100 expected)';
+    -- One attempt each: the averages are that attempt's own counts, and each of the three
+    -- comes from its own column (1999 right, 1 wrong of 2000; 3 right, 0 wrong of 3).
+    if (select array[(el->>'avg_correct')::numeric, (el->>'avg_incorrect')::numeric, (el->>'avg_questions')::numeric] from jsonb_array_elements(dh_after->'tests') el where (el->>'id')::uuid = dh_t3)
+         is distinct from array[1999, 1, 2000]::numeric[]
+       or (select array[(el->>'avg_correct')::numeric, (el->>'avg_incorrect')::numeric, (el->>'avg_questions')::numeric] from jsonb_array_elements(dh_after->'tests') el where (el->>'id')::uuid = dh_t4)
+         is distinct from array[3, 0, 3]::numeric[] then
+      raise exception 'FAIL: the average counts of the one-attempt tests are wrong (1999, 1, 2000 and 3, 0, 3 expected)';
     end if;
     n := n + 1;
     -- Exactly these fields, no more.
     if (select array_agg(k order by k) from jsonb_object_keys(dh_after) k)
        is distinct from array['active_students', 'correct', 'incorrect', 'paid_students', 'questions_attempted', 'registered_students', 'revenue_paise', 'tests']
        or (select array_agg(k order by k) from jsonb_object_keys(dh_row) k)
-       is distinct from array['attempts', 'avg_score_percent', 'avg_seconds', 'id', 'is_published', 'timed_out', 'title'] then
+       is distinct from array['attempts', 'avg_correct', 'avg_incorrect', 'avg_questions', 'avg_seconds', 'id', 'is_published', 'timed_out', 'title'] then
       raise exception 'FAIL: the dashboard has other fields than expected';
     end if;
     n := n + 1;

@@ -309,15 +309,17 @@ test.describe("admin dashboard", () => {
       await expect(figure("Average accuracy")).toHaveText(
         `${accuracy(after.correct, after.incorrect)}%`,
       );
-      // The test's own row: one finished attempt (the running one is not counted), a score
-      // of 1 right out of 3 questions, and a time for the one handed in.
+      // The test's own row: one finished attempt (the running one is not counted), its
+      // marks by the GPAT rule (1 right and 1 wrong of 3 questions: 4 - 1 = 3 of 12, DEC-80),
+      // and a time for the one handed in.
       const card = adminPage
         .getByRole("listitem")
         .filter({ hasText: testInfo.title });
       await expect(card).toHaveCount(1);
       await expect(card).toContainText("1 attempt");
       await expect(card).not.toContainText("timed out");
-      await expect(card).toContainText("Average score 33.3%");
+      await expect(card).toContainText("Average marks 3 of 12");
+      await expect(card).not.toContainText("Average score");
       await expect(card).toContainText(/Average time \d+ (s|min)/);
     });
 
@@ -336,7 +338,7 @@ test.describe("admin dashboard", () => {
           .filter({ hasText: untaken.title });
         await expect(card).toHaveCount(1);
         await expect(card).toContainText("No attempts yet");
-        await expect(card).not.toContainText("Average score");
+        await expect(card).not.toContainText("Average marks");
       } finally {
         await admin.from("tests").delete().eq("id", untaken.id);
       }
