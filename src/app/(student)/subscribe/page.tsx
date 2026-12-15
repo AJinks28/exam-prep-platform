@@ -19,7 +19,13 @@ import { boughtBySamePerson } from "@/lib/payments/bought-before";
 import { ALREADY_BOUGHT_MESSAGE } from "@/lib/payments/one-per-student";
 import { razorpayConfig } from "@/lib/payments/razorpay";
 import { createClient } from "@/lib/supabase/server";
-import { planPriceText, summariseSubscription } from "@/lib/subscribe/rules";
+import {
+  BEST_VALUE_CARD,
+  BEST_VALUE_LABEL,
+  bestValuePlanId,
+  planPriceText,
+  summariseSubscription,
+} from "@/lib/subscribe/rules";
 import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Pricing & Referral" };
@@ -73,6 +79,7 @@ export default async function SubscribePage() {
   );
 
   const paymentsOpen = razorpayConfig() !== null;
+  const bestValue = bestValuePlanId(plans);
   const current = subscriptionLine(
     summariseSubscription(subscriptions.data ?? []),
   );
@@ -133,8 +140,18 @@ export default async function SubscribePage() {
             <ul className="grid gap-4 sm:grid-cols-2">
               {plans.map((plan) => (
                 <li key={plan.id}>
-                  <Card className="h-full">
+                  <Card
+                    className={cn(
+                      "h-full",
+                      plan.id === bestValue && BEST_VALUE_CARD,
+                    )}
+                  >
                     <CardHeader>
+                      {plan.id === bestValue ? (
+                        <p className="text-xs font-semibold tracking-wide uppercase">
+                          {BEST_VALUE_LABEL}
+                        </p>
+                      ) : null}
                       <CardTitle>{plan.name}</CardTitle>
                       <p className="text-xl font-bold">{planPriceText(plan)}</p>
                       {plan.description ? (

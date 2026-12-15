@@ -28,6 +28,12 @@ import { getCurrentUser } from "@/lib/auth/require-user";
 import { formatDuration, formatRupees } from "@/lib/format";
 import { getLatestPosts } from "@/lib/blog/data";
 import { getActivePlans, getActiveSubjects } from "@/lib/marketing/data";
+import { cn } from "@/lib/utils";
+import {
+  BEST_VALUE_CARD,
+  BEST_VALUE_LABEL,
+  bestValuePlanId,
+} from "@/lib/subscribe/rules";
 
 export const metadata: Metadata = {
   title: {
@@ -54,6 +60,7 @@ export default async function HomePage() {
     getActivePlans(),
     getLatestPosts(3),
   ]);
+  const bestValue = bestValuePlanId(plans);
 
   return (
     <>
@@ -176,12 +183,27 @@ export default async function HomePage() {
           <ul className="grid gap-4 md:grid-cols-3">
             {plans.map((plan) => (
               <li key={plan.id}>
-                <Card className="h-full">
+                <Card
+                  className={cn(
+                    "h-full",
+                    plan.id === bestValue && BEST_VALUE_CARD,
+                  )}
+                >
                   <CardHeader>
+                    {plan.id === bestValue ? (
+                      <p className="text-xs font-semibold tracking-wide uppercase">
+                        {BEST_VALUE_LABEL}
+                      </p>
+                    ) : null}
                     <CardTitle>{plan.name}</CardTitle>
                     <p className="text-3xl font-bold">
                       {formatRupees(plan.price_paise)}
-                      <span className="text-muted-foreground text-sm font-normal">
+                      <span
+                        className={cn(
+                          "text-sm font-normal",
+                          plan.id !== bestValue && "text-muted-foreground",
+                        )}
+                      >
                         {" "}
                         for {formatDuration(plan.duration_days)}
                       </span>

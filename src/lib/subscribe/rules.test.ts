@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  bestValuePlanId,
   planPriceText,
   summariseSubscription,
   type SubscriptionRow,
@@ -118,5 +119,46 @@ describe("planPriceText", () => {
     expect(planPriceText({ price_paise: 29950, duration_days: 90 })).toBe(
       "₹299.50 for 3 months",
     );
+  });
+});
+
+describe("bestValuePlanId (DEC-85)", () => {
+  const plan = (id: string, price_paise: number, duration_days: number) => ({
+    id,
+    price_paise,
+    duration_days,
+  });
+
+  it("is the plan that costs least for a day: the brochure's twelve months", () => {
+    expect(
+      bestValuePlanId([
+        plan("three", 34_900, 90),
+        plan("six", 54_900, 180),
+        plan("twelve", 74_900, 365),
+      ]),
+    ).toBe("twelve");
+    // Not simply the longest or the cheapest: a dear long plan is not the best value.
+    expect(
+      bestValuePlanId([plan("short", 10_000, 30), plan("long", 200_000, 365)]),
+    ).toBe("short");
+  });
+
+  it("is nobody with one plan, no plan, or two that cost the same for a day", () => {
+    expect(bestValuePlanId([])).toBeNull();
+    expect(bestValuePlanId([plan("only", 34_900, 90)])).toBeNull();
+    expect(
+      bestValuePlanId([plan("a", 10_000, 30), plan("b", 20_000, 60)]),
+    ).toBeNull();
+  });
+
+  it("leaves out a plan with no length or no price", () => {
+    expect(
+      bestValuePlanId([
+        plan("broken", 0, 30),
+        plan("endless", 10_000, 0),
+        plan("a", 10_000, 30),
+        plan("b", 15_000, 60),
+      ]),
+    ).toBe("b");
   });
 });

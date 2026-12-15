@@ -671,3 +671,15 @@ Migration 30, on the branch `feat/revision-round-final`, applied to the developm
 | Browser, the specs most affected (48 tests, a production build) | `papers` (the menu entry, the page of papers, the Tests page without them), `own-tests`, `referrals`, `navigation` (the renamed entry), `subscribe` (the renamed heading), `home` (the subjects of the homepage, without the previous-year subject), `test-engine` (the navigator's five states in its new place) | Pass |
 | A defect found on the way | A star inside the label's text broke every login of the suite (fields are looked up by their exact label): the star is drawn by the style sheet now | Fixed |
 | Not verified | The header's name link and the "Back to the homepage" link by a spec of their own; the dashboard's scrolling box; the star's colour and place by eye on a phone; the question list on the left at 768 px exactly; a practice session of a subject of 2,000 questions; the whole browser suite | Open |
+
+## The client's policies and look (item 10, DEC-85, 2026-12-15)
+
+No migration. On the branch `feat/revision-round-final`.
+
+| Area | What was checked | Result |
+|---|---|---|
+| The conversion of the six documents | The script compares every document with its output, character for character without spaces, and stops on a difference: 21, 15, 12, 11, 7 and 10 numbered sections (Terms, Privacy, Refund, Disclaimer, Cookie, Copyright), two tables of plans | Pass |
+| Unit tests (`legal.test.ts`, 18; 767 in all) | The six client pages are exactly those six, come from the generated file with nothing added and no placeholder of ours, keep their numbered sections in order with text under each, name the client's address, and keep the plans as tables of a header and four rows; About Us and Contact Us still follow the template rules; the code still has no analytics or browser storage and the cookie options are as before; `bestValuePlanId` | Pass |
+| Browser (53 tests of six specs, a production build) | `static-pages`: every footer link as a visitor, a student and an admin; the two template pages show the notice and the six policies do not and name the client's address; the refund page's sections, sub-headings and table; no sideways scroll at phone widths. `phone`, `practice`, `results`, `home`, `subscribe` with the new colours and font | Pass |
+| Colour contrast (computed) | Text on cream 12.6:1, muted text on cream 6.2:1 and on white 6.9:1, white on green 9.4:1, green on amber 4.6:1 | Pass |
+| Not verified | The look by eye on every page, on a phone and in Safari; the amber card with the real plans (the development project has placeholder plans); headings on every admin page; the whole browser suite | Open |

@@ -29,6 +29,8 @@ function pageAt(path: (typeof PAGES)[number]["path"]) {
   return entry;
 }
 
+const TEMPLATE_PATHS: readonly string[] = ["/about", "/contact"];
+
 async function expectStaticPage(
   page: Page,
   entry: (typeof PAGES)[number],
@@ -40,10 +42,18 @@ async function expectStaticPage(
     page.getByRole("heading", { level: 1, name: entry.name, exact: true }),
     label,
   ).toBeVisible();
-  // The review notice is visible on every page (section 14).
-  await expect(page.getByRole("note"), label).toContainText(
-    /template text.*not reviewed legal advice/i,
-  );
+  // About Us and Contact Us are still template text and say so; the six policies are the
+  // client's own documents (DEC-85) and carry no notice.
+  if (TEMPLATE_PATHS.includes(entry.path)) {
+    await expect(page.getByRole("note"), label).toContainText(
+      /template text.*not reviewed legal advice/i,
+    );
+  } else {
+    await expect(page.getByRole("note"), label).toHaveCount(0);
+    await expect(page.locator("main"), label).toContainText(
+      "founder@pharmquest.in",
+    );
+  }
   // It is inside the shared marketing layout: header, main, footer.
   await expect(page.getByRole("banner"), label).toBeVisible();
   await expect(
@@ -96,16 +106,26 @@ test.describe("static pages: a visitor", () => {
     await expect(main).not.toContainText(/@|www\.|https?:\/\//i);
   });
 
-  test("the refund page promises no timeline and no automatic refund", async ({
+  test("the refund page is the client's policy: its sections, and the plans as a table", async ({
     page,
   }) => {
     await page.goto("/refund-policy");
     const main = page.locator("main");
-    await expect(main).toContainText(/not automatic/i);
-    await expect(main).toContainText(/does not by itself end access/i);
-    await expect(main).not.toContainText(
-      /within \d+ (business |working )?days/i,
-    );
+    await expect(
+      main.getByRole("heading", { level: 2, name: "3. General Refund Policy" }),
+    ).toBeVisible();
+    await expect(
+      main.getByRole("heading", { level: 3, name: "A. Duplicate Payment" }),
+    ).toBeVisible();
+    const table = main.getByRole("table");
+    await expect(table).toHaveCount(1);
+    await expect(table.getByRole("columnheader")).toHaveText([
+      "Subscription",
+      "Price",
+    ]);
+    await expect(table.getByRole("row")).toHaveCount(5);
+    // Nothing of the old template text is left.
+    await expect(main).not.toContainText("[");
   });
 
   test("every page fits a phone: nothing makes it scroll sideways", async ({
