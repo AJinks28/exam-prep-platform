@@ -138,6 +138,12 @@ Tests made before the GPAT pattern was introduced keep their old length until th
 
 There is no Delete for tests. To hide a test, press Unpublish. The list shows the 50 most recently changed tests.
 
+### Tests that students make themselves
+
+On their Tests page a student can make a test of their own: they choose a subject (or all subjects), a chapter (or all chapters) and a difficulty (or any), and get 125 questions picked at random and 180 minutes. It starts at once and is taken one time. A student can make 5 of these in any 24 hours. If fewer than 125 questions match the choice, the student is told how many do.
+
+These tests belong to the student. They are not in your list of tests and not in the Tests part of the Overview, and you cannot change them. Their answers are counted in "Questions attempted" and "Average accuracy".
+
 ### Previous year papers
 
 The papers of past years are tests too. Students see them on their Tests page under the heading "Previous Year Papers", newest first, apart from the other tests.
