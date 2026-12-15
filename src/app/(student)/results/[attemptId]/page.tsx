@@ -32,7 +32,7 @@ export default async function ResultsPage(
   const { data: attempt, error } = await supabase
     .from("attempts")
     .select(
-      "id, status, total_questions, correct_count, incorrect_count, skipped_count, tests(title)",
+      "id, status, total_questions, correct_count, incorrect_count, skipped_count, tests(title), chapters(is_free, is_active)",
     )
     .eq("id", parsedId.data)
     .eq("user_id", user.id)
@@ -54,7 +54,10 @@ export default async function ResultsPage(
   if (subscribedError) {
     throw new Error(`subscription lookup failed: ${subscribedError.code}`);
   }
-  if (!subscribed) {
+  // A free paper is free to review as well (DEC-87): the attempt's chapter is free.
+  const freeChapter =
+    attempt.chapters?.is_free === true && attempt.chapters.is_active === true;
+  if (!subscribed && !freeChapter) {
     return (
       <TestResults
         title={attempt.tests?.title ?? "Test"}

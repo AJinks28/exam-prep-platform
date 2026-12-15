@@ -98,7 +98,21 @@ export function LegalPage({ page }: { page: LegalPageContent }) {
               {block.details.map((detail) => (
                 <div key={detail.label} className="flex flex-wrap gap-x-3">
                   <dt className="w-20 font-medium">{detail.label}</dt>
-                  <dd className="min-w-0 break-words">{detail.value}</dd>
+                  <dd className="min-w-0 break-words">
+                    {detail.href ? (
+                      <a
+                        href={detail.href}
+                        className="underline underline-offset-4"
+                        {...(detail.href.startsWith("http")
+                          ? { target: "_blank", rel: "noopener noreferrer" }
+                          : {})}
+                      >
+                        {detail.value}
+                      </a>
+                    ) : (
+                      detail.value
+                    )}
+                  </dd>
                 </div>
               ))}
             </dl>

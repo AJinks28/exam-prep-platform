@@ -47,7 +47,9 @@ const slugs = Object.keys(legalPages) as LegalSlug[];
 const clientSlugs = slugs.filter((slug) => legalPages[slug].clientText);
 const templateSlugs = slugs.filter((slug) => !legalPages[slug].clientText);
 // The six converted documents; About Us is the client's too, typed out from a PDF.
-const policySlugs = clientSlugs.filter((slug) => slug !== "about");
+const policySlugs = clientSlugs.filter(
+  (slug) => slug !== "about" && slug !== "contact",
+);
 
 describe("the footer and the static pages (DEC-67)", () => {
   it("has a page for every footer link, under the same name", () => {
@@ -106,20 +108,25 @@ describe("the template-text rule (DEC-67)", () => {
     }
   });
 
-  it("leaves the contact details of the client as placeholders, and no placeholder inside another", () => {
+  it("shows the client's contact details: an email address and their Instagram page, and nothing else (DEC-87)", () => {
     const details = legalPages.contact.blocks.flatMap(
       (block) => block.details ?? [],
     );
-    expect(details.map((d) => d.label)).toEqual([
-      "Email",
-      "Phone",
-      "Address",
-      "Hours",
+    expect(details).toEqual([
+      {
+        label: "Email",
+        value: "founder@pharmquest.in",
+        href: "mailto:founder@pharmquest.in",
+      },
+      {
+        label: "Instagram",
+        value: "@pharmquest_india",
+        // The page's own address, without the tracking part of the link that was sent.
+        href: "https://www.instagram.com/pharmquest_india",
+      },
     ]);
-    // Exactly the placeholder: a real value followed by one would not pass.
-    for (const detail of details) {
-      expect(detail.value).toBe(placeholder);
-    }
+    expect(legalPages.contact.clientText).toBe(true);
+    expect(textOf(legalPages.contact)).not.toContain(placeholder);
     for (const slug of slugs) {
       expect(textOf(legalPages[slug]), slug).not.toMatch(/\[[^\]]*\[/);
     }
@@ -166,8 +173,9 @@ describe("the pages still match the code they describe (DEC-67)", () => {
     const offenders: string[] = [];
     const hosts = new Set<string>();
     for (const file of sourceFiles(join(process.cwd(), "src"))) {
-      // The client's policy text names the client's own site; it is words, not code.
-      if (file.endsWith("legal-client.ts")) continue;
+      // The client's own text and details name the client's site and their Instagram
+      // page; they are words and links for the reader, not services the code talks to.
+      if (file.endsWith("-client.ts")) continue;
       const code = readFileSync(file, "utf8");
       if (
         /localStorage|sessionStorage|document\.cookie|googletagmanager|google-analytics|gtag\(/.test(
@@ -241,10 +249,11 @@ describe("About Us, the Cookie Policy and the Copyright and Intellectual Propert
 // shown as they are. These tests hold the conversion in place; they do not judge what
 // the client wrote (DEC-85 lists the statements that do not match the product).
 describe("the client's own policy documents (DEC-85)", () => {
-  it("are the six policies and About Us (DEC-86); Contact Us is still template text", () => {
+  it("are the six policies, About Us (DEC-86) and Contact Us (DEC-87): no page is template text", () => {
     expect([...clientSlugs].sort()).toEqual(
       [
         "about",
+        "contact",
         "cookies",
         "copyright",
         "disclaimer",
@@ -253,7 +262,7 @@ describe("the client's own policy documents (DEC-85)", () => {
         "terms",
       ].sort(),
     );
-    expect([...templateSlugs].sort()).toEqual(["contact"]);
+    expect([...templateSlugs].sort()).toEqual([]);
   });
 
   it("come from the generated file, section for section, with nothing of ours added", () => {

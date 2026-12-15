@@ -35,6 +35,8 @@ For the person who creates the production Supabase project and puts the app on t
 
 ## 2. The host (W5-06)
 
+**Hostinger's managed Node.js hosting, as its help articles describe it (read 2026-12-16, DEC-87; nothing tried on a real account):** it builds Next.js with `output: "standalone"` and starts the server itself; for this Next version the build must use webpack (`next build --webpack`); one process per app, which **stops after a time without traffic** and starts again on the next request (the abuse limits below are counters in that process, so they start from zero each time); `pharmquest.in` and `www.pharmquest.in` are two processes if both are attached, so attach one and redirect the other; Node 22 is selectable; SSL is issued for a domain pointed by an A record. Not documented: the largest request body (the bulk upload sends up to 5 MB) and the hop count behind the visitor's address. **Before the first deploy there:** the styles need the Tailwind PostCSS plugin to survive a webpack build (OQ-35).
+
 **Environment variables** (set at build time **and** at run time: the build stops with an error naming a missing one):
 
 | Name | Value | Visibility |
@@ -70,7 +72,7 @@ For the person who creates the production Supabase project and puts the app on t
 Run it in this order; stop at the first failure and use the off switch or the rollback below.
 
 1. `https://<domain>/` loads over HTTPS; the response headers include `Strict-Transport-Security: max-age=2592000`, `X-Content-Type-Options`, `X-Frame-Options` and `Referrer-Policy`, and no `X-Powered-By`.
-2. The footer's eight pages (About Us, Terms, Privacy, Cookie Policy, Refund, Disclaimer, Contact, Copyright & Intellectual Property Rights Policy) open. The six policies and About Us are the client's own text (DEC-85, DEC-86) and show no notice; Contact Us still shows the "template text" notice until the client's contact details replace its placeholders.
+2. The footer's eight pages (About Us, Terms, Privacy, Cookie Policy, Refund, Disclaimer, Contact, Copyright & Intellectual Property Rights Policy) open. The six policies and About Us are the client's own text (DEC-85, DEC-86) and show no notice; Contact Us shows the client's email address and Instagram page (DEC-87).
 3. Register with a real mailbox; the verification email arrives; its link lands on the login page with "Email verified"; log in.
 4. The plans page lists the real plans with the right prices.
 5. Buy a plan with a small real payment; the plan is active within seconds; refund it in the Razorpay dashboard.

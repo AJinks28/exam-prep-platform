@@ -28,12 +28,49 @@ export default async function PapersPage() {
     throw new Error(`subscription lookup failed: ${subscribedError.code}`);
   }
   if (!subscribed) {
+    // Without a plan a student takes the papers whose chapter is marked free (DEC-87).
+    const free = newestPaperFirst(
+      (
+        await fetchAll((from, to) =>
+          supabase
+            .from("tests")
+            .select(
+              "id, title, test_type, subjects!inner(is_previous_year), chapters!inner(is_free)",
+            )
+            .eq("is_published", true)
+            .is("owner_id", null)
+            .eq("test_type", "chapter")
+            .eq("subjects.is_previous_year", true)
+            .eq("chapters.is_free", true)
+            .order("title")
+            .order("id")
+            .range(from, to),
+        )
+      ).filter(isPaper),
+    );
     return (
-      <div className="max-w-xl space-y-4">
+      <div data-wide className="space-y-6">
         <h1 className="text-2xl font-semibold">Previous Year Papers</h1>
-        <div className="space-y-3 rounded-lg border p-4">
+        {free.length > 0 ? (
+          <section aria-labelledby="free-papers" className="space-y-3">
+            <div className="space-y-1">
+              <h2 id="free-papers" className="text-lg font-semibold">
+                Free papers
+              </h2>
+              <p className="text-muted-foreground max-w-3xl text-sm">
+                These papers are free to take. The clock starts when you press
+                Start on the paper&apos;s page and keeps running if you close
+                it.
+              </p>
+            </div>
+            <PaperGrid papers={free} />
+          </section>
+        ) : null}
+        <div className="max-w-xl space-y-3 rounded-lg border p-4">
           <p className="font-medium">
-            Previous year papers need an active subscription.
+            {free.length > 0
+              ? "Every other paper needs a plan."
+              : "Previous year papers need an active subscription."}
           </p>
           <p className="text-muted-foreground text-sm">
             Choose a plan to take the papers of past years and see your results.

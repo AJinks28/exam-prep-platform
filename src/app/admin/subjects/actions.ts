@@ -308,6 +308,32 @@ export async function setChapterActive(
   return done;
 }
 
+// Marks a chapter free or paid (DEC-87, migration 31): a student without a plan can
+// practise a free chapter and, when it is a chapter of the previous year papers, take its
+// paper. The database functions and the read policy enforce it; this is only the switch.
+export async function setChapterFree(
+  _prev: Result | undefined,
+  formData: FormData,
+): Promise<Result> {
+  await requireAdmin();
+  const fields = z
+    .object({ id: idSchema, free: activeSchema })
+    .safeParse(readFields(formData, ["id", "free"]));
+  if (!fields.success) return { ok: false, error: GENERIC_ERROR };
+
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("chapters")
+    .update({ is_free: fields.data.free })
+    .eq("id", fields.data.id)
+    .select("id");
+  if (error) return fail("chapter-free", error);
+  if (data.length === 0) return { ok: false, error: "Chapter not found." };
+
+  refresh();
+  return done;
+}
+
 export async function moveChapter(
   _prev: Result | undefined,
   formData: FormData,

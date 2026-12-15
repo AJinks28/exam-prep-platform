@@ -29,7 +29,7 @@ function pageAt(path: (typeof PAGES)[number]["path"]) {
   return entry;
 }
 
-const TEMPLATE_PATHS: readonly string[] = ["/contact"];
+const TEMPLATE_PATHS: readonly string[] = [];
 
 async function expectStaticPage(
   page: Page,
@@ -42,8 +42,8 @@ async function expectStaticPage(
     page.getByRole("heading", { level: 1, name: entry.name, exact: true }),
     label,
   ).toBeVisible();
-  // Contact Us is still template text and says so; the six policies and About Us are the
-  // client's own documents (DEC-85, DEC-86) and carry no notice.
+  // Every page is the client's own text or details now (DEC-85, DEC-86, DEC-87) and
+  // carries no template notice.
   if (TEMPLATE_PATHS.includes(entry.path)) {
     await expect(page.getByRole("note"), label).toContainText(
       /template text.*not reviewed legal advice/i,
@@ -90,20 +90,27 @@ test.describe("static pages: a visitor", () => {
       .click();
     await expectStaticPage(page, pageAt("/privacy"), "visitor from /terms");
   });
-  test("the contact details are placeholders, not a real address", async ({
+  test("the contact page shows the client's email address and Instagram page, and no placeholder", async ({
     page,
   }) => {
     await page.goto("/contact");
     const main = page.locator("main");
-    for (const label of ["Email", "Phone", "Address", "Hours"]) {
-      await expect(main.getByText(label, { exact: true })).toBeVisible();
-    }
-    await expect(main.getByText("[to be provided]")).toHaveCount(4);
-    // Nothing to click that sends mail or dials: the client's details are not known yet.
     await expect(
-      main.locator('a[href^="mailto:"], a[href^="tel:"]'),
-    ).toHaveCount(0);
-    await expect(main).not.toContainText(/@|www\.|https?:\/\//i);
+      main.getByRole("link", { name: "founder@pharmquest.in" }),
+    ).toHaveAttribute("href", "mailto:founder@pharmquest.in");
+    const instagram = main.getByRole("link", { name: "@pharmquest_india" });
+    await expect(instagram).toHaveAttribute(
+      "href",
+      "https://www.instagram.com/pharmquest_india",
+    );
+    // A page on another site opens without handing this page to it.
+    await expect(instagram).toHaveAttribute("rel", /noopener/);
+    await expect(main).not.toContainText("[to be provided]");
+    // No phone number, address or hours for now.
+    for (const label of ["Phone", "Address", "Hours"]) {
+      await expect(main.getByText(label, { exact: true })).toHaveCount(0);
+    }
+    await expect(main.locator('a[href^="tel:"]')).toHaveCount(0);
   });
 
   test("the refund page is the client's policy: its sections, and the plans as a table", async ({

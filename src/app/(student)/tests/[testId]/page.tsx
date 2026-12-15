@@ -25,7 +25,7 @@ export default async function TestDetailsPage(
   const { data: test, error } = await supabase
     .from("tests")
     .select(
-      "id, title, description, test_type, duration_minutes, question_count, difficulty, subjects(name, is_previous_year), chapters(name)",
+      "id, title, description, test_type, duration_minutes, question_count, difficulty, subjects(name, is_previous_year), chapters(name, is_free)",
     )
     .eq("id", parsedId.data)
     // RLS hides unpublished tests from students, not from an admin.
@@ -117,7 +117,7 @@ export default async function TestDetailsPage(
             <Link href={`/attempts/${running.id}`}>Resume</Link>
           </Button>
         </div>
-      ) : !subscribed ? (
+      ) : !subscribed && !(isPaper(test) && test.chapters?.is_free) ? (
         <div className="space-y-3 rounded-lg border p-4">
           <p className="font-medium">Tests need an active subscription.</p>
           <Button asChild className="max-md:h-11">

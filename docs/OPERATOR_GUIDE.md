@@ -138,6 +138,16 @@ Tests made before the GPAT pattern was introduced keep their old length until th
 
 There is no Delete for tests. To hide a test, press Unpublish. The list shows the 50 most recently changed tests.
 
+### Free chapters and free papers
+
+A student who has no plan can still use what you mark as free.
+
+- On a subject's page, each chapter has a **Make free** button. A free chapter shows a "Free" badge, and **Make paid** takes it back.
+- A student without a plan can practise a free chapter, all of its questions with their explanations.
+- The previous year papers are chapters of the subject "GPAT Previous Year Papers". Mark a paper's chapter free there, and a student without a plan can take that paper and see its review.
+- Everything else still needs a plan: the other chapters and papers, mock, subject and chapter tests, the tests students make themselves, and bookmarks.
+- A chapter you deactivate is not free while it is inactive.
+
 ### Tests that students make themselves
 
 On their Tests page a student can make a test of their own: they choose a subject (or all subjects), a chapter (or all chapters) and a difficulty (or any), and get 125 questions picked at random and 180 minutes. It starts at once and is taken one time. A student can make 5 of these in any 24 hours. If fewer than 125 questions match the choice, the student is told how many do.

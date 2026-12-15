@@ -257,6 +257,7 @@ export type Database = {
           display_order: number;
           id: string;
           is_active: boolean;
+          is_free: boolean;
           name: string;
           subject_id: string;
         };
@@ -266,6 +267,7 @@ export type Database = {
           display_order?: number;
           id?: string;
           is_active?: boolean;
+          is_free?: boolean;
           name: string;
           subject_id: string;
         };
@@ -274,6 +276,7 @@ export type Database = {
           display_order?: number;
           id?: string;
           is_active?: boolean;
+          is_free?: boolean;
           name?: string;
           subject_id?: string;
         };
@@ -995,6 +998,7 @@ export type Database = {
         };
         Returns: undefined;
       };
+      chapter_is_free: { Args: { p_chapter_id: string }; Returns: boolean };
       close_test_attempt: {
         Args: {
           p_attempt_id: string;

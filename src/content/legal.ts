@@ -6,11 +6,13 @@
 //
 // About Us is the client's own page since DEC-86 (about-client.ts).
 //
-// Contact Us is still TEMPLATE TEXT for review by the client, and says so on the page:
-// what is the client's to decide is a placeholder written as "[... to be provided]".
+// Contact Us has the client's own details since DEC-87 (contact-client.ts); the rest of
+// its text is ours. No page is template text any more: the notice and the placeholder
+// below are kept for a page that is added before its text is ready.
 
 import { brand } from "@/content/home";
 import { clientAbout } from "@/content/about-client";
+import { clientContact } from "@/content/contact-client";
 import { clientPolicies } from "@/content/legal-client";
 
 export const placeholder = "[to be provided]";
@@ -29,8 +31,9 @@ export type LegalBlock = {
   items?: string[];
   // A client's document keeps its own order of paragraphs, lists and tables.
   content?: LegalNode[];
-  // Label and value pairs, shown as a list (the contact page).
-  details?: { label: string; value: string }[];
+  // Label and value pairs, shown as a list (the contact page). With an href the value
+  // is a link: a mailto address, or a page on another site.
+  details?: { label: string; value: string; href?: string }[];
 };
 
 export type LegalPageContent = {
@@ -51,15 +54,23 @@ const contact: LegalPageContent = {
   title: "Contact Us",
   description: `How to reach the team behind ${platform}.`,
   intro:
-    "Write to us about your account, a payment, a question that looks wrong, or anything on these pages. The contact details below will be filled in by the platform owner.",
+    "Write to us about your account, a payment, a question that looks wrong, or anything on these pages.",
+  // The client's own details (DEC-87), so the page carries no template notice.
+  clientText: true,
   blocks: [
     {
       heading: "Contact details",
       details: [
-        { label: "Email", value: placeholder },
-        { label: "Phone", value: placeholder },
-        { label: "Address", value: placeholder },
-        { label: "Hours", value: placeholder },
+        {
+          label: "Email",
+          value: clientContact.email,
+          href: `mailto:${clientContact.email}`,
+        },
+        {
+          label: "Instagram",
+          value: clientContact.instagram.handle,
+          href: clientContact.instagram.href,
+        },
       ],
     },
     {

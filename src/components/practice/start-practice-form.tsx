@@ -11,13 +11,21 @@ import { CONNECTION_ERROR, isRedirectError } from "@/lib/client-errors";
 type Props = {
   subjects: readonly { id: string; name: string }[];
   chapters: readonly { id: string; subjectId: string; name: string }[];
+  // Free practice (DEC-87): a student without a plan practises one free chapter, so a
+  // chapter must be chosen and "All chapters" is not offered.
+  requireChapter?: boolean;
 };
 
 // A subject, a chapter of it or all its chapters, and a difficulty (section 11.2,
 // DEC-84): the session is every question that matches, in a random order. Submitted with startTransition so the form is not reset when
 // something is refused: the choices stay as they were.
-export function StartPracticeForm({ subjects, chapters }: Props) {
+export function StartPracticeForm({
+  subjects,
+  chapters,
+  requireChapter = false,
+}: Props) {
   const [subjectId, setSubjectId] = useState("");
+  const [chapterId, setChapterId] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   const chaptersOfSubject = chapters.filter((c) => c.subjectId === subjectId);
@@ -46,7 +54,10 @@ export function StartPracticeForm({ subjects, chapters }: Props) {
           id="practice-subject"
           name="subjectId"
           value={subjectId}
-          onChange={(event) => setSubjectId(event.target.value)}
+          onChange={(event) => {
+            setSubjectId(event.target.value);
+            setChapterId("");
+          }}
         >
           <option value="">Choose a subject</option>
           {subjects.map((subject) => (
@@ -64,11 +75,16 @@ export function StartPracticeForm({ subjects, chapters }: Props) {
           key={subjectId}
           id="practice-chapter"
           name="chapterId"
-          defaultValue=""
+          value={chapterId}
+          onChange={(event) => setChapterId(event.target.value)}
           disabled={subjectId === ""}
         >
           <option value="">
-            {subjectId === "" ? "Choose a subject first" : "All chapters"}
+            {subjectId === ""
+              ? "Choose a subject first"
+              : requireChapter
+                ? "Choose a chapter"
+                : "All chapters"}
           </option>
           {chaptersOfSubject.map((chapter) => (
             <option key={chapter.id} value={chapter.id}>
@@ -101,7 +117,9 @@ export function StartPracticeForm({ subjects, chapters }: Props) {
 
       <Button
         type="submit"
-        disabled={pending || subjectId === ""}
+        disabled={
+          pending || subjectId === "" || (requireChapter && chapterId === "")
+        }
         className="max-md:h-11"
       >
         {pending ? "Starting..." : "Start practice"}

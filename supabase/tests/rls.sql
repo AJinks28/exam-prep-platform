@@ -4364,6 +4364,210 @@ begin
     n := n + 2;
   end;
 
+  -- ===== Free chapters and free papers (migrations 31 and 32, DEC-87) =====
+  -- A student WITHOUT a plan practises a chapter that is marked free, takes the paper of a
+  -- free chapter of the previous-year subject, and reads the published questions of free
+  -- chapters. Nothing wider: not a subject, not another test, not a test of their own.
+  declare
+    ft_tag text := replace(gen_random_uuid()::text, '-', '');
+    ft_s uuid := gen_random_uuid();
+    ft_c_free uuid := gen_random_uuid();     -- free chapter, two published questions and a draft
+    ft_c_paid uuid := gen_random_uuid();     -- paid chapter, two published questions
+    ft_py uuid;                              -- the previous-year subject
+    ft_p_free uuid := gen_random_uuid();     -- a free paper (a chapter of it)
+    ft_p_paid uuid := gen_random_uuid();     -- a paid paper
+    ft_u uuid := gen_random_uuid();          -- a student with no plan
+    ft_t_free uuid := gen_random_uuid();
+    ft_t_paid uuid := gen_random_uuid();
+    ft_t_chapter uuid := gen_random_uuid();  -- an ordinary chapter test on the free chapter
+    ft_t_mock uuid := gen_random_uuid();
+    ft_att uuid;
+    ft_q uuid;
+    ft_n bigint;
+    ft_code text;
+    ft_state text;
+    ft_rec record;
+    ft_opts jsonb := '[{"key":"A","text":"one"},{"key":"B","text":"two"}]'::jsonb;
+  begin
+    if has_function_privilege('authenticated', 'public.chapter_is_free(uuid)', 'execute')
+       or has_function_privilege('anon', 'public.chapter_is_free(uuid)', 'execute') then
+      raise exception 'FAIL: chapter_is_free is executable by signed-in or anonymous users';
+    end if;
+    n := n + 1;
+
+    -- Fixtures.
+    select id into ft_py from public.subjects where is_previous_year;
+    if ft_py is null then raise exception 'FAIL: no previous-year subject for the free tier block'; end if;
+    insert into public.subjects (id, name, slug) values (ft_s, 'RLS free ' || ft_tag, 'rls-free-' || ft_tag);
+    insert into public.chapters (id, subject_id, name, is_free) values
+      (ft_c_free, ft_s, 'RLS free chapter ' || ft_tag, true), (ft_c_paid, ft_s, 'RLS paid chapter ' || ft_tag, false),
+      (ft_p_free, ft_py, 'RLS free paper ' || ft_tag, true), (ft_p_paid, ft_py, 'RLS paid paper ' || ft_tag, false);
+    with made as (
+      insert into public.questions (subject_id, chapter_id, stem, options, difficulty, status, paper_position)
+      select x.subject_id, x.chapter_id, 'RLS free q ' || x.label || ' ' || ft_tag, ft_opts, x.difficulty::public.difficulty, x.status::public.question_status, x.pos
+      from (values
+        (ft_s, ft_c_free, 'f1', 'easy', 'published', null::int), (ft_s, ft_c_free, 'f2', 'easy', 'published', null), (ft_s, ft_c_free, 'f3', 'easy', 'draft', null),
+        (ft_s, ft_c_paid, 'p1', 'easy', 'published', null), (ft_s, ft_c_paid, 'p2', 'easy', 'published', null),
+        (ft_py, ft_p_free, 'fp1', null, 'published', 1), (ft_py, ft_p_free, 'fp2', null, 'published', 2),
+        (ft_py, ft_p_paid, 'pp1', null, 'published', 1)
+      ) as x(subject_id, chapter_id, label, difficulty, status, pos)
+      returning id
+    )
+    insert into public.question_solutions (question_id, correct_option, explanation) select id, 'A', 'because' from made;
+    insert into auth.users (id, email, raw_user_meta_data) values
+      (ft_u, 'rls-ft-' || ft_tag || '@example.test', jsonb_build_object('full_name', 'Free Student', 'mobile', '+919400000061'));
+    insert into public.tests (id, title, test_type, subject_id, chapter_id, duration_minutes, question_count, is_published) values
+      (ft_t_free, 'RLS free paper ' || ft_tag, 'chapter', ft_py, ft_p_free, 7, 2, true),
+      (ft_t_paid, 'RLS paid paper ' || ft_tag, 'chapter', ft_py, ft_p_paid, 7, 1, true),
+      (ft_t_chapter, 'RLS free chapter test ' || ft_tag, 'chapter', ft_s, ft_c_free, 7, 1, true);
+    insert into public.tests (id, title, test_type, duration_minutes, question_count, is_published)
+      values (ft_t_mock, 'RLS free mock ' || ft_tag, 'mock', 7, 1, true);
+
+    -- What the student without a plan reads: the published questions of the free chapter
+    -- and the free paper, none of the paid ones, no draft, and never an answer key.
+    perform set_config('request.jwt.claims', json_build_object('sub', ft_u::text, 'role', 'authenticated')::text, true);
+    set local role authenticated;
+    select count(*) into ft_n from public.questions where chapter_id in (ft_c_free, ft_p_free);
+    if ft_n <> 4 then reset role; raise exception 'FAIL: a student without a plan reads % questions of the free chapter and paper, not 4', ft_n; end if;
+    select count(*) into ft_n from public.questions where chapter_id in (ft_c_paid, ft_p_paid);
+    if ft_n <> 0 then reset role; raise exception 'FAIL: a student without a plan reads questions of a paid chapter or paper'; end if;
+    ok := false;
+    begin
+      select count(*) into ft_n from public.question_solutions;
+      ok := ft_n = 0;
+    exception when insufficient_privilege then ok := true;
+    end;
+    -- Nor can a student mark a chapter free.
+    update public.chapters set is_free = true where id = ft_c_paid;
+    get diagnostics rc = row_count;
+    reset role;
+    if not ok then raise exception 'FAIL: a student without a plan reads answer keys'; end if;
+    if rc <> 0 or (select is_free from public.chapters where id = ft_c_paid) then
+      raise exception 'FAIL: a student can mark a chapter free';
+    end if;
+    n := n + 4;
+    -- A visitor who is not signed in reads no question at all.
+    perform set_config('request.jwt.claims', '{"role":"anon"}', true);
+    set local role anon;
+    ok := false;
+    begin
+      select count(*) into ft_n from public.questions where chapter_id = ft_c_free;
+      ok := ft_n = 0;
+    exception when insufficient_privilege then ok := true;
+    end;
+    reset role;
+    if not ok then raise exception 'FAIL: a visitor reads the questions of a free chapter'; end if;
+    n := n + 1;
+
+    perform set_config('request.jwt.claims', '{"role":"service_role"}', true);
+    set local role service_role;
+
+    -- Practice: the free chapter, and only its published questions; nothing wider.
+    ft_att := public.start_practice_attempt(ft_u, 2500, null, ft_c_free);
+    if (select count(*) from public.attempt_questions where attempt_id = ft_att) <> 2
+       or exists (select 1 from public.attempt_questions aq join public.questions q on q.id = aq.question_id
+                  where aq.attempt_id = ft_att and q.chapter_id <> ft_c_free) then
+      raise exception 'FAIL: free practice is not the two published questions of the free chapter';
+    end if;
+    foreach ft_state in array array['paid chapter', 'subject', 'whole bank', 'unknown chapter'] loop
+      ft_code := null;
+      begin
+        case ft_state
+          when 'paid chapter' then perform public.start_practice_attempt(ft_u, 2500, null, ft_c_paid);
+          when 'subject' then perform public.start_practice_attempt(ft_u, 2500, ft_s, null);
+          when 'whole bank' then perform public.start_practice_attempt(ft_u, 10);
+          else perform public.start_practice_attempt(ft_u, 10, null, gen_random_uuid());
+        end case;
+      exception when others then get stacked diagnostics ft_code = returned_sqlstate;
+      end;
+      if ft_code is distinct from '42501' then
+        raise exception 'FAIL: practice of a % without a plan was not refused with 42501 (got %)', ft_state, coalesce(ft_code, 'a session');
+      end if;
+    end loop;
+    n := n + 5;
+
+    -- An answer in the free session is judged and its key returned; the same call for a
+    -- session that is not of a free chapter is refused (the paid chapter made free for a
+    -- moment to open a session there, then paid again).
+    select aq.question_id into ft_q from public.attempt_questions aq where aq.attempt_id = ft_att order by aq.position limit 1;
+    select * into ft_rec from public.record_practice_answer(ft_u, ft_att, ft_q, 'A');
+    if ft_rec.o_is_correct is not true or ft_rec.o_explanation <> 'because' then
+      raise exception 'FAIL: an answer in a free practice session was not judged: %', to_jsonb(ft_rec);
+    end if;
+    reset role;
+    update public.attempts set status = 'submitted', submitted_at = now() where id = ft_att;
+    update public.chapters set is_free = true where id = ft_c_paid;
+    perform set_config('request.jwt.claims', '{"role":"service_role"}', true);
+    set local role service_role;
+    ft_att := public.start_practice_attempt(ft_u, 2500, null, ft_c_paid);
+    reset role;
+    update public.chapters set is_free = false where id = ft_c_paid;
+    perform set_config('request.jwt.claims', '{"role":"service_role"}', true);
+    set local role service_role;
+    select aq.question_id into ft_q from public.attempt_questions aq where aq.attempt_id = ft_att order by aq.position limit 1;
+    ft_code := null;
+    begin
+      perform public.record_practice_answer(ft_u, ft_att, ft_q, 'A');
+    exception when others then get stacked diagnostics ft_code = returned_sqlstate;
+    end;
+    if ft_code is distinct from '42501' then
+      raise exception 'FAIL: an answer in a session of a chapter that is no longer free was accepted (got %)', coalesce(ft_code, 'an answer');
+    end if;
+    n := n + 2;
+    reset role;
+    update public.attempts set status = 'submitted', submitted_at = now() where id = ft_att;
+
+    perform set_config('request.jwt.claims', '{"role":"service_role"}', true);
+    set local role service_role;
+    -- Tests: the free paper starts; a paid paper, an ordinary chapter test on the free
+    -- chapter, a mock test and a test of the student's own all need a plan.
+    ft_att := public.start_test_attempt(ft_u, ft_t_free);
+    if (select count(*) from public.attempt_questions where attempt_id = ft_att) <> 2 then
+      raise exception 'FAIL: the free paper did not start with its two questions';
+    end if;
+    reset role;
+    update public.attempts set status = 'submitted', submitted_at = now() where id = ft_att;
+    perform set_config('request.jwt.claims', '{"role":"service_role"}', true);
+    set local role service_role;
+    foreach ft_state in array array['paid paper', 'chapter test on the free chapter', 'mock test', 'own test'] loop
+      ft_code := null;
+      begin
+        case ft_state
+          when 'paid paper' then perform public.start_test_attempt(ft_u, ft_t_paid);
+          when 'chapter test on the free chapter' then perform public.start_test_attempt(ft_u, ft_t_chapter);
+          when 'mock test' then perform public.start_test_attempt(ft_u, ft_t_mock);
+          else perform public.start_own_test(ft_u, 'x', null, ft_c_free, null, 1, 9, 5);
+        end case;
+      exception when others then get stacked diagnostics ft_code = returned_sqlstate;
+      end;
+      if ft_code is distinct from '42501' then
+        raise exception 'FAIL: a % without a plan was not refused with 42501 (got %)', ft_state, coalesce(ft_code, 'an attempt');
+      end if;
+    end loop;
+    n := n + 5;
+    reset role;
+
+    -- A free chapter that is deactivated, or whose subject is, is not free any more.
+    update public.chapters set is_active = false where id = ft_c_free;
+    perform set_config('request.jwt.claims', '{"role":"service_role"}', true);
+    set local role service_role;
+    ft_code := null;
+    begin
+      perform public.start_practice_attempt(ft_u, 2500, null, ft_c_free);
+    exception when others then get stacked diagnostics ft_code = returned_sqlstate;
+    end;
+    reset role;
+    if ft_code is distinct from '42501' then
+      raise exception 'FAIL: a deactivated free chapter can still be practised without a plan (got %)', coalesce(ft_code, 'a session');
+    end if;
+    perform set_config('request.jwt.claims', json_build_object('sub', ft_u::text, 'role', 'authenticated')::text, true);
+    set local role authenticated;
+    select count(*) into ft_n from public.questions where chapter_id = ft_c_free;
+    reset role;
+    if ft_n <> 0 then raise exception 'FAIL: the questions of a deactivated free chapter are still readable without a plan'; end if;
+    n := n + 2;
+  end;
+
   raise exception 'PASS: % RLS checks passed (transaction rolled back, no data kept)', n;
 end;
 $$;
