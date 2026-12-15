@@ -248,9 +248,9 @@ The Overview shows figures for the whole platform. They are read fresh each time
 | Questions attempted | Questions answered, in practice sessions and tests that are finished. |
 | Average accuracy | The share of those answers that were right, among right and wrong answers. |
 
-Under "Tests", each test shows its number of finished attempts (and how many timed out), the Average score and the Average time.
+Under "Tests", each test shows its number of finished attempts (and how many timed out), the Average marks and the Average time.
 
-- The Average score is the share of questions answered correctly. It is not the marks, so it ignores the -1 for wrong answers and will not match the marks a student sees.
+- The Average marks are worked out the way a student's marks are: +4 for a correct answer, -1 for a wrong one, 0 for a skipped one. "212.5 of 500" means the finished attempts scored 212.5 marks on average, out of 500. The figure can be below zero.
 - The Average time counts only the attempts that were handed in.
 - A test left open past its time counts as timed out only once its student next opens the site, so the newest attempts may be missing.
 - A test that nobody has finished shows "No attempts yet". The list shows at most 200 tests, the ones with the most attempts first.
