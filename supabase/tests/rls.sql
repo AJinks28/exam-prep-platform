@@ -3611,6 +3611,296 @@ begin
     n := n + 1;
   end;
 
+  -- ===== Previous year papers (migrations 25 and 26, DEC-81) =====
+  -- One subject is the previous-year subject. Its questions have a place in their paper
+  -- and no difficulty (a trigger keeps the two kinds apart whatever writes the row); a
+  -- chapter test on one of its chapters is the whole paper in the paper's order; no other
+  -- test and no practice session draws its questions, except a mock test of the whole bank.
+  declare
+    py_tag text := replace(gen_random_uuid()::text, '-', '');
+    py_s uuid;                               -- the previous-year subject (the real one if it exists)
+    py_made boolean := false;                -- whether this block made it
+    py_c uuid := gen_random_uuid();          -- a paper: four published questions and a draft
+    py_q uuid[] := array[gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), gen_random_uuid()];
+    py_u1 uuid := gen_random_uuid();
+    py_u2 uuid := gen_random_uuid();
+    py_pay uuid;
+    py_t uuid := gen_random_uuid();          -- the paper's test
+    py_t_subject uuid := gen_random_uuid();  -- a subject test on the previous-year subject
+    py_t_mock uuid := gen_random_uuid();     -- a mock test narrowed to the previous-year subject
+    py_t_cross uuid := gen_random_uuid();    -- a chapter test that names another subject
+    py_t_bank uuid := gen_random_uuid();     -- a mock test of the whole bank
+    py_att uuid;
+    py_order uuid[];
+    py_id uuid;
+    py_n bigint;
+    py_state text;
+    py_code text;
+    py_opts jsonb := '[{"key":"A","text":"one"},{"key":"B","text":"two"}]'::jsonb;
+  begin
+    -- The trigger functions are not callable through the API.
+    if has_function_privilege('authenticated', 'public.questions_check_kind()', 'execute')
+       or has_function_privilege('anon', 'public.questions_check_kind()', 'execute')
+       or has_function_privilege('authenticated', 'public.subjects_keep_previous_year()', 'execute')
+       or has_function_privilege('anon', 'public.subjects_keep_previous_year()', 'execute') then
+      raise exception 'FAIL: a previous-year trigger function is executable by signed-in or anonymous users';
+    end if;
+    n := n + 1;
+
+    -- Fixtures. The project may already hold the real previous-year subject (there can be
+    -- only one): the paper of this block is then a chapter of it.
+    select id into py_s from public.subjects where is_previous_year;
+    if py_s is null then
+      py_s := gen_random_uuid();
+      py_made := true;
+      insert into public.subjects (id, name, slug, is_previous_year)
+        values (py_s, 'RLS papers ' || py_tag, 'rls-papers-' || py_tag, true);
+    end if;
+    insert into public.chapters (id, subject_id, name) values (py_c, py_s, 'RLS paper ' || py_tag);
+    -- Stored out of order: the paper's order is paper_position, not the order of arrival.
+    insert into public.questions (id, subject_id, chapter_id, stem, options, difficulty, status, paper_position) values
+      (py_q[3], py_s, py_c, 'RLS paper third ' || py_tag, py_opts, null, 'published', 3),
+      (py_q[1], py_s, py_c, 'RLS paper first ' || py_tag, py_opts, null, 'published', 1),
+      (py_q[4], py_s, py_c, 'RLS paper fourth ' || py_tag, py_opts, null, 'published', 4),
+      (py_q[2], py_s, py_c, 'RLS paper second ' || py_tag, py_opts, null, 'published', 2),
+      (py_q[5], py_s, py_c, 'RLS paper draft ' || py_tag, py_opts, null, 'draft', 5);
+    insert into public.question_solutions (question_id, correct_option, explanation)
+      select unnest(py_q), 'A', 'because';
+    insert into auth.users (id, email, raw_user_meta_data) values
+      (py_u1, 'rls-py1-' || py_tag || '@example.test', jsonb_build_object('full_name', 'Paper S1', 'mobile', '+919400000031')),
+      (py_u2, 'rls-py2-' || py_tag || '@example.test', jsonb_build_object('full_name', 'Paper S2', 'mobile', '+919400000032'));
+    insert into public.payments (user_id, plan_id, razorpay_order_id, razorpay_payment_id, amount_paise, status, paid_at)
+      values (py_u1, p, 'order_py_1_' || py_tag, 'pay_py_1_' || py_tag, 500, 'paid', now()) returning id into py_pay;
+    insert into public.subscriptions (user_id, plan_id, payment_id, status, starts_at, ends_at)
+      values (py_u1, p, py_pay, 'active', now() - interval '1 day', now() + interval '20 days');
+    insert into public.payments (user_id, plan_id, razorpay_order_id, razorpay_payment_id, amount_paise, status, paid_at)
+      values (py_u2, p, 'order_py_2_' || py_tag, 'pay_py_2_' || py_tag, 500, 'paid', now()) returning id into py_pay;
+    insert into public.subscriptions (user_id, plan_id, payment_id, status, starts_at, ends_at)
+      values (py_u2, p, py_pay, 'active', now() - interval '1 day', now() + interval '20 days');
+    insert into public.tests (id, title, test_type, subject_id, chapter_id, duration_minutes, question_count, is_published) values
+      (py_t, 'RLS paper ' || py_tag, 'chapter', py_s, py_c, 7, 4, true),
+      (py_t_subject, 'RLS paper subject ' || py_tag, 'subject', py_s, null, 7, 1, true),
+      (py_t_mock, 'RLS paper mock ' || py_tag, 'mock', py_s, null, 7, 1, true),
+      (py_t_cross, 'RLS paper cross ' || py_tag, 'chapter', s, py_c, 7, 1, true);
+
+    -- There is one previous-year subject at most.
+    ok := false;
+    begin
+      insert into public.subjects (name, slug, is_previous_year)
+        values ('RLS papers two ' || py_tag, 'rls-papers-two-' || py_tag, true);
+    exception when unique_violation then ok := true;
+    end;
+    if not ok then raise exception 'FAIL: a second previous-year subject can be made'; end if;
+    n := n + 1;
+
+    -- A subject cannot become or stop being it (the rules of its questions hang on it),
+    -- and its other columns still change.
+    foreach py_id in array array[py_s, s] loop
+      ok := false;
+      begin
+        update public.subjects set is_previous_year = not is_previous_year where id = py_id;
+      exception when sqlstate '22023' then ok := true;
+      end;
+      if not ok then raise exception 'FAIL: the previous-year flag of a subject can be changed'; end if;
+    end loop;
+    update public.subjects set description = 'RLS ' || py_tag where id = s;
+    n := n + 2;
+
+    -- The trigger: each wrong kind of row is refused with its own code, by insert and by update.
+    foreach py_state in array array['paper question with a difficulty', 'paper question without a place',
+                                    'question with a place', 'question without a difficulty',
+                                    'question moved into the papers', 'paper question moved out',
+                                    'paper question given a difficulty', 'paper question losing its place'] loop
+      py_code := null;
+      begin
+        case py_state
+          when 'paper question with a difficulty' then
+            insert into public.questions (subject_id, chapter_id, stem, options, difficulty, status, paper_position)
+              values (py_s, py_c, 'RLS bad 1 ' || py_tag, py_opts, 'easy', 'draft', 9);
+          when 'paper question without a place' then
+            insert into public.questions (subject_id, chapter_id, stem, options, difficulty, status)
+              values (py_s, py_c, 'RLS bad 2 ' || py_tag, py_opts, null, 'draft');
+          when 'question with a place' then
+            insert into public.questions (subject_id, chapter_id, stem, options, difficulty, status, paper_position)
+              values (s, c, 'RLS bad 3 ' || py_tag, py_opts, 'easy', 'draft', 1);
+          when 'question without a difficulty' then
+            insert into public.questions (subject_id, chapter_id, stem, options, difficulty, status)
+              values (s, c, 'RLS bad 4 ' || py_tag, py_opts, null, 'draft');
+          when 'question moved into the papers' then
+            update public.questions set subject_id = py_s, chapter_id = py_c where id = q1;
+          when 'paper question moved out' then
+            update public.questions set subject_id = s, chapter_id = c where id = py_q[1];
+          when 'paper question given a difficulty' then
+            update public.questions set difficulty = 'hard' where id = py_q[1];
+          else
+            update public.questions set paper_position = null where id = py_q[1];
+        end case;
+      exception when others then get stacked diagnostics py_code = returned_sqlstate;
+      end;
+      if py_code is distinct from 'PY001' then
+        raise exception 'FAIL: a % was not refused with PY001 (got %)', py_state, coalesce(py_code, 'no error');
+      end if;
+    end loop;
+    n := n + 8;
+    -- A place in a paper is a positive number (the column's own check).
+    ok := false;
+    begin
+      update public.questions set paper_position = 0 where id = py_q[1];
+    exception when check_violation then ok := true;
+    end;
+    if not ok then raise exception 'FAIL: a paper position of 0 is accepted'; end if;
+    -- An ordinary edit of either kind still works.
+    update public.questions set stem = stem where id in (py_q[1], q1);
+    n := n + 2;
+
+    perform set_config('request.jwt.claims', '{"role":"service_role"}', true);
+    set local role service_role;
+
+    -- The save function: a paper's question is saved with no difficulty and keeps its
+    -- place; a new question cannot be added to a paper; a difficulty is refused.
+    perform public.admin_save_question(py_s, py_c, 'RLS paper first, edited ' || py_tag, py_opts, null, 'published', 'B', 'edited', adm, py_q[1]);
+    if (select paper_position from public.questions where id = py_q[1]) <> 1
+       or (select difficulty from public.questions where id = py_q[1]) is not null
+       or (select correct_option from public.question_solutions where question_id = py_q[1]) <> 'B' then
+      raise exception 'FAIL: saving a paper question changed its place or difficulty, or lost the key';
+    end if;
+    foreach py_state in array array['new', 'difficulty'] loop
+      py_code := null;
+      begin
+        if py_state = 'new' then
+          perform public.admin_save_question(py_s, py_c, 'RLS paper new ' || py_tag, py_opts, null, 'draft', 'A', 'x', adm);
+        else
+          perform public.admin_save_question(py_s, py_c, 'RLS paper first ' || py_tag, py_opts, 'easy', 'published', 'A', 'x', adm, py_q[1]);
+        end if;
+      exception when others then get stacked diagnostics py_code = returned_sqlstate;
+      end;
+      if py_code is distinct from 'PY001' then
+        raise exception 'FAIL: admin_save_question (%) on a paper was not refused with PY001 (got %)', py_state, coalesce(py_code, 'no error');
+      end if;
+    end loop;
+    n := n + 3;
+
+    -- The import function stores the place when a row has one, and a row for a paper
+    -- without one refuses the whole import (the app's upload never offers the subject).
+    select public.admin_import_questions(jsonb_build_array(
+      jsonb_build_object('subject_id', py_s, 'chapter_id', py_c, 'stem', 'RLS paper imported ' || py_tag, 'options', py_opts,
+                         'status', 'draft', 'correct_option', 'A', 'explanation', 'x', 'paper_position', 6)), adm) into imported;
+    if imported <> 1 or (select paper_position from public.questions where stem = 'RLS paper imported ' || py_tag) <> 6
+       or (select difficulty from public.questions where stem = 'RLS paper imported ' || py_tag) is not null then
+      raise exception 'FAIL: an imported paper question lost its place or got a difficulty';
+    end if;
+    py_code := null;
+    begin
+      perform public.admin_import_questions(jsonb_build_array(
+        jsonb_build_object('subject_id', py_s, 'chapter_id', py_c, 'stem', 'RLS paper imported bare ' || py_tag, 'options', py_opts,
+                           'difficulty', 'easy', 'status', 'draft', 'correct_option', 'A', 'explanation', 'x')), adm);
+    exception when others then get stacked diagnostics py_code = returned_sqlstate;
+    end;
+    if py_code is distinct from 'PY001' then
+      raise exception 'FAIL: an ordinary import row into a paper was not refused with PY001 (got %)', coalesce(py_code, 'no error');
+    end if;
+    -- An ordinary import is as it was: a difficulty and no place.
+    select public.admin_import_questions(jsonb_build_array(
+      jsonb_build_object('subject_id', s, 'chapter_id', c, 'stem', 'RLS ordinary imported ' || py_tag, 'options', py_opts,
+                         'difficulty', 'hard', 'status', 'draft', 'correct_option', 'A', 'explanation', 'x')), adm) into imported;
+    if imported <> 1 or (select paper_position from public.questions where stem = 'RLS ordinary imported ' || py_tag) is not null
+       or (select difficulty::text from public.questions where stem = 'RLS ordinary imported ' || py_tag) <> 'hard' then
+      raise exception 'FAIL: an ordinary imported question is not stored as before';
+    end if;
+    n := n + 3;
+
+    -- The paper: every published question of the chapter, in the paper's order (the draft
+    -- and its place 5, and the imported draft at 6, are not in it), its own length and time.
+    py_att := public.start_test_attempt(py_u1, py_t);
+    select array_agg(question_id order by position) into py_order from public.attempt_questions where attempt_id = py_att;
+    if py_order is distinct from array[py_q[1], py_q[2], py_q[3], py_q[4]] then
+      raise exception 'FAIL: the paper is not its four published questions in paper order: %', py_order;
+    end if;
+    if (select total_questions from public.attempts where id = py_att) <> 4
+       or (select round(extract(epoch from (deadline_at - started_at))) from public.attempts where id = py_att) <> 420 then
+      raise exception 'FAIL: the paper attempt does not have 4 questions and 7 minutes';
+    end if;
+    -- Another student gets the same paper: nothing is drawn at random.
+    py_att := public.start_test_attempt(py_u2, py_t);
+    select array_agg(question_id order by position) into py_order from public.attempt_questions where attempt_id = py_att;
+    if py_order is distinct from array[py_q[1], py_q[2], py_q[3], py_q[4]] then
+      raise exception 'FAIL: a second student got a different paper: %', py_order;
+    end if;
+    n := n + 3;
+    reset role;
+    -- Both attempts are closed so that the students can start the tests below.
+    update public.attempts set status = 'submitted', submitted_at = now() where user_id in (py_u1, py_u2) and status = 'in_progress';
+
+    perform set_config('request.jwt.claims', '{"role":"service_role"}', true);
+    set local role service_role;
+    -- No other test draws a paper's questions: a subject test and a mock test of the
+    -- previous-year subject, and a chapter test that names another subject, find none.
+    foreach py_id in array array[py_t_subject, py_t_mock, py_t_cross] loop
+      py_code := null;
+      begin
+        perform public.start_test_attempt(py_u1, py_id);
+      exception when others then get stacked diagnostics py_code = returned_sqlstate;
+      end;
+      if py_code is distinct from 'P0001' then
+        raise exception 'FAIL: a test that is not the paper drew previous year questions (got %)', coalesce(py_code, 'an attempt');
+      end if;
+    end loop;
+    n := n + 3;
+    -- Nor does practice: by the subject, by the chapter.
+    foreach py_state in array array['subject', 'chapter'] loop
+      py_code := null;
+      begin
+        if py_state = 'subject' then
+          perform public.start_practice_attempt(py_u1, 5, py_s);
+        else
+          perform public.start_practice_attempt(py_u1, 5, null, py_c);
+        end if;
+      exception when others then get stacked diagnostics py_code = returned_sqlstate;
+      end;
+      if py_code is distinct from 'P0002' then
+        raise exception 'FAIL: a practice session by the previous-year % drew questions (got %)', py_state, coalesce(py_code, 'a session');
+      end if;
+    end loop;
+    n := n + 2;
+    reset role;
+
+    -- A mock test of the whole bank does draw them: one that asks for every published
+    -- question of an active subject and chapter can only be filled with the papers' too.
+    select count(*) into py_n
+    from public.questions q
+    join public.chapters ch on ch.id = q.chapter_id
+    join public.subjects su on su.id = q.subject_id
+    where q.status = 'published' and ch.is_active and su.is_active;
+    insert into public.tests (id, title, test_type, duration_minutes, question_count, is_published)
+      values (py_t_bank, 'RLS whole bank ' || py_tag, 'mock', 7, py_n, true);
+    perform set_config('request.jwt.claims', '{"role":"service_role"}', true);
+    set local role service_role;
+    py_att := public.start_test_attempt(py_u1, py_t_bank);
+    reset role;
+    if (select count(*) from public.attempt_questions where attempt_id = py_att and question_id = any (py_q[1:4])) <> 4
+       or (select count(*) from public.attempt_questions where attempt_id = py_att) <> py_n then
+      raise exception 'FAIL: a mock test of the whole bank did not draw the previous year questions';
+    end if;
+    n := n + 1;
+    update public.attempts set status = 'submitted', submitted_at = now() where id = py_att;
+
+    -- A paper with a question taken out of publication cannot be started: it would not
+    -- be the paper the page describes.
+    update public.questions set status = 'draft' where id = py_q[2];
+    perform set_config('request.jwt.claims', '{"role":"service_role"}', true);
+    set local role service_role;
+    py_code := null;
+    begin
+      perform public.start_test_attempt(py_u1, py_t);
+    exception when others then get stacked diagnostics py_code = returned_sqlstate;
+    end;
+    reset role;
+    if py_code is distinct from 'P0001' then
+      raise exception 'FAIL: a paper short of a question was started (got %)', coalesce(py_code, 'an attempt');
+    end if;
+    n := n + 1;
+  end;
+
   raise exception 'PASS: % RLS checks passed (transaction rolled back, no data kept)', n;
 end;
 $$;

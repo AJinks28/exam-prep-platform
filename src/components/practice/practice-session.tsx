@@ -22,7 +22,8 @@ import { cn } from "@/lib/utils";
 type SessionQuestion = {
   id: string;
   stem: string;
-  difficulty: string;
+  // Null for a previous year question; practice never draws one (DEC-81).
+  difficulty: string | null;
   options: { key: string; text: string }[];
 };
 

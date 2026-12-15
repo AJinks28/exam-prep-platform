@@ -50,6 +50,7 @@ export type Database = {
           question_id: string;
           selected_option: string | null;
         };
+        ComputedFields: never;
         Insert: {
           answered_at?: string | null;
           attempt_id: string;
@@ -104,6 +105,7 @@ export type Database = {
           total_questions: number;
           user_id: string;
         };
+        ComputedFields: never;
         Insert: {
           chapter_id?: string | null;
           correct_count?: number;
@@ -180,6 +182,7 @@ export type Database = {
           title: string;
           updated_at: string;
         };
+        ComputedFields: never;
         Insert: {
           body: string;
           created_at?: string;
@@ -220,6 +223,7 @@ export type Database = {
           question_id: string;
           user_id: string;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
           question_id: string;
@@ -256,6 +260,7 @@ export type Database = {
           name: string;
           subject_id: string;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
           display_order?: number;
@@ -292,6 +297,7 @@ export type Database = {
           user_agent: string | null;
           user_id: string;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
           id?: string;
@@ -324,21 +330,22 @@ export type Database = {
         Row: {
           event_type: string;
           id: string;
-          payload: Json;
+          payload: NonNullable<Json>;
           processed_at: string;
           razorpay_event_id: string;
         };
+        ComputedFields: never;
         Insert: {
           event_type: string;
           id?: string;
-          payload: Json;
+          payload: NonNullable<Json>;
           processed_at?: string;
           razorpay_event_id: string;
         };
         Update: {
           event_type?: string;
           id?: string;
-          payload?: Json;
+          payload?: NonNullable<Json>;
           processed_at?: string;
           razorpay_event_id?: string;
         };
@@ -357,6 +364,7 @@ export type Database = {
           status: Database["public"]["Enums"]["payment_status"];
           user_id: string;
         };
+        ComputedFields: never;
         Insert: {
           amount_paise: number;
           created_at?: string;
@@ -411,6 +419,7 @@ export type Database = {
           one_per_student: boolean;
           price_paise: number;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
           currency?: string;
@@ -449,6 +458,7 @@ export type Database = {
           role: Database["public"]["Enums"]["user_role"];
           state: string | null;
         };
+        ComputedFields: never;
         Insert: {
           city?: string | null;
           college_name?: string | null;
@@ -484,6 +494,7 @@ export type Database = {
           status: Database["public"]["Enums"]["report_status"];
           user_id: string;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
           id?: string;
@@ -535,6 +546,7 @@ export type Database = {
           explanation_image_url: string | null;
           question_id: string;
         };
+        ComputedFields: never;
         Insert: {
           correct_option: string;
           explanation: string;
@@ -562,22 +574,25 @@ export type Database = {
           chapter_id: string;
           created_at: string;
           created_by: string | null;
-          difficulty: Database["public"]["Enums"]["difficulty"];
+          difficulty: Database["public"]["Enums"]["difficulty"] | null;
           id: string;
-          options: Json;
+          options: NonNullable<Json>;
+          paper_position: number | null;
           status: Database["public"]["Enums"]["question_status"];
           stem: string;
           stem_image_url: string | null;
           subject_id: string;
           updated_at: string;
         };
+        ComputedFields: never;
         Insert: {
           chapter_id: string;
           created_at?: string;
           created_by?: string | null;
-          difficulty: Database["public"]["Enums"]["difficulty"];
+          difficulty?: Database["public"]["Enums"]["difficulty"] | null;
           id?: string;
-          options: Json;
+          options: NonNullable<Json>;
+          paper_position?: number | null;
           status?: Database["public"]["Enums"]["question_status"];
           stem: string;
           stem_image_url?: string | null;
@@ -588,9 +603,10 @@ export type Database = {
           chapter_id?: string;
           created_at?: string;
           created_by?: string | null;
-          difficulty?: Database["public"]["Enums"]["difficulty"];
+          difficulty?: Database["public"]["Enums"]["difficulty"] | null;
           id?: string;
-          options?: Json;
+          options?: NonNullable<Json>;
+          paper_position?: number | null;
           status?: Database["public"]["Enums"]["question_status"];
           stem?: string;
           stem_image_url?: string | null;
@@ -625,21 +641,22 @@ export type Database = {
         Row: {
           admin_id: string | null;
           created_at: string;
-          filters: Json;
+          filters: NonNullable<Json>;
           id: string;
           row_count: number;
         };
+        ComputedFields: never;
         Insert: {
           admin_id?: string | null;
           created_at?: string;
-          filters?: Json;
+          filters?: NonNullable<Json>;
           id?: string;
           row_count: number;
         };
         Update: {
           admin_id?: string | null;
           created_at?: string;
-          filters?: Json;
+          filters?: NonNullable<Json>;
           id?: string;
           row_count?: number;
         };
@@ -660,15 +677,18 @@ export type Database = {
           display_order: number;
           id: string;
           is_active: boolean;
+          is_previous_year: boolean;
           name: string;
           slug: string;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
           description?: string | null;
           display_order?: number;
           id?: string;
           is_active?: boolean;
+          is_previous_year?: boolean;
           name: string;
           slug: string;
         };
@@ -678,6 +698,7 @@ export type Database = {
           display_order?: number;
           id?: string;
           is_active?: boolean;
+          is_previous_year?: boolean;
           name?: string;
           slug?: string;
         };
@@ -694,6 +715,7 @@ export type Database = {
           status: Database["public"]["Enums"]["subscription_status"];
           user_id: string;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
           ends_at: string;
@@ -754,6 +776,7 @@ export type Database = {
           title: string;
           updated_at: string;
         };
+        ComputedFields: never;
         Insert: {
           chapter_id?: string | null;
           created_at?: string;
@@ -825,7 +848,10 @@ export type Database = {
         };
         Returns: Json;
       };
-      admin_dashboard_stats: { Args: never; Returns: Json };
+      admin_dashboard_stats: {
+        Args: Record<PropertyKey, never>;
+        Returns: Json;
+      };
       admin_export_students: {
         Args: {
           p_admin_id: string;
@@ -913,7 +939,10 @@ export type Database = {
         };
         Returns: undefined;
       };
-      current_user_has_active_subscription: { Args: never; Returns: boolean };
+      current_user_has_active_subscription: {
+        Args: Record<PropertyKey, never>;
+        Returns: boolean;
+      };
       finalise_expired_attempts: {
         Args: { p_user_id: string };
         Returns: string;
@@ -928,7 +957,7 @@ export type Database = {
         }[];
       };
       has_active_subscription: { Args: { uid: string }; Returns: boolean };
-      is_admin: { Args: never; Returns: boolean };
+      is_admin: { Args: Record<PropertyKey, never>; Returns: boolean };
       normalised_email: { Args: { p_email: string }; Returns: string };
       options_are_valid: {
         Args: { p_correct: string; p_options: Json };

@@ -47,6 +47,9 @@ export default async function PracticePage() {
       supabase
         .from("subjects")
         .select("id, name")
+        // Previous year questions are not practised: they belong to their papers
+        // and to mock tests (DEC-81). The start function refuses them as well.
+        .eq("is_previous_year", false)
         .order("display_order")
         .order("name")
         .order("id")
@@ -86,11 +89,16 @@ export default async function PracticePage() {
 
       <StartPracticeForm
         subjects={subjects}
-        chapters={chapters.map((chapter) => ({
-          id: chapter.id,
-          subjectId: chapter.subject_id,
-          name: chapter.name,
-        }))}
+        chapters={chapters
+          // Not the chapters of the previous-year subject, which is not listed.
+          .filter((chapter) =>
+            subjects.some((subject) => subject.id === chapter.subject_id),
+          )
+          .map((chapter) => ({
+            id: chapter.id,
+            subjectId: chapter.subject_id,
+            name: chapter.name,
+          }))}
       />
 
       {sessions.data && sessions.data.length > 0 ? (

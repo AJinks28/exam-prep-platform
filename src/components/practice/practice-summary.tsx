@@ -9,7 +9,7 @@ export type SummaryItem = {
   id: string;
   position: number;
   stem: string;
-  difficulty: string;
+  difficulty: string | null;
   options: { key: string; text: string }[];
   // Null when the question was skipped (never answered): its key is not shown.
   reveal: Reveal | null;

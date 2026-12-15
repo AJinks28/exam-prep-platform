@@ -17,7 +17,8 @@ type Row = {
 type Question = {
   id: string;
   stem: string;
-  difficulty: string;
+  // Null for a previous year question (DEC-81).
+  difficulty: string | null;
   options: { key: string; text: string }[];
 };
 
@@ -27,7 +28,7 @@ export type ReviewItem = {
   id: string;
   position: number;
   stem: string;
-  difficulty: string;
+  difficulty: string | null;
   options: { key: string; text: string }[];
   selected: string | null;
   correctOption: string;

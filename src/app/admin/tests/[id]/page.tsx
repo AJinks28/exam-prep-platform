@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { TestForm, type TestFormValues } from "@/components/admin/test-form";
 import { loadCatalogOptions } from "@/lib/admin/catalog-options";
+import { isPaper } from "@/lib/admin/test-rules";
 import { requireAdmin } from "@/lib/auth/require-user";
 import { createClient } from "@/lib/supabase/server";
 import { idSchema } from "@/lib/validation/catalog";
@@ -21,12 +22,39 @@ export default async function EditTestPage(
   const { data: test, error } = await supabase
     .from("tests")
     .select(
-      "id, title, description, test_type, subject_id, chapter_id, duration_minutes, question_count, difficulty, is_published",
+      "id, title, description, test_type, subject_id, chapter_id, duration_minutes, question_count, difficulty, is_published, subjects(is_previous_year)",
     )
     .eq("id", parsedId.data)
     .maybeSingle();
   if (error) throw new Error(`test lookup failed: ${error.code}`);
   if (!test) notFound();
+
+  // A previous year paper keeps its own length and time, which the form would replace
+  // with the pattern's, so it is shown and not edited (DEC-81).
+  if (isPaper(test)) {
+    return (
+      <div className="max-w-xl space-y-4">
+        <Link
+          href="/admin/tests"
+          className="text-muted-foreground text-sm underline-offset-4 hover:underline"
+        >
+          All tests
+        </Link>
+        <h1 className="text-2xl font-semibold">{test.title}</h1>
+        <p className="text-sm">
+          This is a previous year paper: {test.question_count} questions in the
+          paper&apos;s own order, {test.duration_minutes} minutes. Its
+          questions, length and time are set up by the developer and cannot be
+          changed here.
+        </p>
+        <p className="text-muted-foreground text-sm">
+          To show or hide it, use Publish or Unpublish in the list of tests. To
+          correct the text of one of its questions, open the question from
+          Questions.
+        </p>
+      </div>
+    );
+  }
 
   const initial: TestFormValues = {
     title: test.title,

@@ -3,7 +3,7 @@ import Link from "next/link";
 import { RowAction } from "@/components/admin/row-action";
 import { Button } from "@/components/ui/button";
 import { countMatchingQuestions } from "@/lib/admin/test-matching";
-import { testTypeLabels } from "@/lib/admin/test-rules";
+import { isPaper, testKindLabel } from "@/lib/admin/test-rules";
 import { requireAdmin } from "@/lib/auth/require-user";
 import { createClient } from "@/lib/supabase/server";
 import { setTestPublished } from "./actions";
@@ -21,7 +21,7 @@ export default async function TestsPage() {
   const { data, count, error } = await supabase
     .from("tests")
     .select(
-      "id, title, test_type, subject_id, chapter_id, difficulty, duration_minutes, question_count, is_published, subjects(name), chapters(name)",
+      "id, title, test_type, subject_id, chapter_id, difficulty, duration_minutes, question_count, is_published, subjects(name, is_previous_year), chapters(name)",
       { count: "exact" },
     )
     .order("updated_at", { ascending: false })
@@ -84,7 +84,7 @@ export default async function TestsPage() {
                     {test.title}
                   </Link>
                   <p className="text-muted-foreground flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-                    <span>{testTypeLabels[test.test_type]}</span>
+                    <span>{testKindLabel(test.test_type, isPaper(test))}</span>
                     <span>
                       {test.chapters?.name
                         ? `${test.subjects?.name} / ${test.chapters.name}`

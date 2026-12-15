@@ -32,7 +32,9 @@ export default async function EditQuestionPage(
   const supabase = await createClient();
   const { data: question, error } = await supabase
     .from("questions")
-    .select("id, subject_id, chapter_id, stem, options, difficulty, status")
+    .select(
+      "id, subject_id, chapter_id, stem, options, difficulty, status, subjects(is_previous_year)",
+    )
     .eq("id", id)
     .maybeSingle();
   if (error) throw new Error(`question lookup failed: ${error.code}`);
@@ -66,11 +68,17 @@ export default async function EditQuestionPage(
     optionE: optionText("E"),
     correct: solution.correct_option,
     explanation: solution.explanation,
-    difficulty: question.difficulty,
+    difficulty: question.difficulty ?? "",
     status: question.status,
   };
 
-  const { subjects, chapters } = await loadCatalogOptions(supabase);
+  // A question of a previous year paper stays in the papers, and no other question
+  // can move into one (DEC-81), so each kind is offered only its own subjects.
+  const paper = question.subjects?.is_previous_year === true;
+  const { subjects, chapters } = await loadCatalogOptions(
+    supabase,
+    paper ? "only" : "exclude",
+  );
 
   return (
     <div className="space-y-10">
@@ -91,6 +99,7 @@ export default async function EditQuestionPage(
         initial={initial}
         submitLabel="Save changes"
         hidden={{ id: question.id }}
+        paper={paper}
       />
 
       <section aria-labelledby="danger" className="max-w-2xl space-y-3">

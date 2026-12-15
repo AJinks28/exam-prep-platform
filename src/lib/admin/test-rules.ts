@@ -12,6 +12,33 @@ export const testTypeLabels: Record<TestType, string> = {
   mock: "Mock test",
 };
 
+// A previous year paper is a chapter test on a chapter of the previous-year subject
+// (DEC-81), so the type alone does not say what a test is.
+export const PREVIOUS_YEAR_LABEL = "Previous year paper";
+
+export function isPaper(test: {
+  test_type: TestType;
+  subjects: { is_previous_year: boolean } | null;
+}): boolean {
+  return (
+    test.test_type === "chapter" && test.subjects?.is_previous_year === true
+  );
+}
+
+export function testKindLabel(testType: TestType, paper: boolean): string {
+  return paper ? PREVIOUS_YEAR_LABEL : testTypeLabels[testType];
+}
+
+// The papers first by year, newest first ("GPAT 2021" before "GPAT 2020" before
+// "GPAT 1999"): the titles are compared as text with their numbers read as numbers.
+export function newestPaperFirst<T extends { title: string }>(
+  papers: readonly T[],
+): T[] {
+  return [...papers].sort((a, b) =>
+    b.title.localeCompare(a.title, "en", { numeric: true }),
+  );
+}
+
 // A test can go live only when enough published questions match it. The same
 // check runs again when a student starts the test, because questions can be
 // unpublished later.
