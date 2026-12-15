@@ -10,10 +10,10 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { BuyButton } from "@/components/subscribe/buy-button";
+import { ReferralCard } from "@/components/subscribe/referral-card";
 import { requireUser } from "@/lib/auth/require-user";
 import { subscriptionLine } from "@/lib/dashboard/rules";
 import { getActivePlans } from "@/lib/marketing/data";
-import { referralSummaryText } from "@/lib/referrals";
 import { loadReferralSummary } from "@/lib/referrals-load";
 import { boughtBySamePerson } from "@/lib/payments/bought-before";
 import { ALREADY_BOUGHT_MESSAGE } from "@/lib/payments/one-per-student";
@@ -137,7 +137,7 @@ export default async function SubscribePage() {
                 soon.
               </p>
             )}
-            <ul className="grid gap-4 sm:grid-cols-2">
+            <ul className="grid gap-4 sm:grid-cols-3">
               {plans.map((plan) => (
                 <li key={plan.id}>
                   <Card
@@ -183,25 +183,11 @@ export default async function SubscribePage() {
         )}
       </section>
 
-      <section
-        aria-labelledby="referral"
-        className="space-y-2 rounded-lg border p-4"
-      >
-        <h2 id="referral" className="text-lg font-semibold">
-          Refer a friend
-        </h2>
-        <p className="text-sm">Your referral code</p>
-        <p className="font-mono text-lg font-semibold tracking-widest">
-          {referral.code}
-        </p>
-        <p className="text-sm">
-          Share this code with a friend. They enter it in the Referral code box
-          when they register.
-        </p>
-        <p className="text-muted-foreground text-sm">
-          {referralSummaryText(referral.joined, referral.paid)}
-        </p>
-      </section>
+      <ReferralCard
+        code={referral.code}
+        joined={referral.joined}
+        paid={referral.paid}
+      />
     </div>
   );
 }

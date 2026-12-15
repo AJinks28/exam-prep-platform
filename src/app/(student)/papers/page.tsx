@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { TestList } from "@/components/tests/test-list";
+import { PaperGrid } from "@/components/tests/paper-grid";
 import { Button } from "@/components/ui/button";
 import { isPaper, newestPaperFirst } from "@/lib/admin/test-rules";
 import { requireUser } from "@/lib/auth/require-user";
@@ -76,10 +76,11 @@ export default async function PapersPage() {
   const papers = newestPaperFirst(tests.filter(isPaper));
 
   return (
-    <div className="space-y-6">
+    // data-wide: the tiles use the width of the page (the student layout widens for it).
+    <div data-wide className="space-y-6">
       <div className="space-y-1">
         <h1 className="text-2xl font-semibold">Previous Year Papers</h1>
-        <p className="text-muted-foreground text-sm">
+        <p className="text-muted-foreground max-w-3xl text-sm">
           The papers of past years. Each paper has its own questions, in the
           paper&apos;s order, and its own length and time. The clock starts when
           you press Start and keeps running if you close the page.
@@ -104,7 +105,7 @@ export default async function PapersPage() {
       {papers.length === 0 ? (
         <p className="text-sm">No previous year papers are available yet.</p>
       ) : (
-        <TestList tests={papers} />
+        <PaperGrid papers={papers} />
       )}
     </div>
   );

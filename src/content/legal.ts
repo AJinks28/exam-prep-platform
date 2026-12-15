@@ -4,14 +4,14 @@
 // Copyright) are the CLIENT'S OWN DOCUMENTS since 2026-12-15: their text is in
 // legal-client.ts, generated from the client's files, and is not ours to reword.
 //
-// About Us and Contact Us are still TEMPLATE TEXT for review by the client, and say so
-// on the page: statements about the platform were checked against the code, and what is
-// the client's to decide is a placeholder written as "[... to be provided]" or
-// "[client to confirm: ...]".
+// About Us is the client's own page since DEC-86 (about-client.ts).
+//
+// Contact Us is still TEMPLATE TEXT for review by the client, and says so on the page:
+// what is the client's to decide is a placeholder written as "[... to be provided]".
 
 import { brand } from "@/content/home";
+import { clientAbout } from "@/content/about-client";
 import { clientPolicies } from "@/content/legal-client";
-import { GPAT } from "@/lib/tests/gpat";
 
 export const placeholder = "[to be provided]";
 
@@ -76,34 +76,13 @@ const contact: LegalPageContent = {
   ],
 };
 
+// About Us in the client's words (DEC-86).
 const about: LegalPageContent = {
   title: "About Us",
-  description: `What ${platform} is and who is behind it.`,
-  intro: `${platform} is a place to practise multiple-choice questions and take timed mock tests.`,
-  blocks: [
-    {
-      heading: "Who we are",
-      paragraphs: [
-        "[Client to provide: who runs the platform, a short story of how it began and what it aims to do for students.]",
-      ],
-    },
-    {
-      heading: "What the platform offers",
-      items: [
-        "Practice questions by subject, by chapter or at random, with the correct answer and an explanation.",
-        `Timed mock tests that follow the GPAT pattern: ${GPAT.durationMinutes} minutes, ${GPAT.questionCount} questions, ${GPAT.correctMarks} marks for a correct answer, ${Math.abs(GPAT.incorrectMarks)} mark off for an incorrect answer and nothing for a skipped question.`,
-        "Your results after every test, a review of each question (this needs an active plan) and a dashboard that shows how you are doing.",
-        "Bookmarks for the questions you want to come back to, and a way to report a question that looks wrong.",
-        "Plans that you pay for once, for a fixed period, through Razorpay.",
-      ],
-    },
-    {
-      heading: "Get in touch",
-      paragraphs: [
-        "Questions, feedback or a problem with your account or a payment: use the Contact Us page.",
-      ],
-    },
-  ],
+  description: `What ${platform} is and who it is for.`,
+  intro: clientAbout.intro,
+  blocks: clientAbout.blocks,
+  clientText: true,
 };
 
 // The six policies in the client's words. The titles are the footer's link texts, as

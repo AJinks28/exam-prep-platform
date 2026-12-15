@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { BrandLogo } from "@/components/brand-logo";
 import { Button } from "@/components/ui/button";
 import { brand } from "@/content/home";
 import { logout } from "@/lib/auth/actions";
@@ -10,7 +11,9 @@ export default async function StudentLayout({ children }: LayoutProps<"/">) {
   const user = await getCurrentUser();
 
   return (
-    <div className="flex min-h-svh flex-col">
+    // "group": a page that marks itself data-wide (a running test, a practice session)
+    // gets a wider frame, and the header's row widens with it (DEC-86).
+    <div className="group flex min-h-svh flex-col">
       <a
         href="#main"
         className="bg-background sr-only rounded px-3 py-2 focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-50"
@@ -18,17 +21,21 @@ export default async function StudentLayout({ children }: LayoutProps<"/">) {
         Skip to content
       </a>
       <header className="bg-background/95 z-40 border-b backdrop-blur md:sticky md:top-0">
-        <div className="mx-auto flex max-w-3xl flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2">
+        {/* The header uses the width of the screen (the owner, 2026-12-16, DEC-86): the
+            logo and name, the six links and the student's name fit one row on a
+            laptop, where the page's own narrower column made them three rows. */}
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 gap-y-1 px-4 py-2 md:px-6">
           {/* The name leads to the public homepage; Dashboard is the next link (DEC-84). */}
           <Link
             href="/"
-            className="text-sm font-semibold max-md:inline-flex max-md:min-h-11 max-md:items-center sm:text-base"
+            className="inline-flex items-center gap-2.5 text-base font-semibold max-md:min-h-11 sm:text-xl"
           >
+            <BrandLogo size={40} className="size-9 sm:size-10" />
             {brand.name}
           </Link>
           <nav
             aria-label="Student"
-            className="flex flex-wrap items-center gap-1 text-sm"
+            className="flex flex-wrap items-center gap-1 text-sm lg:gap-2 lg:text-[0.95rem]"
           >
             {user?.role === "admin" ? (
               // An admin who opens a student page needs a way back (they have no student
@@ -101,7 +108,10 @@ export default async function StudentLayout({ children }: LayoutProps<"/">) {
           </div>
         </div>
       </header>
-      <main id="main" className="mx-auto w-full max-w-3xl flex-1 p-4 md:p-6">
+      <main
+        id="main"
+        className="mx-auto w-full max-w-3xl flex-1 p-4 has-[[data-wide]]:max-w-6xl md:p-6"
+      >
         {children}
       </main>
     </div>

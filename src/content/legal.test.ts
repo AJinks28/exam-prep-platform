@@ -7,7 +7,7 @@ import {
 } from "@/lib/auth/device-token";
 import { authCookieOptions } from "@/lib/supabase/cookie-options";
 import { footer } from "@/content/home";
-import { GPAT } from "@/lib/tests/gpat";
+import { clientAbout } from "@/content/about-client";
 import { clientPolicies } from "@/content/legal-client";
 import {
   legalPages,
@@ -46,6 +46,8 @@ const slugs = Object.keys(legalPages) as LegalSlug[];
 // are still our template text, and the template rules below are about those two.
 const clientSlugs = slugs.filter((slug) => legalPages[slug].clientText);
 const templateSlugs = slugs.filter((slug) => !legalPages[slug].clientText);
+// The six converted documents; About Us is the client's too, typed out from a PDF.
+const policySlugs = clientSlugs.filter((slug) => slug !== "about");
 
 describe("the footer and the static pages (DEC-67)", () => {
   it("has a page for every footer link, under the same name", () => {
@@ -212,31 +214,6 @@ describe("the pages still match the code they describe (DEC-67)", () => {
 });
 
 describe("About Us, the Cookie Policy and the Copyright and Intellectual Property Rights Policy (DEC-76)", () => {
-  it("About Us states the GPAT pattern with the numbers the product uses", () => {
-    const about = textOf(legalPages.about);
-    // The numbers written out, so the test fails if the pattern or the sentence changes (the
-    // constants are pinned to these numbers in gpat.test.ts).
-    expect(about).toContain(
-      "180 minutes, 125 questions, 4 marks for a correct answer",
-    );
-    expect(about).toContain("1 mark off for an incorrect answer");
-    expect(about).toContain(`${GPAT.durationMinutes} minutes`);
-    expect(about).toContain(`${GPAT.questionCount} questions`);
-    expect(about).toMatch(/nothing for a skipped question/);
-    // It says who runs the platform only through a placeholder: that is the client's text.
-    expect(about).toMatch(/\[Client to provide:/);
-  });
-
-  it("About Us says the plans are paid once, through Razorpay", () => {
-    const about = textOf(legalPages.about);
-    expect(about).toMatch(/pay for once/);
-    // The review of a question needs a plan, as the Terms say.
-    expect(about).toMatch(
-      /review of each question \(this needs an active plan\)/,
-    );
-    expect(about).toMatch(/Razorpay/);
-  });
-
   it("the Copyright page keeps its title and its place in the footer", () => {
     expect(legalPages.copyright.title).toBe(
       "Copyright & Intellectual Property Rights Policy",
@@ -264,9 +241,10 @@ describe("About Us, the Cookie Policy and the Copyright and Intellectual Propert
 // shown as they are. These tests hold the conversion in place; they do not judge what
 // the client wrote (DEC-85 lists the statements that do not match the product).
 describe("the client's own policy documents (DEC-85)", () => {
-  it("are exactly the six policies, and About Us and Contact Us are still template text", () => {
+  it("are the six policies and About Us (DEC-86); Contact Us is still template text", () => {
     expect([...clientSlugs].sort()).toEqual(
       [
+        "about",
         "cookies",
         "copyright",
         "disclaimer",
@@ -275,11 +253,11 @@ describe("the client's own policy documents (DEC-85)", () => {
         "terms",
       ].sort(),
     );
-    expect([...templateSlugs].sort()).toEqual(["about", "contact"]);
+    expect([...templateSlugs].sort()).toEqual(["contact"]);
   });
 
   it("come from the generated file, section for section, with nothing of ours added", () => {
-    for (const slug of clientSlugs) {
+    for (const slug of policySlugs) {
       const source = clientPolicies[slug as keyof typeof clientPolicies];
       const page = legalPages[slug];
       expect(page.intro, slug).toBe(source.intro);
@@ -292,7 +270,7 @@ describe("the client's own policy documents (DEC-85)", () => {
   });
 
   it("keep each document's numbered sections in order, with text under every one", () => {
-    for (const slug of clientSlugs) {
+    for (const slug of policySlugs) {
       const headings = legalPages[slug].blocks.map((block) => block.heading);
       expect(
         headings.map((heading) => Number(heading.match(/^(\d+)\./)?.[1])),
@@ -331,5 +309,28 @@ describe("the client's own policy documents (DEC-85)", () => {
         slug,
       ).toBe(true);
     }
+  });
+});
+
+describe("About Us in the client's words (DEC-86)", () => {
+  it("is the client's page: its sections in order, their prices as a table, no notice of ours", () => {
+    const about = legalPages.about;
+    expect(about.clientText).toBe(true);
+    expect(about.blocks).toBe(clientAbout.blocks);
+    expect(about.blocks.map((block) => block.heading)).toEqual([
+      "GPAT practice that explains every answer",
+      "Why PharmQuest",
+      "What you get",
+      "How we prepare our questions",
+      "Start free, upgrade when you're ready",
+      "Our mission",
+      "Contact us",
+      "Important notice",
+    ]);
+    const text = textOf(about);
+    expect(text).toContain("founder@pharmquest.in");
+    expect(text).toContain("@pharmquest_india");
+    for (const price of ["₹349", "₹549", "₹749"]) expect(text).toContain(price);
+    expect(text).not.toMatch(/\[(client|to be provided)/i);
   });
 });

@@ -5,8 +5,16 @@ import { z } from "zod";
 // which referrals count. Pure, so the rules are tested; the database functions are given
 // the cap.
 
-// How many referrals count for one student: the first ten of their friends to buy a plan.
-export const REFERRAL_CAP = 10;
+// There is no limit on how many referrals count for one student (the owner removed the
+// limit of ten on 2026-12-16, DEC-86). The database function that marks a cashback still
+// takes a cap (migration 29), so it is given one no student can reach.
+export const REFERRAL_NO_CAP = 1_000_000;
+
+// The cashback the client pays for a referral, in rupees, by the plan the friend buys
+// (the owner, 2026-12-16, DEC-86). The platform pays nothing itself (DEC-83): this is
+// what the student is told, and the client pays it by hand. The three-month plan earns
+// no cashback.
+export const REFERRAL_CASHBACK = { sixMonths: 49, twelveMonths: 99 } as const;
 
 // The most rows the admin's page asks for.
 export const REFERRAL_LIST_LIMIT = 1000;
@@ -33,16 +41,15 @@ export const referralRowSchema = z.object({
 });
 export type ReferralRow = z.infer<typeof referralRowSchema>;
 
-// pending: joined, has not bought a plan. counts: among the referrer's first
-// REFERRAL_CAP to pay. over: paid, but after the cap was reached.
-export type ReferralState = "pending" | "counts" | "over";
+// pending: joined, has not bought a plan. counts: has a paid plan now.
+export type ReferralState = "pending" | "counts";
 
 export function referralState(row: {
   first_paid_at: string | null;
   paid_rank: number | null;
 }): ReferralState {
   if (row.first_paid_at === null || row.paid_rank === null) return "pending";
-  return row.paid_rank <= REFERRAL_CAP ? "counts" : "over";
+  return "counts";
 }
 
 export function referralStateText(row: {
@@ -51,8 +58,7 @@ export function referralStateText(row: {
 }): string {
   const state = referralState(row);
   if (state === "pending") return "Has not bought a plan yet";
-  if (state === "counts") return `Counts (${row.paid_rank} of ${REFERRAL_CAP})`;
-  return `Past the limit of ${REFERRAL_CAP}`;
+  return "Has bought a plan: counts";
 }
 
 export type ReferrerGroup = {

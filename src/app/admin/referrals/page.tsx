@@ -4,7 +4,6 @@ import { requireAdmin } from "@/lib/auth/require-user";
 import { formatDateIst } from "@/lib/format";
 import {
   groupByReferrer,
-  REFERRAL_CAP,
   REFERRAL_LIST_LIMIT,
   referralState,
   referralStateText,
@@ -16,8 +15,8 @@ import { setReferralCashback } from "./actions";
 export const metadata: Metadata = { title: "Referrals" };
 
 // Who joined with whose code (item 8, DEC-83). The cashback is paid by hand, outside the
-// platform; this page shows which referrals count (the friend has bought a plan, and is
-// among the first ten of that student to do so) and lets the admin mark each as paid.
+// platform; this page shows which referrals count (the friend has bought a plan) and
+// lets the admin mark each as paid.
 export default async function ReferralsPage() {
   await requireAdmin();
   const rows = await loadReferrals();
@@ -29,9 +28,8 @@ export default async function ReferralsPage() {
         <h1 className="text-2xl font-semibold">Referrals</h1>
         <p className="text-muted-foreground max-w-2xl text-sm">
           Students who joined with another student&apos;s referral code. A
-          referral counts when the new student has bought a plan, for the first{" "}
-          {REFERRAL_CAP} friends of each student. The cashback is paid by you,
-          outside the platform: mark it here when it is paid.
+          referral counts when the new student has bought a plan. The cashback
+          is paid by you, outside the platform: mark it here when it is paid.
         </p>
       </div>
 

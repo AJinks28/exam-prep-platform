@@ -29,7 +29,7 @@ function pageAt(path: (typeof PAGES)[number]["path"]) {
   return entry;
 }
 
-const TEMPLATE_PATHS: readonly string[] = ["/about", "/contact"];
+const TEMPLATE_PATHS: readonly string[] = ["/contact"];
 
 async function expectStaticPage(
   page: Page,
@@ -42,8 +42,8 @@ async function expectStaticPage(
     page.getByRole("heading", { level: 1, name: entry.name, exact: true }),
     label,
   ).toBeVisible();
-  // About Us and Contact Us are still template text and say so; the six policies are the
-  // client's own documents (DEC-85) and carry no notice.
+  // Contact Us is still template text and says so; the six policies and About Us are the
+  // client's own documents (DEC-85, DEC-86) and carry no notice.
   if (TEMPLATE_PATHS.includes(entry.path)) {
     await expect(page.getByRole("note"), label).toContainText(
       /template text.*not reviewed legal advice/i,

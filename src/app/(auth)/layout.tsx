@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { BrandLogo } from "@/components/brand-logo";
 
 // The frame of the sign-in pages: the form, with a way back to the homepage above it
 // (the owner's instruction of 2026-12-15, DEC-84).
@@ -12,6 +13,9 @@ export default function AuthLayout({ children }: LayoutProps<"/">) {
         >
           <span aria-hidden="true">&larr;&nbsp;</span>Back to the homepage
         </Link>
+        <div className="flex justify-center">
+          <BrandLogo size={56} />
+        </div>
         {children}
       </div>
     </main>

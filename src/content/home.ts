@@ -4,17 +4,66 @@
 // database.
 
 export const brand = {
-  name: "Exam Preparation Platform",
-  tagline: "MCQ practice and mock tests for exam preparation.",
+  // The client's name and line, as on their logo and brochure (DEC-86).
+  name: "PharmQuest",
+  tagline: "GPAT Exam Prep",
 };
 
 export const hero = {
   title: "Practice smarter. Walk into the exam ready.",
   subtitle:
     "Subject-wise MCQ practice, timed mock tests and clear explanations for every answer, all in one place.",
+  // One button: a second one led to the same place (the owner, 2026-12-15, DEC-86).
   primaryCta: "Start Preparing",
-  secondaryCta: "Buy Subscription",
 };
+
+// The slides beside the headline (DEC-86). The first is the client's offer, as the owner
+// gave it on 2026-12-16; the rest are the points of the client's own video, in its words.
+// The client's statements, not checked by us: DEC-86 lists what the platform does not
+// yet do (the ₹1 offer is not something that can be bought, and 34 papers are loaded,
+// not 39).
+export const heroSlides = [
+  {
+    eyebrow: "Offer",
+    title: "Get 50 questions for ₹1",
+    text: "Start your GPAT practice today.",
+  },
+  {
+    eyebrow: "Preparing for GPAT 2027?",
+    title: "Stop studying without a strategy!",
+    text: "Too many study materials, no consistent practice. PharmQuest brings it together.",
+  },
+  {
+    eyebrow: "Question bank",
+    title: "38,000+ MCQs for Practice",
+    text: "Plus the last 39 years of previous-year question papers.",
+  },
+  {
+    eyebrow: "Learn from every answer",
+    title: "Detailed Explanations",
+    text: "Every MCQ and every PYQ explained. Know why, not just what.",
+  },
+  {
+    eyebrow: "The real format",
+    title: "GPAT-Pattern Mock Tests",
+    text: "Practise the real format: 125 questions in 180 minutes.",
+  },
+  {
+    eyebrow: "Know where you stand",
+    title: "Performance Analysis",
+    text: "Track scores, accuracy, correct and incorrect answers.",
+  },
+  {
+    eyebrow: "Your way",
+    title: "Flexible Practice Modes",
+    text: "Subject-wise, topic-wise, mixed and full-length practice.",
+  },
+  {
+    eyebrow: "Plans for 3, 6 and 12 months",
+    title: "Quality GPAT preparation at student-friendly prices.",
+    text: "Your GPAT journey starts here. Practice. Analyse. Improve.",
+  },
+] as const;
 
 export const about = {
   title: "Everything you need to practice",

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { BrandLogo } from "@/components/brand-logo";
 import { MobileNav } from "@/components/marketing/mobile-nav";
 import { Button } from "@/components/ui/button";
 import { brand, navLinks } from "@/content/home";
@@ -7,18 +8,22 @@ type SiteHeaderProps = {
   user: { role: "student" | "admin" } | null;
 };
 
-// Brand placeholder (text wordmark) until the client supplies a logo (OQ-11).
+// The client's logo and the name (DEC-86).
 // On screens under 768 px the section links move into a menu button, which keeps the
 // header to one row at 360 px.
 export function SiteHeader({ user }: SiteHeaderProps) {
   return (
     <header className="bg-background/95 sticky top-0 z-40 border-b backdrop-blur">
-      <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-4 px-4">
+      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-2 px-4 sm:gap-4 md:px-6">
+        {/* The name gives way before the buttons do: at 320 px the logo, the name and
+            the three buttons are wider than the screen, so the name is cut short there
+            and never pushes the page sideways. */}
         <Link
           href="/"
-          className="text-sm leading-tight font-semibold sm:text-base"
+          className="inline-flex min-w-0 items-center gap-2.5 text-base leading-tight font-semibold sm:text-xl"
         >
-          {brand.name}
+          <BrandLogo size={40} className="size-8 sm:size-10" />
+          <span className="truncate">{brand.name}</span>
         </Link>
 
         <nav aria-label="Main" className="hidden items-center gap-6 md:flex">

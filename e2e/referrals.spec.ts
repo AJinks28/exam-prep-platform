@@ -136,8 +136,21 @@ test.describe("referrals", () => {
   });
 
   test("a student sees their own code, and how many friends joined and bought a plan", async () => {
+    // The code is on the Pricing & Referral page, and not on the dashboard (DEC-86).
     await page.goto("/dashboard");
+    await expect(page.locator("main")).not.toContainText(code);
+    await page.goto("/subscribe");
     const section = page.locator('section[aria-labelledby="referral"]');
+    await expect(
+      section.getByRole("heading", { name: "Refer a friend, get cashback" }),
+    ).toBeVisible();
+    // The client's offer, and no limit on it.
+    await expect(section).toContainText("₹99");
+    await expect(section).toContainText("₹49");
+    await expect(section).not.toContainText("up to 10");
+    await expect(
+      section.getByRole("button", { name: "Copy code" }),
+    ).toBeVisible();
     await expect(section).toContainText(code);
     await expect(section).toContainText(
       "Nobody has joined with your code yet.",
@@ -193,7 +206,9 @@ test.describe("referrals", () => {
 
     const paying = friendRow(adminPage, `E2E ${tag} paying`);
     const waiting = friendRow(adminPage, `E2E ${tag} waiting`);
-    await expect(paying).toContainText("Counts (1 of 10)");
+    // Every friend who has bought a plan counts: there is no limit (DEC-86).
+    await expect(paying).toContainText("Has bought a plan: counts");
+    await expect(adminPage.locator("main")).not.toContainText("of 10");
     await expect(paying).toContainText("First paid");
     await expect(waiting).toContainText("Has not bought a plan yet");
     // Only a referral that counts can be marked.

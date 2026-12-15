@@ -190,10 +190,23 @@ test.describe("previous year papers", () => {
       .getByRole("listitem")
       .filter({ hasText: paper.title });
     await expect(card).toHaveCount(1);
-    await expect(card).toContainText("Previous year paper");
-    await expect(card).toContainText("6 min");
-    await expect(card).toContainText(`${PAPER_SIZE} questions`);
-    // A paper is not called a chapter test, and an ordinary test is not on this page.
+    // A tile is the paper's name and nothing else (DEC-86): every tile here is a paper,
+    // and the length and time are on the paper's own page.
+    await expect(card).not.toContainText("Previous year paper");
+    await expect(card).not.toContainText("min");
+    await expect(card).not.toContainText("questions");
+    // The whole tile is the link to the paper's page, named by the paper. It is square,
+    // and "Start" shows when the pointer is over it.
+    const tile = card.getByRole("link", { name: paper.title, exact: true });
+    await expect(tile).toHaveAttribute("href", `/tests/${paper.id}`);
+    const box = await tile.boundingBox();
+    if (!box) throw new Error("the tile is not on the page");
+    expect(Math.abs(box.width - box.height)).toBeLessThanOrEqual(1);
+    const start = tile.getByText("Start", { exact: true });
+    await expect(start).toHaveCSS("opacity", "0");
+    await tile.hover();
+    await expect(start).toHaveCSS("opacity", "1");
+    // An ordinary test is not on this page.
     await expect(card).not.toContainText("Chapter test");
     await expect(page.locator("main")).not.toContainText(ordinaryTest.title);
 

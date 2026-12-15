@@ -22,10 +22,10 @@ const poppins = Poppins({
 
 export const metadata: Metadata = {
   title: {
-    default: "Exam Preparation Platform",
-    template: "%s | Exam Preparation Platform",
+    default: "PharmQuest",
+    template: "%s | PharmQuest",
   },
-  description: "MCQ practice and mock tests for exam preparation.",
+  description: "GPAT practice that explains every answer.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

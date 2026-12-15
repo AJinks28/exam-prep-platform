@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   groupByReferrer,
   normalizeReferralCode,
-  REFERRAL_CAP,
+  REFERRAL_NO_CAP,
+  REFERRAL_CASHBACK,
   referralRowSchema,
   referralState,
   referralStateText,
@@ -49,13 +50,12 @@ describe("referralState", () => {
     expect(referralStateText(row())).toBe("Has not bought a plan yet");
   });
 
-  it("counts the first ten to pay, and no more", () => {
-    expect(REFERRAL_CAP).toBe(10);
+  it("counts every friend who has paid: there is no limit (DEC-86)", () => {
     expect(referralState(paid(1))).toBe("counts");
-    expect(referralState(paid(10))).toBe("counts");
-    expect(referralState(paid(11))).toBe("over");
-    expect(referralStateText(paid(3))).toBe("Counts (3 of 10)");
-    expect(referralStateText(paid(11))).toBe("Past the limit of 10");
+    expect(referralState(paid(11))).toBe("counts");
+    expect(referralState(paid(500))).toBe("counts");
+    expect(referralStateText(paid(3))).toBe("Has bought a plan: counts");
+    expect(REFERRAL_NO_CAP).toBeGreaterThan(100_000);
   });
 
   it("does not count a row that has a payment date and no place", () => {
@@ -77,9 +77,9 @@ describe("groupByReferrer", () => {
     const groups = groupByReferrer(rows);
     expect(groups.map((g) => g.referrer.name)).toEqual(["Asha", "Bela"]);
     expect(groups[0].students).toHaveLength(4);
-    // The one past the cap is not counted, even with its cashback marked.
-    expect(groups[0].counted).toBe(2);
-    expect(groups[0].settled).toBe(1);
+    // Every friend who has paid counts, however many there are (DEC-86).
+    expect(groups[0].counted).toBe(3);
+    expect(groups[0].settled).toBe(2);
     expect(groups[1]).toMatchObject({ counted: 0, settled: 0 });
     expect(groups[1].referrer.code).toBe("ZZ99YY88");
   });
@@ -108,6 +108,12 @@ describe("referralRowSchema", () => {
       referralRowSchema.safeParse({ ...row(), referrer_code: undefined })
         .success,
     ).toBe(false);
+  });
+});
+
+describe("REFERRAL_CASHBACK", () => {
+  it("is the client's offer: 49 for the six-month plan and 99 for the twelve-month plan", () => {
+    expect(REFERRAL_CASHBACK).toEqual({ sixMonths: 49, twelveMonths: 99 });
   });
 });
 

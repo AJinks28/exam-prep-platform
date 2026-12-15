@@ -683,3 +683,15 @@ No migration. On the branch `feat/revision-round-final`.
 | Browser (53 tests of six specs, a production build) | `static-pages`: every footer link as a visitor, a student and an admin; the two template pages show the notice and the six policies do not and name the client's address; the refund page's sections, sub-headings and table; no sideways scroll at phone widths. `phone`, `practice`, `results`, `home`, `subscribe` with the new colours and font | Pass |
 | Colour contrast (computed) | Text on cream 12.6:1, muted text on cream 6.2:1 and on white 6.9:1, white on green 9.4:1, green on amber 4.6:1 | Pass |
 | Not verified | The look by eye on every page, on a phone and in Safari; the amber card with the real plans (the development project has placeholder plans); headings on every admin page; the whole browser suite | Open |
+
+## The owner's second round, the brand and the plans (DEC-86, 2026-12-16)
+
+No migration. On the branch `feat/revision-round-final`.
+
+| Area | What was checked | Result |
+|---|---|---|
+| Static checks | Typecheck, lint, format check, build; 767 unit tests (the best value plan, the referral rules without a limit, About Us as the client's page, the cashback amounts) | Pass |
+| Browser, by spec (a production build) | `home` (one button; Start Preparing to the dashboard for a student and the plans' buttons to the pricing page; the sections in their new order; no sideways scroll from 320 px), `navigation`, `papers` (a tile is square, is the link, shows Start on hover), `phone`, `subscribe`, `referrals` (the card's heading, amounts and Copy code; no limit), `static-pages` (About Us without the template notice), `test-engine`, `practice`, `results`, `own-tests`: 59 of 59 twice on the builds before the carousel, then the six specs named in section 1 on the last build | Pass |
+| By screenshot | The logo in the header and on the login page; the header on one row at 1440 px; the test screen (the panel of numbers, the card, the clock); the tiles of papers with Start on hover; the pricing page with the amber best value card; the carousel at 1440 px and at 360 px (no sideways scroll measured) | Seen |
+| Defects found on the way | The logo and the long placeholder name pushed the public header 18 px off a 320 px screen (the name is cut short now, and is shorter); a throwaway post of a browser spec was on the homepage while the owner looked (it is deleted by its spec) | Fixed |
+| Not verified | The referral card by screenshot; the carousel's automatic movement and its pause by a spec; the Copy code button in a browser that refuses the clipboard; the wide test screen between 768 and 1024 px; Safari; the whole browser suite in one run; the seven specs not named above (admin, auth, device lock, blog, security headers, payments, gating) since the last full run | Open |

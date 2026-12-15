@@ -14,9 +14,9 @@ export type ListedTest = {
   chapters: { name: string } | null;
 };
 
-// One list of tests to start, used by the Tests page and by the Previous Year Papers
-// page (DEC-81, DEC-84). A paper's line says what it is, not its chapter, which is the
-// paper's own name again.
+// The list of tests to start, on the Tests page (the previous year papers have their own
+// page of tiles, paper-grid.tsx). Should a paper reach this list, its line says what it
+// is, not its chapter, which is the paper's own name again.
 export function TestList({ tests }: { tests: readonly ListedTest[] }) {
   return (
     <ul className="space-y-3">
@@ -24,7 +24,7 @@ export function TestList({ tests }: { tests: readonly ListedTest[] }) {
         const paper = isPaper(test);
         return (
           <li key={test.id} className="space-y-2 rounded-lg border p-4">
-            <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="min-w-0 space-y-1">
                 <Link
                   href={`/tests/${test.id}`}
@@ -49,8 +49,15 @@ export function TestList({ tests }: { tests: readonly ListedTest[] }) {
                   <span>{test.question_count} questions</span>
                 </p>
               </div>
-              <Button asChild variant="outline" className="max-md:h-11">
-                <Link href={`/tests/${test.id}`}>Details</Link>
+              {/* "Start" leads to the test's own page, which says its length, time and
+                  marks; the clock starts only from the button there (DEC-86). */}
+              <Button asChild className="max-md:h-11">
+                <Link
+                  href={`/tests/${test.id}`}
+                  aria-label={`Start ${test.title}`}
+                >
+                  Start
+                </Link>
               </Button>
             </div>
           </li>
