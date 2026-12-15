@@ -3901,6 +3901,249 @@ begin
     n := n + 1;
   end;
 
+  -- ===== A student's own test (migration 27, DEC-82) =====
+  -- start_own_test makes a test that belongs to one student and starts it, all or nothing:
+  -- the plan, the scope, the daily limit; the test is the owner's alone and is taken once.
+  declare
+    ot_tag text := replace(gen_random_uuid()::text, '-', '');
+    ot_s uuid := gen_random_uuid();
+    ot_s2 uuid := gen_random_uuid();          -- another subject, for a chapter that does not belong
+    ot_c uuid := gen_random_uuid();           -- six easy questions
+    ot_c2 uuid := gen_random_uuid();          -- two hard questions
+    ot_c_other uuid := gen_random_uuid();     -- a chapter of the other subject
+    ot_py uuid;                               -- the previous-year subject
+    ot_u1 uuid := gen_random_uuid();
+    ot_u2 uuid := gen_random_uuid();
+    ot_u3 uuid := gen_random_uuid();          -- no plan
+    ot_pay uuid;
+    ot_att uuid;
+    ot_test uuid;
+    ot_first uuid;                            -- u1's first own test
+    ot_row public.tests%rowtype;
+    ot_n bigint;
+    ot_code text;
+    ot_state text;
+    ot_stats jsonb;
+    ot_opts jsonb := '[{"key":"A","text":"one"},{"key":"B","text":"two"}]'::jsonb;
+    ot_sig text := 'public.start_own_test(uuid, text, uuid, uuid, public.difficulty, integer, integer, integer)';
+  begin
+    if has_function_privilege('authenticated', ot_sig, 'execute') or has_function_privilege('anon', ot_sig, 'execute') then
+      raise exception 'FAIL: start_own_test is executable by signed-in or anonymous users';
+    end if;
+    if not has_function_privilege('service_role', ot_sig, 'execute') then
+      raise exception 'FAIL: service_role cannot execute start_own_test';
+    end if;
+    n := n + 2;
+
+    -- Fixtures.
+    insert into public.subjects (id, name, slug) values
+      (ot_s, 'RLS own ' || ot_tag, 'rls-own-' || ot_tag), (ot_s2, 'RLS own two ' || ot_tag, 'rls-own-two-' || ot_tag);
+    insert into public.chapters (id, subject_id, name) values
+      (ot_c, ot_s, 'RLS own A ' || ot_tag), (ot_c2, ot_s, 'RLS own B ' || ot_tag), (ot_c_other, ot_s2, 'RLS own C ' || ot_tag);
+    with made as (
+      insert into public.questions (subject_id, chapter_id, stem, options, difficulty, status)
+      select ot_s, case when g <= 6 then ot_c else ot_c2 end, 'RLS own q' || g || ' ' || ot_tag, ot_opts,
+             (case when g <= 6 then 'easy' else 'hard' end)::public.difficulty, 'published'
+      from generate_series(1, 8) g
+      returning id
+    )
+    insert into public.question_solutions (question_id, correct_option, explanation) select id, 'A', 'because' from made;
+    insert into auth.users (id, email, raw_user_meta_data) values
+      (ot_u1, 'rls-ot1-' || ot_tag || '@example.test', jsonb_build_object('full_name', 'Own S1', 'mobile', '+919400000041')),
+      (ot_u2, 'rls-ot2-' || ot_tag || '@example.test', jsonb_build_object('full_name', 'Own S2', 'mobile', '+919400000042')),
+      (ot_u3, 'rls-ot3-' || ot_tag || '@example.test', jsonb_build_object('full_name', 'Own S3', 'mobile', '+919400000043'));
+    insert into public.payments (user_id, plan_id, razorpay_order_id, razorpay_payment_id, amount_paise, status, paid_at)
+      values (ot_u1, p, 'order_ot_1_' || ot_tag, 'pay_ot_1_' || ot_tag, 500, 'paid', now()) returning id into ot_pay;
+    insert into public.subscriptions (user_id, plan_id, payment_id, status, starts_at, ends_at)
+      values (ot_u1, p, ot_pay, 'active', now() - interval '1 day', now() + interval '20 days');
+    insert into public.payments (user_id, plan_id, razorpay_order_id, razorpay_payment_id, amount_paise, status, paid_at)
+      values (ot_u2, p, 'order_ot_2_' || ot_tag, 'pay_ot_2_' || ot_tag, 500, 'paid', now()) returning id into ot_pay;
+    insert into public.subscriptions (user_id, plan_id, payment_id, status, starts_at, ends_at)
+      values (ot_u2, p, ot_pay, 'active', now() - interval '1 day', now() + interval '20 days');
+    -- An own test of u2 that was never started (the function always starts the test it
+    -- makes; this row stands for one made another way). Older than a day: not in a count.
+    ot_test := gen_random_uuid();
+    insert into public.tests (id, title, test_type, subject_id, duration_minutes, question_count, is_published, owner_id, created_at)
+      values (ot_test, 'RLS own bare ' || ot_tag, 'subject', ot_s, 9, 4, true, ot_u2, now() - interval '30 hours');
+    select id into ot_py from public.subjects where is_previous_year;
+    if ot_py is null then raise exception 'FAIL: the papers block left no previous-year subject for this block'; end if;
+
+    -- A signed-in student cannot call it.
+    perform set_config('request.jwt.claims', json_build_object('sub', ot_u1::text, 'role', 'authenticated')::text, true);
+    set local role authenticated;
+    ok := false;
+    begin
+      perform public.start_own_test(ot_u1, 'x', ot_s, null, null, 4, 9, 2);
+    exception when insufficient_privilege then ok := true;
+    end;
+    -- Nor make a test of their own by writing the row.
+    ot_code := null;
+    begin
+      insert into public.tests (title, test_type, subject_id, duration_minutes, question_count, is_published, owner_id)
+        values ('RLS own forged ' || ot_tag, 'subject', ot_s, 9, 4, true, ot_u1);
+    exception when others then get stacked diagnostics ot_code = returned_sqlstate;
+    end;
+    reset role;
+    if not ok then raise exception 'FAIL: a student can call start_own_test'; end if;
+    if ot_code is distinct from '42501' then
+      raise exception 'FAIL: a student can insert a test row of their own (got %)', coalesce(ot_code, 'no error');
+    end if;
+    n := n + 2;
+
+    perform set_config('request.jwt.claims', '{"role":"service_role"}', true);
+    set local role service_role;
+
+    -- A subject test of the student's own: the row and its one attempt.
+    ot_att := public.start_own_test(ot_u1, '  My test: RLS own  ', ot_s, null, null, 4, 9, 2);
+    select t.* into ot_row from public.tests t join public.attempts a on a.test_id = t.id where a.id = ot_att;
+    ot_first := ot_row.id;
+    if ot_row.owner_id is distinct from ot_u1 or ot_row.created_by is distinct from ot_u1 or ot_row.title <> 'My test: RLS own'
+       or ot_row.test_type::text <> 'subject' or ot_row.subject_id <> ot_s or ot_row.chapter_id is not null
+       or ot_row.question_count <> 4 or ot_row.duration_minutes <> 9 or not ot_row.is_published or ot_row.difficulty is not null then
+      raise exception 'FAIL: the own test row is not what was asked for: %', to_jsonb(ot_row);
+    end if;
+    if (select count(*) from public.attempt_questions aq join public.questions q on q.id = aq.question_id
+        where aq.attempt_id = ot_att and q.subject_id = ot_s) <> 4
+       or (select count(*) from public.attempt_questions where attempt_id = ot_att) <> 4
+       or (select user_id from public.attempts where id = ot_att) <> ot_u1
+       or (select round(extract(epoch from (deadline_at - started_at))) from public.attempts where id = ot_att) <> 540 then
+      raise exception 'FAIL: the own test attempt is not 4 questions of the subject, 9 minutes, the student''s';
+    end if;
+    n := n + 2;
+
+    -- While it runs, another own test is refused (one test at a time) and leaves no row.
+    ot_code := null;
+    begin
+      perform public.start_own_test(ot_u1, 'My test: second', ot_s, null, null, 4, 9, 2);
+    exception when others then get stacked diagnostics ot_code = returned_sqlstate;
+    end;
+    if ot_code is distinct from '23505' or (select count(*) from public.tests where owner_id = ot_u1) <> 1 then
+      raise exception 'FAIL: a second own test while one runs was not refused cleanly (got %)', coalesce(ot_code, 'an attempt');
+    end if;
+    n := n + 1;
+    reset role;
+    update public.attempts set status = 'submitted', submitted_at = now() where id = ot_att;
+
+    -- The owner's alone: another student does not see it and cannot start it; the owner
+    -- sees it; a visitor sees nothing; an admin sees it.
+    perform set_config('request.jwt.claims', json_build_object('sub', ot_u2::text, 'role', 'authenticated')::text, true);
+    set local role authenticated;
+    select count(*) into ot_n from public.tests where id = ot_first;
+    reset role;
+    if ot_n <> 0 then raise exception 'FAIL: a student can read another student''s own test'; end if;
+    perform set_config('request.jwt.claims', json_build_object('sub', ot_u1::text, 'role', 'authenticated')::text, true);
+    set local role authenticated;
+    select count(*) into ot_n from public.tests where id = ot_first;
+    reset role;
+    if ot_n <> 1 then raise exception 'FAIL: a student cannot read their own test'; end if;
+    perform set_config('request.jwt.claims', json_build_object('sub', adm::text, 'role', 'authenticated')::text, true);
+    set local role authenticated;
+    select count(*) into ot_n from public.tests where id = ot_first;
+    reset role;
+    if ot_n <> 1 then raise exception 'FAIL: an admin cannot read a student''s own test'; end if;
+    n := n + 3;
+
+    perform set_config('request.jwt.claims', '{"role":"service_role"}', true);
+    set local role service_role;
+    -- Another student cannot start it, and the owner cannot start it a second time; nor
+    -- can another student start an own test that nobody has taken yet.
+    foreach ot_state in array array['another student', 'the owner again', 'another student before its owner'] loop
+      ot_code := null;
+      begin
+        if ot_state = 'another student before its owner' then
+          perform public.start_test_attempt(ot_u1, ot_test);
+        else
+          perform public.start_test_attempt(case when ot_state = 'another student' then ot_u2 else ot_u1 end, ot_first);
+        end if;
+      exception when others then get stacked diagnostics ot_code = returned_sqlstate;
+      end;
+      if ot_code is distinct from 'P0002' then
+        raise exception 'FAIL: an own test was started by % (got %)', ot_state, coalesce(ot_code, 'an attempt');
+      end if;
+    end loop;
+    n := n + 3;
+
+    -- A chapter test with a difficulty: the chapter implies its subject.
+    ot_att := public.start_own_test(ot_u1, 'My test: chapter', null, ot_c2, 'hard', 2, 9, 2);
+    select t.* into ot_row from public.tests t join public.attempts a on a.test_id = t.id where a.id = ot_att;
+    if ot_row.test_type::text <> 'chapter' or ot_row.subject_id <> ot_s or ot_row.chapter_id <> ot_c2 or ot_row.difficulty::text <> 'hard'
+       or (select count(*) from public.attempt_questions aq join public.questions q on q.id = aq.question_id
+           where aq.attempt_id = ot_att and q.chapter_id = ot_c2 and q.difficulty = 'hard') <> 2 then
+      raise exception 'FAIL: the own chapter test is not two hard questions of its chapter: %', to_jsonb(ot_row);
+    end if;
+    n := n + 1;
+    reset role;
+    update public.attempts set status = 'submitted', submitted_at = now() where id = ot_att;
+
+    perform set_config('request.jwt.claims', '{"role":"service_role"}', true);
+    set local role service_role;
+    -- The limit (2 here): the third in 24 hours is refused and leaves no row.
+    ot_code := null;
+    begin
+      perform public.start_own_test(ot_u1, 'My test: third', ot_s, null, null, 4, 9, 2);
+    exception when others then get stacked diagnostics ot_code = returned_sqlstate;
+    end;
+    if ot_code is distinct from 'OT001' or (select count(*) from public.tests where owner_id = ot_u1) <> 2 then
+      raise exception 'FAIL: the third own test in a day was not refused with OT001 (got %)', coalesce(ot_code, 'an attempt');
+    end if;
+    -- Another student has their own count.
+    ot_att := public.start_own_test(ot_u2, 'My test: other', ot_s, null, null, 4, 9, 2);
+    n := n + 2;
+    reset role;
+    update public.attempts set status = 'submitted', submitted_at = now() where id = ot_att;
+    -- A test made more than 24 hours ago no longer counts.
+    update public.tests set created_at = now() - interval '25 hours' where id = ot_first;
+
+    perform set_config('request.jwt.claims', '{"role":"service_role"}', true);
+    set local role service_role;
+    -- Too few questions (the subject has 8, the test asks for 9): refused, nothing kept,
+    -- and it did not use up the place the old test freed.
+    ot_code := null;
+    begin
+      perform public.start_own_test(ot_u1, 'My test: too big', ot_s, null, null, 9, 9, 2);
+    exception when others then get stacked diagnostics ot_code = returned_sqlstate;
+    end;
+    if ot_code is distinct from 'P0001' or (select count(*) from public.tests where owner_id = ot_u1) <> 2 then
+      raise exception 'FAIL: an own test that cannot be filled was not refused cleanly (got %)', coalesce(ot_code, 'an attempt');
+    end if;
+    ot_att := public.start_own_test(ot_u1, 'My test: after a day', ot_s, null, null, 4, 9, 2);
+    n := n + 2;
+
+    -- Refusals of the choices and the caller.
+    foreach ot_state in array array['no plan', 'chapter of another subject', 'unknown chapter', 'unknown subject',
+                                    'previous-year subject', 'no length', 'no time', 'no limit', 'empty title'] loop
+      ot_code := null;
+      begin
+        case ot_state
+          when 'no plan' then perform public.start_own_test(ot_u3, 'x', ot_s, null, null, 4, 9, 2);
+          when 'chapter of another subject' then perform public.start_own_test(ot_u2, 'x', ot_s, ot_c_other, null, 4, 9, 9);
+          when 'unknown chapter' then perform public.start_own_test(ot_u2, 'x', null, gen_random_uuid(), null, 4, 9, 9);
+          when 'unknown subject' then perform public.start_own_test(ot_u2, 'x', gen_random_uuid(), null, null, 4, 9, 9);
+          when 'previous-year subject' then perform public.start_own_test(ot_u2, 'x', ot_py, null, null, 1, 9, 9);
+          when 'no length' then perform public.start_own_test(ot_u2, 'x', ot_s, null, null, 0, 9, 9);
+          when 'no time' then perform public.start_own_test(ot_u2, 'x', ot_s, null, null, 4, 0, 9);
+          when 'no limit' then perform public.start_own_test(ot_u2, 'x', ot_s, null, null, 4, 9, 0);
+          else perform public.start_own_test(ot_u2, '   ', ot_s, null, null, 4, 9, 9);
+        end case;
+      exception when others then get stacked diagnostics ot_code = returned_sqlstate;
+      end;
+      if ot_code is distinct from (case ot_state when 'no plan' then '42501' when 'unknown chapter' then 'P0002'
+                                                 when 'unknown subject' then 'P0002' else '22023' end) then
+        raise exception 'FAIL: an own test with % was not refused as expected (got %)', ot_state, coalesce(ot_code, 'an attempt');
+      end if;
+    end loop;
+    n := n + 9;
+
+    -- The admin overview lists the admin's tests, not the students' own.
+    ot_stats := public.admin_dashboard_stats();
+    reset role;
+    if exists (select 1 from jsonb_array_elements(ot_stats->'tests') el
+               where (el->>'id')::uuid in (select id from public.tests where owner_id is not null)) then
+      raise exception 'FAIL: the admin overview lists a student''s own test';
+    end if;
+    n := n + 1;
+  end;
+
   raise exception 'PASS: % RLS checks passed (transaction rolled back, no data kept)', n;
 end;
 $$;

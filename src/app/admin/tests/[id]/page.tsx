@@ -25,6 +25,8 @@ export default async function EditTestPage(
       "id, title, description, test_type, subject_id, chapter_id, duration_minutes, question_count, difficulty, is_published, subjects(is_previous_year)",
     )
     .eq("id", parsedId.data)
+    // A student's own test is not the admin's to edit (DEC-82).
+    .is("owner_id", null)
     .maybeSingle();
   if (error) throw new Error(`test lookup failed: ${error.code}`);
   if (!test) notFound();

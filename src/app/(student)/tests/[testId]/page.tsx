@@ -30,6 +30,9 @@ export default async function TestDetailsPage(
     .eq("id", parsedId.data)
     // RLS hides unpublished tests from students, not from an admin.
     .eq("is_published", true)
+    // A student's own test is made and started in one step and taken once (DEC-82):
+    // it has no page to start it from again.
+    .is("owner_id", null)
     .maybeSingle();
   if (error) throw new Error(`test lookup failed: ${error.code}`);
   if (!test) notFound();

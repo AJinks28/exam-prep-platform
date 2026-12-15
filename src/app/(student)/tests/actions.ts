@@ -3,10 +3,24 @@
 import { redirect } from "next/navigation";
 import type { ActionResult } from "@/lib/action-result";
 import { fail } from "@/lib/admin/results";
+import { countMatchingQuestions } from "@/lib/admin/test-matching";
 import { requireUser } from "@/lib/auth/require-user";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { createClient } from "@/lib/supabase/server";
 import { finaliseExpiredAttempts } from "@/lib/tests/finalise";
-import { saveAnswerSchema, submitTestSchema } from "@/lib/validation/attempts";
+import { GPAT } from "@/lib/tests/gpat";
+import {
+  OWN_TEST_DAILY_LIMIT,
+  ownTestsLeftText,
+  ownTestTitle,
+  tooFewQuestionsMessage,
+} from "@/lib/tests/own";
+import { readFields } from "@/lib/validation/auth";
+import {
+  ownTestSchema,
+  saveAnswerSchema,
+  submitTestSchema,
+} from "@/lib/validation/attempts";
 import { idSchema } from "@/lib/validation/catalog";
 
 // Students cannot write attempts or read the answer key, so these actions use the
@@ -45,14 +59,111 @@ export async function startTest(testId: string): Promise<ActionResult<never>> {
     }
     // one_active_test_attempt: one test at a time.
     if (error.code === "23505") {
-      return {
-        ok: false,
-        code: "in_progress",
-        error:
-          "You already have a test in progress. Finish it before starting another.",
-      };
+      return { ok: false, code: "in_progress", error: IN_PROGRESS };
     }
     return fail("test-start", error);
+  }
+
+  redirect(`/attempts/${data}`);
+}
+
+const IN_PROGRESS =
+  "You already have a test in progress. Finish it before starting another.";
+const BAD_CHOICE =
+  "That subject or chapter cannot be used. Choose again and try once more.";
+
+// A student's own test (DEC-82): makes the test and its one attempt and goes to it;
+// only returns when something is wrong. The names in the title are read with the
+// student's own client, so a subject or chapter the student cannot see is refused here;
+// the database function checks the scope, the plan and the daily limit again.
+export async function startOwnTest(
+  formData: FormData,
+): Promise<ActionResult<never>> {
+  const user = await requireUser();
+  const parsed = ownTestSchema.safeParse(
+    readFields(formData, ["subjectId", "chapterId", "difficulty"]),
+  );
+  if (!parsed.success) return { ok: false, error: BAD_CHOICE };
+  const { subjectId, chapterId, difficulty } = parsed.data;
+  // A chapter is chosen inside a subject on the form.
+  if (chapterId && !subjectId) return { ok: false, error: BAD_CHOICE };
+
+  const supabase = await createClient();
+  let subjectName: string | null = null;
+  let chapterName: string | null = null;
+  if (subjectId) {
+    const { data, error } = await supabase
+      .from("subjects")
+      .select("name")
+      .eq("id", subjectId)
+      .eq("is_previous_year", false)
+      .maybeSingle();
+    if (error) return fail("own-test-subject", error);
+    if (!data) return { ok: false, error: BAD_CHOICE };
+    subjectName = data.name;
+  }
+  if (chapterId && subjectId) {
+    const { data, error } = await supabase
+      .from("chapters")
+      .select("name")
+      .eq("id", chapterId)
+      .eq("subject_id", subjectId)
+      .maybeSingle();
+    if (error) return fail("own-test-chapter", error);
+    if (!data) return { ok: false, error: BAD_CHOICE };
+    chapterName = data.name;
+  }
+
+  const admin = createAdminClient();
+  const { data, error } = await admin.rpc("start_own_test", {
+    p_user_id: user.id,
+    p_title: ownTestTitle({
+      subjectName,
+      chapterName,
+      difficulty: difficulty ?? null,
+    }),
+    // The function takes null for "not chosen"; the generated types do not say so.
+    p_subject_id: (subjectId ?? null) as string,
+    p_chapter_id: (chapterId ?? null) as string,
+    p_difficulty: (difficulty ?? null) as NonNullable<typeof difficulty>,
+    p_question_count: GPAT.questionCount,
+    p_minutes: GPAT.durationMinutes,
+    p_daily_limit: OWN_TEST_DAILY_LIMIT,
+  });
+
+  if (error) {
+    if (error.code === "42501") return { ok: false, error: NO_SUBSCRIPTION };
+    if (error.code === "OT001") {
+      return { ok: false, error: ownTestsLeftText(OWN_TEST_DAILY_LIMIT) };
+    }
+    if (error.code === "23505") {
+      return { ok: false, code: "in_progress", error: IN_PROGRESS };
+    }
+    if (error.code === "P0002" || error.code === "22023") {
+      return { ok: false, error: BAD_CHOICE };
+    }
+    // Too few questions match: say how many, so the student knows how far off it is.
+    if (error.code === "P0001") {
+      try {
+        const matching = await countMatchingQuestions(admin, {
+          testType: chapterId ? "chapter" : subjectId ? "subject" : "mock",
+          subjectId: subjectId ?? null,
+          chapterId: chapterId ?? null,
+          difficulty: difficulty ?? null,
+        });
+        return {
+          ok: false,
+          error: tooFewQuestionsMessage(matching ?? 0, GPAT.questionCount),
+        };
+      } catch (countError) {
+        console.error("[action:own-test-count]", (countError as Error).message);
+        return {
+          ok: false,
+          error: `Too few questions match these choices: a test needs ${GPAT.questionCount}. Choose a wider subject, all chapters or any difficulty.`,
+        };
+      }
+    }
+    return fail("own-test-start", error);
   }
 
   redirect(`/attempts/${data}`);

@@ -1,5 +1,17 @@
 import { z } from "zod";
-import { optionKeys } from "@/lib/validation/questions";
+import { difficulties, optionKeys } from "@/lib/validation/questions";
+
+// An empty form field means "not chosen".
+const emptyToUndefined = (value: unknown) =>
+  typeof value === "string" && value.trim() === "" ? undefined : value;
+
+// The form of a student's own test (DEC-82): a subject, a chapter or neither, and an
+// optional difficulty. The length and the time are the pattern's, never the form's.
+export const ownTestSchema = z.object({
+  subjectId: z.preprocess(emptyToUndefined, z.uuid().optional()),
+  chapterId: z.preprocess(emptyToUndefined, z.uuid().optional()),
+  difficulty: z.preprocess(emptyToUndefined, z.enum(difficulties).optional()),
+});
 
 // A null selection clears the answer (the student un-chooses it).
 const selection = z.enum(optionKeys).nullable();

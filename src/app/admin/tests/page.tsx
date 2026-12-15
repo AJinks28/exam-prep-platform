@@ -24,6 +24,8 @@ export default async function TestsPage() {
       "id, title, test_type, subject_id, chapter_id, difficulty, duration_minutes, question_count, is_published, subjects(name, is_previous_year), chapters(name)",
       { count: "exact" },
     )
+    // Not the students' own tests (DEC-82): they are not the admin's to publish or edit.
+    .is("owner_id", null)
     .order("updated_at", { ascending: false })
     .order("id")
     .limit(LIST_LIMIT);

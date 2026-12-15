@@ -121,6 +121,8 @@ async function save(formData: FormData, id: string | null): Promise<Result> {
       .from("tests")
       .update(row)
       .eq("id", id)
+      // Never a student's own test (DEC-82).
+      .is("owner_id", null)
       .select("id");
     if (error) return saveFailure("test-update", error);
     if (data.length === 0) return { ok: false, error: "Test not found." };
@@ -192,6 +194,7 @@ export async function setTestPublished(
       .from("tests")
       .select("test_type, subject_id, chapter_id, difficulty, question_count")
       .eq("id", fields.data.id)
+      .is("owner_id", null)
       .maybeSingle();
     if (error) return fail("test-publish", error);
     if (!test) return { ok: false, error: "Test not found." };
@@ -213,6 +216,7 @@ export async function setTestPublished(
     .from("tests")
     .update({ is_published: fields.data.publish })
     .eq("id", fields.data.id)
+    .is("owner_id", null)
     .select("id");
   if (error) return fail("test-publish", error);
   if (data.length === 0) return { ok: false, error: "Test not found." };

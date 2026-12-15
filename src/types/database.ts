@@ -770,6 +770,7 @@ export type Database = {
           duration_minutes: number;
           id: string;
           is_published: boolean;
+          owner_id: string | null;
           question_count: number;
           subject_id: string | null;
           test_type: Database["public"]["Enums"]["test_type"];
@@ -786,6 +787,7 @@ export type Database = {
           duration_minutes: number;
           id?: string;
           is_published?: boolean;
+          owner_id?: string | null;
           question_count: number;
           subject_id?: string | null;
           test_type: Database["public"]["Enums"]["test_type"];
@@ -801,6 +803,7 @@ export type Database = {
           duration_minutes?: number;
           id?: string;
           is_published?: boolean;
+          owner_id?: string | null;
           question_count?: number;
           subject_id?: string | null;
           test_type?: Database["public"]["Enums"]["test_type"];
@@ -818,6 +821,13 @@ export type Database = {
           {
             foreignKeyName: "tests_created_by_fkey";
             columns: ["created_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "tests_owner_id_fkey";
+            columns: ["owner_id"];
             isOneToOne: false;
             referencedRelation: "profiles";
             referencedColumns: ["id"];
@@ -1001,6 +1011,19 @@ export type Database = {
           p_marked: boolean;
           p_question_id: string;
           p_selected: string;
+          p_user_id: string;
+        };
+        Returns: string;
+      };
+      start_own_test: {
+        Args: {
+          p_chapter_id: string;
+          p_daily_limit: number;
+          p_difficulty: Database["public"]["Enums"]["difficulty"];
+          p_minutes: number;
+          p_question_count: number;
+          p_subject_id: string;
+          p_title: string;
           p_user_id: string;
         };
         Returns: string;
