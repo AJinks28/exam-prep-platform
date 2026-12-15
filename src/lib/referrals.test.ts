@@ -90,7 +90,9 @@ describe("groupByReferrer", () => {
       "3 joined, 2 count, 1 cashback paid, 1 to pay",
     );
     const [settled] = groupByReferrer([paid(1, true)]);
-    expect(referrerSummary(settled)).toBe("1 joined, 1 counts, 1 cashback paid");
+    expect(referrerSummary(settled)).toBe(
+      "1 joined, 1 counts, 1 cashback paid",
+    );
     const [none] = groupByReferrer([row()]);
     expect(referrerSummary(none)).toBe("1 joined, 0 count, 0 cashbacks paid");
   });

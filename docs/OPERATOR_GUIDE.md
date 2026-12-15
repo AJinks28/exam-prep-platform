@@ -2,7 +2,7 @@
 
 This guide is for the person who runs the platform day to day. You do not need to write code. Everything here is done in the admin console, in your web browser.
 
-The menu on the left of the console has eight entries: Overview, Subjects, Questions, Tests, Students, Subscriptions, Reports and Blogs. On a phone, the menu opens from the button at the top left.
+The menu on the left of the console has nine entries: Overview, Subjects, Questions, Tests, Students, Subscriptions, Referrals, Reports and Blogs. On a phone, the menu opens from the button at the top left.
 
 ## 1. Signing in, and how the first admin is made
 
@@ -185,6 +185,20 @@ Open Subscriptions. It lists every plan a student has, with the latest end date 
 Each row shows the student's name and email, the plan name, the start and end dates, and the payment reference ("Payment ..." from Razorpay). A row that is not active says why: cancelled, marked expired, not started yet, or ended.
 
 There is no Payments page. The only payment figures in the console are the Paid users and Revenue numbers on the Overview (section 12), and the payment reference on each subscription. To see payments in full, use the Razorpay dashboard.
+
+### Referrals
+
+Every student has a referral code, shown on their dashboard. A friend types it in the "Referral code" box when they register. A code that is not a student's code is refused on the register form.
+
+Open Referrals to see who joined with whose code. Each student who referred someone has a card with their name, code, email and mobile number, and under it the friends who joined.
+
+- "Has not bought a plan yet": the friend registered but has not paid. It does not count yet.
+- "Counts (3 of 10)": the friend has bought a plan. For each student, the first 10 friends to buy a plan count.
+- "Past the limit of 10": the friend bought a plan after 10 others had.
+
+The platform does not pay or reward anyone. You pay the cashback yourself, outside the platform. When you have paid it, press "Mark cashback paid" on that friend's line, so you know it is settled. "Undo cashback paid" removes the mark.
+
+If a friend's payment is refunded and marked refunded (section 8), that friend no longer counts.
 
 ## 8. Refunds
 
