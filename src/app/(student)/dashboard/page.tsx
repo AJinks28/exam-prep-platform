@@ -134,7 +134,7 @@ export default async function DashboardPage() {
 
       <section aria-labelledby="numbers" className="space-y-3">
         <h2 id="numbers" className="text-lg font-semibold">
-          Your numbers
+          Your achievements
         </h2>
         <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           {figures.map((figure) => (

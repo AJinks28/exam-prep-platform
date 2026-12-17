@@ -2,13 +2,12 @@ import { runAll } from "./helpers/cleanup";
 import { expect, test, type Page } from "@playwright/test";
 import {
   about,
-  blogSection,
   faq,
   finalCta,
+  guidesSection,
   hero,
   howItWorks,
   navLinks,
-  prepTips,
   pricingSection,
   subjectsSection,
   testimonials,
@@ -24,19 +23,21 @@ import { createWorld, deleteWorld, type World } from "./helpers/world";
 // src/content/home.ts, so the client replacing the placeholder text does not break the
 // spec, but removing a section does.
 // The tests run in order and share fixtures: run the whole file, not one test of it.
-// The blog section is there only when a post is published (DEC-78), so the list follows
-// the database: the homepage is checked in both states, whichever one the project is in.
-const sectionTitles = (hasPosts: boolean) => [
+// The guides section is there only when one of its posts is published (R2-03), so the
+// list follows the database: the homepage is checked in both states.
+const sectionTitles = (hasGuides: boolean) => [
   about.title,
-  ...(hasPosts ? [blogSection.title] : []),
-  prepTips.title,
-  subjectsSection.title,
   howItWorks.title,
+  subjectsSection.title,
   pricingSection.title,
   testimonials.title,
   faq.title,
+  ...(hasGuides ? [guidesSection.title] : []),
   finalCta.title,
 ];
+
+// The plans' buttons say "Get 3 months" and so on (R2-04).
+const PLAN_BUTTON = /^Get /;
 
 async function overflow(page: Page) {
   return page.evaluate(
@@ -97,7 +98,11 @@ test.describe("homepage: a visitor", () => {
     const { count, error } = await admin
       .from("blog_posts")
       .select("id", { count: "exact", head: true })
-      .eq("is_published", true);
+      .eq("is_published", true)
+      .in(
+        "slug",
+        guidesSection.items.map((item) => item.slug),
+      );
     if (error) throw new Error(`counting the posts: ${error.code}`);
     await expect(page.locator("main h2")).toHaveText(
       sectionTitles((count ?? 0) > 0),
@@ -107,12 +112,12 @@ test.describe("homepage: a visitor", () => {
       const id = link.href.replace("/#", "");
       await expect(page.locator(`#${id}`), link.href).toBeVisible();
     }
-    // The header (logo, nav, Log in, Register) and the footer (the eight legal links).
+    // The header (logo, nav, Log in, Start free) and the footer (the eight legal links).
     await expect(
       page.getByRole("banner").getByRole("link", { name: "Log in" }),
     ).toBeVisible();
     await expect(
-      page.getByRole("banner").getByRole("link", { name: "Register" }),
+      page.getByRole("banner").getByRole("link", { name: hero.primaryCta }),
     ).toBeVisible();
     await expect(
       page.getByRole("contentinfo").getByRole("navigation", { name: "Legal" }),
@@ -192,20 +197,20 @@ test.describe("homepage: a visitor", () => {
     await expect(page).toHaveURL(/#pricing$/);
   });
 
-  test("a visitor's buttons all lead to registration, and the header offers Log in and Register", async ({
+  test("a visitor's buttons all lead to registration, and the header offers Log in and Start free", async ({
     page,
   }) => {
     await page.goto("/");
     const cta = [
       page.getByRole("link", { name: hero.primaryCta }),
-      page.getByRole("link", { name: pricingSection.cta }),
+      page.getByRole("link", { name: PLAN_BUTTON }),
     ];
     for (const link of cta) {
       for (const each of await link.all()) {
         await expect(each).toHaveAttribute("href", "/register");
       }
     }
-    const choose = page.getByRole("link", { name: pricingSection.cta });
+    const choose = page.getByRole("link", { name: PLAN_BUTTON });
     expect(await choose.count()).toBeGreaterThan(0);
     for (const each of await choose.all()) {
       await expect(each).toHaveAttribute("href", "/register");
@@ -214,7 +219,7 @@ test.describe("homepage: a visitor", () => {
       page.getByRole("banner").getByRole("link", { name: "Log in" }),
     ).toHaveAttribute("href", "/login");
     await expect(
-      page.getByRole("banner").getByRole("link", { name: "Register" }),
+      page.getByRole("banner").getByRole("link", { name: hero.primaryCta }),
     ).toHaveAttribute("href", "/register");
   });
 
@@ -257,7 +262,8 @@ test.describe("homepage: a visitor", () => {
     page,
   }) => {
     await page.goto("/");
-    const cards = page.locator('#pricing [data-slot="card"]');
+    // The plans' cards (release 2), not the free card next to them.
+    const cards = page.locator("#pricing [data-plan-card]");
     const { data: plans } = await admin
       .from("plans")
       .select("name, description, price_paise, duration_days")
@@ -321,22 +327,22 @@ test.describe("homepage: signed in", () => {
     ]);
   });
 
-  // "Start Preparing" leads a student to the dashboard and the plans' buttons to the
+  // "Start free" leads a student to the dashboard and the plans' buttons to the
   // pricing page (DEC-86); an admin's all lead to the console.
   for (const [who, start, plans, headerLink] of [
     ["student", "/dashboard", "/subscribe", "Dashboard"],
     ["admin", "/admin", "/admin", "Admin"],
   ] as const) {
-    test(`${who === "admin" ? "an" : "a"} ${who}'s Start Preparing leads to ${start}, the plans' buttons to ${plans}, and the header shows ${headerLink}`, async () => {
+    test(`${who === "admin" ? "an" : "a"} ${who}'s Start free leads to ${start}, the plans' buttons to ${plans}, and the header shows ${headerLink}`, async () => {
       const page = who === "student" ? studentPage : adminPage;
       await page.goto("/");
       const starts = await page
         .getByRole("link", { name: hero.primaryCta })
         .all();
-      const buys = await page
-        .getByRole("link", { name: pricingSection.cta })
-        .all();
-      expect(starts.length).toBe(2);
+      const buys = await page.getByRole("link", { name: PLAN_BUTTON }).all();
+      // The headline, the free plan's card and the closing band (the header shows
+      // Dashboard or Admin instead).
+      expect(starts.length).toBe(3);
       expect(buys.length).toBeGreaterThan(0);
       for (const link of starts) {
         await expect(link).toHaveAttribute("href", start);
@@ -349,9 +355,9 @@ test.describe("homepage: signed in", () => {
         header.getByRole("link", { name: headerLink, exact: true }),
       ).toBeVisible();
       await expect(header.getByRole("link", { name: "Log in" })).toHaveCount(0);
-      await expect(header.getByRole("link", { name: "Register" })).toHaveCount(
-        0,
-      );
+      await expect(
+        header.getByRole("link", { name: hero.primaryCta }),
+      ).toHaveCount(0);
     });
   }
 });

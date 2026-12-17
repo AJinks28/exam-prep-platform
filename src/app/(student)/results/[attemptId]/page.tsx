@@ -25,10 +25,14 @@ export default async function ResultsPage(
   if (!parsedId.success) notFound();
 
   // A test whose time ran out in a closed browser is finished first, so it shows its
-  // result instead of sending the student back into a test that is over.
-  await finaliseExpiredAttempts(user.id);
-
+  // result instead of sending the student back into a test that is over. The plan is
+  // read at the same time (R2-01 C); it is used only further down.
   const supabase = await createClient();
+  const [, subscribedResult] = await Promise.all([
+    finaliseExpiredAttempts(user.id),
+    supabase.rpc("current_user_has_active_subscription"),
+  ]);
+
   const { data: attempt, error } = await supabase
     .from("attempts")
     .select(
@@ -48,9 +52,7 @@ export default async function ResultsPage(
   // The review (question text, the student's answers, the key and the explanations) needs
   // an active plan, like practice and bookmarks (DEC-61). The counts are the student's own
   // numbers and stay. Decided before anything of the review is read with the admin client.
-  const { data: subscribed, error: subscribedError } = await supabase.rpc(
-    "current_user_has_active_subscription",
-  );
+  const { data: subscribed, error: subscribedError } = subscribedResult;
   if (subscribedError) {
     throw new Error(`subscription lookup failed: ${subscribedError.code}`);
   }

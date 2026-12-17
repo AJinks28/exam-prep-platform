@@ -13,19 +13,22 @@ export default async function BookmarksPage() {
   const user = await requireUser();
   const supabase = await createClient();
 
-  const { data: subscribed, error: subscribedError } = await supabase.rpc(
-    "current_user_has_active_subscription",
-  );
+  // The plan and the count do not depend on each other: read together (R2-01 C).
+  // The count is of the student's own rows only, whether or not they can read the
+  // questions behind them. RLS lets an admin read everyone's, so the user is named.
+  const [subscribedResult, countResult] = await Promise.all([
+    supabase.rpc("current_user_has_active_subscription"),
+    supabase
+      .from("bookmarks")
+      .select("question_id", { count: "exact", head: true })
+      .eq("user_id", user.id),
+  ]);
+  const { data: subscribed, error: subscribedError } = subscribedResult;
   if (subscribedError) {
     throw new Error(`subscription lookup failed: ${subscribedError.code}`);
   }
 
-  // The student's own rows only, counted whether or not they can read the questions
-  // behind them. RLS lets an admin read everyone's, so the user is named here too.
-  const { count, error: countError } = await supabase
-    .from("bookmarks")
-    .select("question_id", { count: "exact", head: true })
-    .eq("user_id", user.id);
+  const { count, error: countError } = countResult;
   if (countError) throw new Error(`bookmarks count failed: ${countError.code}`);
   const total = count ?? 0;
 

@@ -51,6 +51,19 @@ export async function getLatestPosts(limit: number) {
   return { posts: (data ?? []).map(toCard), failed: Boolean(error) };
 }
 
+// The homepage's "Plan your preparation" cards: which of these slugs are published. A
+// failed query hides the section instead of breaking the page.
+export async function getPublishedSlugs(slugs: readonly string[]) {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("blog_posts")
+    .select("slug")
+    .eq("is_published", true)
+    .in("slug", [...slugs]);
+  if (error) console.error("[home:guides]", error.code ?? "unknown");
+  return new Set((data ?? []).map((row) => row.slug));
+}
+
 // /blog: a failure is an error page, not an empty list that looks like "no posts".
 export async function getPublishedPosts() {
   const supabase = await createClient();

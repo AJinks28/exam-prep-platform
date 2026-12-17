@@ -4568,6 +4568,128 @@ begin
     n := n + 2;
   end;
 
+  -- Migration 34 (release 2, D8): without a plan a student practises the whole of a
+  -- subject whose active chapters are all free; an inactive chapter does not count and
+  -- is never drawn. One paid active chapter makes the subject paid, also for a session
+  -- already open. A subject with no active chapter, and the previous-year subject, are
+  -- never free this way.
+  declare
+    fs_tag text := replace(gen_random_uuid()::text, '-', '');
+    fs_s uuid := gen_random_uuid();          -- every active chapter free
+    fs_c1 uuid := gen_random_uuid();
+    fs_c2 uuid := gen_random_uuid();
+    fs_c_off uuid := gen_random_uuid();      -- inactive and paid: does not count, not drawn
+    fs_empty uuid := gen_random_uuid();      -- a subject with no chapter
+    fs_u uuid := gen_random_uuid();          -- a student with no plan
+    fs_att uuid;
+    fs_q uuid;
+    fs_code text;
+    fs_rec record;
+    fs_opts jsonb := '[{"key":"A","text":"one"},{"key":"B","text":"two"}]'::jsonb;
+  begin
+    if has_function_privilege('authenticated', 'public.subject_is_free(uuid)', 'execute')
+       or has_function_privilege('anon', 'public.subject_is_free(uuid)', 'execute') then
+      raise exception 'FAIL: subject_is_free is executable by signed-in or anonymous users';
+    end if;
+    n := n + 1;
+
+    insert into public.subjects (id, name, slug) values
+      (fs_s, 'RLS free subject ' || fs_tag, 'rls-free-subject-' || fs_tag),
+      (fs_empty, 'RLS empty subject ' || fs_tag, 'rls-empty-subject-' || fs_tag);
+    insert into public.chapters (id, subject_id, name, is_free, is_active) values
+      (fs_c1, fs_s, 'RLS fs one ' || fs_tag, true, true),
+      (fs_c2, fs_s, 'RLS fs two ' || fs_tag, true, true),
+      (fs_c_off, fs_s, 'RLS fs off ' || fs_tag, false, false);
+    with made as (
+      insert into public.questions (subject_id, chapter_id, stem, options, difficulty, status)
+      select fs_s, x.chapter_id, 'RLS fs q ' || x.label || ' ' || fs_tag, fs_opts, 'easy', x.status::public.question_status
+      from (values (fs_c1, '1', 'published'), (fs_c1, 'd', 'draft'), (fs_c2, '2', 'published'), (fs_c_off, 'off', 'published'))
+        as x(chapter_id, label, status)
+      returning id
+    )
+    insert into public.question_solutions (question_id, correct_option, explanation) select id, 'A', 'because' from made;
+    insert into auth.users (id, email, raw_user_meta_data) values
+      (fs_u, 'rls-fs-' || fs_tag || '@example.test', jsonb_build_object('full_name', 'Free Subject Student', 'mobile', '+919400000062'));
+
+    perform set_config('request.jwt.claims', '{"role":"service_role"}', true);
+    set local role service_role;
+    if not public.subject_is_free(fs_s) or public.subject_is_free(fs_empty) or public.subject_is_free(null)
+       or exists (select 1 from public.subjects where is_previous_year and public.subject_is_free(id)) then
+      raise exception 'FAIL: subject_is_free is wrong for a free, an empty, a null or the previous-year subject';
+    end if;
+    n := n + 1;
+
+    -- The whole subject: its two published questions of active chapters, nothing else.
+    fs_att := public.start_practice_attempt(fs_u, 2500, fs_s, null);
+    if (select count(*) from public.attempt_questions where attempt_id = fs_att) <> 2
+       or exists (select 1 from public.attempt_questions aq join public.questions q on q.id = aq.question_id
+                  where aq.attempt_id = fs_att and q.chapter_id not in (fs_c1, fs_c2)) then
+      raise exception 'FAIL: whole free subject practice is not the two published questions of its active chapters';
+    end if;
+    select aq.question_id into fs_q from public.attempt_questions aq where aq.attempt_id = fs_att order by aq.position limit 1;
+    select * into fs_rec from public.record_practice_answer(fs_u, fs_att, fs_q, 'A');
+    if fs_rec.o_is_correct is not true or fs_rec.o_explanation <> 'because' then
+      raise exception 'FAIL: an answer in a whole free subject session was not judged: %', to_jsonb(fs_rec);
+    end if;
+    n := n + 2;
+    -- A subject with no chapter is not free.
+    fs_code := null;
+    begin
+      perform public.start_practice_attempt(fs_u, 10, fs_empty, null);
+    exception when others then get stacked diagnostics fs_code = returned_sqlstate;
+    end;
+    if fs_code is distinct from '42501' then
+      raise exception 'FAIL: practice of a subject with no chapter was not refused with 42501 (got %)', coalesce(fs_code, 'a session');
+    end if;
+    n := n + 1;
+    reset role;
+
+    -- One active chapter made paid: the open session's answers are refused, and the
+    -- subject cannot be started; one of its free chapters still can.
+    update public.chapters set is_free = false where id = fs_c2;
+    perform set_config('request.jwt.claims', '{"role":"service_role"}', true);
+    set local role service_role;
+    select aq.question_id into fs_q from public.attempt_questions aq where aq.attempt_id = fs_att order by aq.position desc limit 1;
+    fs_code := null;
+    begin
+      perform public.record_practice_answer(fs_u, fs_att, fs_q, 'A');
+    exception when others then get stacked diagnostics fs_code = returned_sqlstate;
+    end;
+    if fs_code is distinct from '42501' then
+      raise exception 'FAIL: an answer in a session of a subject that is no longer free was accepted (got %)', coalesce(fs_code, 'an answer');
+    end if;
+    fs_code := null;
+    begin
+      perform public.start_practice_attempt(fs_u, 2500, fs_s, null);
+    exception when others then get stacked diagnostics fs_code = returned_sqlstate;
+    end;
+    if fs_code is distinct from '42501' then
+      raise exception 'FAIL: a subject with a paid chapter was practised whole without a plan (got %)', coalesce(fs_code, 'a session');
+    end if;
+    fs_att := public.start_practice_attempt(fs_u, 2500, null, fs_c1);
+    if (select count(*) from public.attempt_questions where attempt_id = fs_att) <> 1 then
+      raise exception 'FAIL: a free chapter of a partly paid subject did not start with its one question';
+    end if;
+    n := n + 3;
+    reset role;
+
+    -- Free again, but the subject deactivated: not free.
+    update public.chapters set is_free = true where id = fs_c2;
+    update public.subjects set is_active = false where id = fs_s;
+    perform set_config('request.jwt.claims', '{"role":"service_role"}', true);
+    set local role service_role;
+    fs_code := null;
+    begin
+      perform public.start_practice_attempt(fs_u, 2500, fs_s, null);
+    exception when others then get stacked diagnostics fs_code = returned_sqlstate;
+    end;
+    reset role;
+    if fs_code is distinct from '42501' then
+      raise exception 'FAIL: a deactivated free subject was practised without a plan (got %)', coalesce(fs_code, 'a session');
+    end if;
+    n := n + 1;
+  end;
+
   raise exception 'PASS: % RLS checks passed (transaction rolled back, no data kept)', n;
 end;
 $$;
