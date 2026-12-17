@@ -2,6 +2,44 @@
 
 For the person who creates the production Supabase project and puts the app on the host. Written 2026-11-16 from the code and the security review (`docs/SECURITY_REVIEW.md`); **nothing in it has been run against a production project or the real host yet**: both are outside this repository's reach until they exist. Where a step depends on something not yet known it says so. Never run the RLS proof (`npm run test:rls`) or the browser suite (`npm run test:e2e`) against production: they create and delete real users and data.
 
+## Demo launch of 18 December 2026: the development project is production (DEC-89)
+
+**Superseded on 2026-12-17 (DEC-90):** the live site moved to a new project in Mumbai, `pharmquest-live` (ref `immkrpcfcjxsrqfogacz`, ap-south-1, the owner's account, free plan). `exam-prep-dev` is development again: the test suites may run against it, and its Site URL should go back to `http://localhost:3000`. The steps below are kept as the record of the first launch; the Mumbai move is in `docs/RELEASE_2_PLAN.md` (D1).
+
+**Decided 2026-12-17 by the owner and the client:** the site goes live for the demo on the existing development project (`exam-prep-dev`, ref `mlowdlsjgrxsmpazktyb`, the owner's account, free plan, region eu-west-1). No new project is made. Sections 0 and 1 below still describe the long-term setup; this section replaces them for now. What changes:
+
+- **No migrations and no content load to do.** Measured 2026-12-17: 32 migrations; 41 subjects, 823 chapters, 41,695 published questions (the bank and the 40 papers), 5 free chapters, 12 blog posts, the three real plans (₹349, ₹549, ₹749) and one inactive placeholder plan.
+- **The project is now live data.** From the moment the site is public: never run `npm run test:rls`, `npm run test:e2e`, `supabase/seed.sql` or `scripts/demo-accounts.mjs` against it without deciding to, because they create and delete users and rows. Development needs a second free project (step C1) before any of them runs again.
+- **What is in it that a live site should not keep:** five demo accounts (`demo.*@example.test`; the only admin is `demo.admin`), one other `@example.test` account, six test payments (five paid) and five subscriptions. The paid ones count as revenue on the admin overview. Kept for the demo; removed in step C2.
+- **Accepted for the demo:** eu-west-1 is far from India (every page load makes a few round trips of about 150 ms); no backups; the project pauses after a week idle.
+
+### A. The evening before (owner)
+
+1. **Supabase project is awake.** Open the dashboard; if it says paused, restore it and wait until it is healthy.
+2. **Link this folder** (a new laptop is not linked): `npx supabase login`, `npx supabase link --project-ref mlowdlsjgrxsmpazktyb`, then `npx supabase migration list --linked`: 32 local, 32 remote, the same.
+3. **Auth, URL Configuration:** Site URL = the address the demo runs on (`https://pharmquest.in`, or Hostinger's temporary address if the domain is not pointed in time; change it when the domain works). Redirect URLs: `https://pharmquest.in/**` (and the temporary address's `/**` if used). Keep `http://localhost:3000/**` only until development moves to its own project (C1). The email templates build links from the Site URL, so verification and reset emails then lead to the live site.
+4. **Auth settings to check** (`docs/SECURITY_REVIEW.md` section 7): Confirm email on; minimum password 8; Secure password change on; JWT signing keys asymmetric; OTP expiry 1 hour or less.
+5. **Email.** With the mailbox password: custom SMTP (`docs/ACCESS_AND_ACCOUNTS.md`, "Email"), then the two templates (section 15 of the approach doc), then send yourself a verification and a reset. **Without it, do not register live in the demo:** Supabase's built-in sender only mails the project team's own addresses, and its default links do not use the app's `/auth/confirm`. Present with the demo accounts instead.
+6. **Rate limits:** raise sign-in and sign-up, token refresh and verification (the demo is one room on one network: everyone counts as one address).
+7. **Demo accounts:** their passwords were printed on the old laptop. To get new ones: `node --env-file=.env.local scripts/demo-accounts.mjs create` (prints the project; check it is `mlowdlsjgrxsmpazktyb`), then the same with `--yes`. It resets the demo data and prints the passwords once.
+8. **Hostinger** (section 2 below): Node 22; build command `npm run build -- --webpack`; the three Supabase variables from Project Settings, API Keys (`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`, the last one server only); the three Razorpay variables **empty** (Buy is disabled, the payment routes answer 503). Deploy and open the temporary address.
+9. **Domain** (GoDaddy, `docs/ACCESS_AND_ACCOUNTS.md`, "GoDaddy DNS"): only the `@` A record and `www`, to Hostinger's address; never the nameservers, MX or SPF. Attach one of `pharmquest.in` and `www` in Hostinger and redirect the other; issue SSL; force HTTPS. If the records have not spread by the morning, present on the temporary address.
+10. **Smoke test** (section 3, without the payment and registration steps when there is no SMTP): the homepage and its headers; the eight footer pages; a demo student logs in, practises, takes a test, sees results and the dashboard; a free paper as a student without a plan; the admin console's pages; the second-device sign-out; the host's log has no `[security:no-client-address]`.
+
+### B. Demo morning
+
+1. Open the site and the Supabase dashboard an hour before: a stopped Hostinger app and a cold database both make the first page slow.
+2. Log the admin in on one browser and leave the student's browser logged out (`docs/DEMO.md`).
+3. Run no tests and no scripts against the project.
+
+### C. After the demo, before real students
+
+1. **A separate development project.** A second free Supabase project; apply the migrations to it; point `.env.local` and the link at it; load sample data with `supabase/seed.sql`. Only then run the test suites again. Remove `http://localhost:3000/**` from the live project's redirect URLs.
+2. **Clean the live project:** `scripts/demo-accounts.mjs remove --yes` (it does not know `demo.friend1` and `demo.friend2`: delete those in Authentication, Users), the other `@example.test` account, and the test payments and subscriptions (a migration-free SQL clean-up written for it, reviewed first). Register the real admin through the site and promote it (section 1, step 5) before the demo admin is removed.
+3. **Backups:** a `pg_dump` (or the dashboard's export) before launch and every week.
+4. The open items in `docs/kt/next-steps.html`: Razorpay (`docs/RAZORPAY_SETUP.md`), the three Hostinger checks, the whole browser suite and an independent review (on the new development project), CAPTCHA (OQ-28), and the `semver` advisory below.
+5. **`npm audit --omit=dev` on 2026-12-17:** one moderate advisory, `semver` 7.0.0 to 7.8.5 (ReDoS in range parsing, GHSA-rfgr-cjwv-66j6), inside `sharp`, which `next` uses for images. `sharp` parses only its own version ranges, not visitors' input, so it is not a demo blocker; update it in its own branch after the demo.
+
 ## 0. What has to exist first (the client's side)
 
 | Item | Why | Open question |

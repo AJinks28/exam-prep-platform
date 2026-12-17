@@ -3,7 +3,7 @@
 Two parts: what the client does to give Ajinkya access (send them part 1), and what Ajinkya sets up (part 2). Written 2026-12-16. Steps that name a menu in someone else's product are from general knowledge of those products, not checked against the client's own screens: the wording of a menu may differ slightly.
 
 Decisions already taken (the call of 2026-12-16):
-- **Database (Supabase):** in Ajinkya's own Supabase account, on the free plan, with no backups. The client needs to do nothing for it. See "The risk you have accepted" in part 2.
+- **Database (Supabase):** in Ajinkya's own Supabase account, on the free plan, with no backups. The client needs to do nothing for it. See "The risk you have accepted" in part 2. **Changed 2026-12-17 (DEC-89):** for the demo of 18 December the existing development project is the live one; no new project is made. Part 2's Supabase steps 1 to 3 are replaced by `docs/DEPLOYMENT.md`, "Demo launch of 18 December 2026".
 - **Email:** sent from the client's existing mailbox, `founder@pharmquest.in`, which is a GoDaddy mailbox (the domain's mail records point to GoDaddy's mail servers).
 - **Razorpay:** on hold. `docs/RAZORPAY_SETUP.md` is the guide for when the account details arrive.
 
