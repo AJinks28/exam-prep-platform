@@ -42,7 +42,7 @@ Order: R2-00, then R2-03 + R2-04 + R2-05 + R2-06 (one session, same page area), 
 
 ### R2-00. Housekeeping before code
 
-- [ ] Commit what is already live but uncommitted: `package.json` script `build:webpack` (Hostinger's build list only offers scripts), the About Us contact lines as links (`src/content/about-client.ts`), and the docs of DEC-89 and OQ-37. **Blocked on the owner:** on the new laptop `user.email` comes from global config, not `.git/config`, and the remote is HTTPS (CLAUDE.md: confirm before any commit).
+- [x] **Done (commits 5d84c3e to cd89513):** commit what is already live but uncommitted: `package.json` script `build:webpack` (Hostinger's build list only offers scripts), the About Us contact lines as links (`src/content/about-client.ts`), and the docs of DEC-89 and OQ-37. **Blocked on the owner:** on the new laptop `user.email` comes from global config, not `.git/config`, and the remote is HTTPS (CLAUDE.md: confirm before any commit).
 - [x] Development has its own project again (DEC-90): live moved to Mumbai, `exam-prep-dev` is development. Its content is the client's real bank (no `seed.sql` needed). Still to do by the owner: its Site URL back to `http://localhost:3000` and its redirect URLs to localhost only.
 
 ### R2-01. Speed (item 1)
@@ -62,7 +62,7 @@ Done when: each listed page's time is written here before and after, and a click
 Today (DEC-87): a chapter is free by `chapters.is_free`; the five newest papers are free; no ordinary chapter is. A student without a plan practises **one chapter at a time**; a whole subject is refused even if all its chapters are free.
 
 - [x] Pharmacology III (D2): its 7 chapters marked free on `pharmquest-live` (12 free chapters with the 5 papers).
-- [ ] Optional (ask the owner): let a student without a plan practise the whole subject when every active chapter of it is free. That changes `start_practice_attempt` (copy its current text from the latest migration that defines it, LLM_GUIDE Part 4), and needs RLS proof checks and a mutation check. Opus.
+- [x] **Done (D8, migration 34 `20261217140000_free_whole_subject.sql`, DEC-91):** `subject_is_free(uuid)` (active, not the previous-year subject, at least one active chapter, every active chapter free); `start_practice_attempt` and `record_practice_answer` accept a whole free subject; the practice page offers "All chapters" for it. Applied on `exam-prep-dev`, RLS proof 693 checks; `e2e/free-tier.spec.ts` has a test for it. **Live: not applied yet** (from `pq-live-ops`, with the owner's approval). Was: optional (ask the owner): let a student without a plan practise the whole subject when every active chapter of it is free. That changes `start_practice_attempt` (copy its current text from the latest migration that defines it, LLM_GUIDE Part 4), and needs RLS proof checks and a mutation check. Opus.
 - The homepage words in R2-03 say "Free chapters + 5 previous-year papers": correct with or without the option.
 
 ### R2-03. Homepage redesign, words and FAQ (items 2, 6, 7, 8)
@@ -91,24 +91,24 @@ Build the homepage as in the client's design, top to bottom. All words go in `sr
 12. **Final band:** "Solve your first GPAT questions today, free." and an amber "Start free".
 13. **Footer:** PharmQuest / GPAT exam prep; Contact: the email, "Instagram: @pharmquest_india" (links), About us, Contact us; Policies: Refunds and cancellation, Terms and conditions, Privacy, Cookies, Disclaimer, Copyright; the line "© 2026 PharmQuest. An independent platform, not affiliated with NBEMS, PCI or any government examination authority."
 
-Update `e2e/home.spec.ts` and `e2e/static-pages.spec.ts` for the new words (they run only after R2-00). Unit tests for any rule (the cheapest price, the per-month figure).
+**Done 2026-12-17** (all 13 points; the hero, try-question card, figures, GPAT section, how it works, FAQ, guides, final band, footer and header "Start free"; words in `src/content/home.ts`). Each plan card also keeps its length ("for 3 months") and its description from the console. About Us and Contact Us sit in the footer's Contact column, the six policies under "Legal". Update `e2e/home.spec.ts` and `e2e/static-pages.spec.ts` for the new words (they run only after R2-00). Unit tests for any rule (the cheapest price, the per-month figure).
 
 ### R2-04. Pricing (item 7)
 
-- [ ] Heading "Every paid plan unlocks everything", text "Just choose how long you need. One-time payment. No auto-renewal."
-- [ ] Cards: **Free ₹0** "Selected chapters and 5 previous-year papers", button "Start free" (outlined); each plan with its price and "About ₹X a month" (price ÷ months, rounded: ₹116, ₹92, ₹62 today, computed, not typed); the longest plan marked "Best value", dark card, amber button, with "46% less than four 3-month plans" (computed from the shortest plan; leave the sentence out if it does not compute). Buttons "Get 3 months" and so on, from the plan's length.
-- [ ] Under the cards: "**Every paid plan includes:** all 38,000+ MCQs, 39 years of previous papers, an explanation for every question, full mock tests and performance analysis."
-- [ ] **Carry the chosen plan** (Opus): a visitor's "Get 6 months" goes to register (or login) and, after verifying and signing in, lands on `/subscribe` with that plan picked. Use the existing safe redirect (`src/lib/auth/redirect.ts`); pass the plan's id only and check it against active plans on `/subscribe`; never an outside address. Payments stay off until Razorpay (the button shows the existing "not open yet" state).
-- [ ] The same cards on `/subscribe` if simple; else only the homepage (ask).
+- [x] Heading "Every paid plan unlocks everything", text "Just choose how long you need. One-time payment. No auto-renewal."
+- [x] Cards (`src/lib/marketing/pricing.ts`, unit tested): **Free ₹0** "Selected chapters and 5 previous-year papers", button "Start free" (outlined); each plan with its price and "About ₹X a month" (price ÷ months, rounded: ₹116, ₹92, ₹62 today, computed, not typed); the longest plan marked "Best value", dark card, amber button, with "46% less than four 3-month plans" (computed from the shortest plan; leave the sentence out if it does not compute). Buttons "Get 3 months" and so on, from the plan's length.
+- [x] Under the cards: "**Every paid plan includes:** all 38,000+ MCQs, 39 years of previous papers, an explanation for every question, full mock tests and performance analysis."
+- [ ] **Deferred (payments are off):** a plan's button goes to `/register` for a visitor and `/subscribe` for a student; the chosen plan is not carried. **Carry the chosen plan** (Opus): a visitor's "Get 6 months" goes to register (or login) and, after verifying and signing in, lands on `/subscribe` with that plan picked. Use the existing safe redirect (`src/lib/auth/redirect.ts`); pass the plan's id only and check it against active plans on `/subscribe`; never an outside address. Payments stay off until Razorpay (the button shows the existing "not open yet" state).
+- [ ] The same cards on `/subscribe` if simple; else only the homepage (ask). Not done: only the homepage.
 
 ### R2-05. Testimonials (item 3)
 
-- [ ] Five cards in `home.ts`: Neha Sharma, V Sai Kiran Reddy, Anshika Arora, Pulkit Jain, Pranavi Patil, each with a short GPAT-specific quote (drafted, approved by the client).
+- [x] Five cards in `home.ts`: Neha Sharma, V Sai Kiran Reddy, Anshika Arora, Pulkit Jain, Pranavi Patil, each with a short GPAT-specific quote (drafted, approved by the client).
 - [ ] **Decision D3 before it goes live:** reviews by people who did not write them, shown as real students on a public site, are fake reviews; Indian consumer rules (the Consumer Protection Act and its guidelines on online reviews) treat them as misleading. Recommended: build and show it on the branch; on the live site either label the section "Sample reviews" or switch it off (one flag in `home.ts`) until real students' words, with their consent, replace them.
 
 ### R2-06. Dashboard heading (item 4)
 
-- [ ] `src/app/(student)/dashboard/page.tsx` line ~137: "Your numbers" becomes the client's words (D4; proposed "Your achievements"). Check `e2e/` for the old text.
+- [x] `src/app/(student)/dashboard/page.tsx` line ~137: "Your numbers" becomes the client's words (D4; proposed "Your achievements"). Check `e2e/` for the old text.
 
 ### R2-07. The answer review is harder to copy (item 5)
 
@@ -118,6 +118,8 @@ Today: after a test or paper, `/results/<id>` shows every question with the corr
 2. **A faint watermark** with the student's email across the review. A shared screenshot names who shared it.
 3. **No selecting, copying, right-click or printing** on the review (CSS `user-select: none`, a `copy` handler, print styles that hide the questions). Cheap; it stops casual copying only, and screen readers still work.
 
+**Done (D5) 2026-12-17:** 1 and 3. `src/components/tests/review-list.tsx` shows ten a page with Previous, page buttons ("1–10", "11–20", ...) and Next, above and below the list (page buttons instead of the test screen's question list: simpler, the same effect); `src/lib/tests/review-pages.ts` (unit tested) does the paging. The list has `select-none`, and copy, cut, drag and the context menu are cancelled; printed, the page shows the score and "The review of the questions is not printed." No watermark. Still to add in R2-08: a browser test with more than ten questions (every current results test has ten or fewer).
+
 Not proposed: disabling the review, or a time limit on it (students need it to learn). Free papers' reviews are open to every registered student anyway.
 
 ### R2-08. Review, checks, deploy
@@ -125,7 +127,7 @@ Not proposed: disabling the review, or a time limit on it (students need it to l
 - [ ] A fresh Opus session reviews the branch (security, correctness, delivery: LLM_GUIDE §2.2), and every finding is checked and fixed.
 - [ ] `npm run typecheck`, `lint`, `format:check`, `test`, `build:webpack`, each alone, exit 0; `npm audit --omit=dev` (the `semver` advisory of DEPLOYMENT.md C5).
 - [ ] After R2-00: the browser suite once against the **development** project, on a quiet machine.
-- [ ] Docs: approach doc §1, §19, DEC entries (the next is DEC-90), OQ entries (the next is OQ-38), `docs/QA_CHECKLIST.md`, `docs/DEMO.md`.
+- [ ] Docs: approach doc §1, §19, DEC entries (the next is DEC-91; DEC-91 is D8's migration), OQ entries (the next is OQ-38), `docs/QA_CHECKLIST.md`, `docs/DEMO.md`.
 - [ ] Owner: pull request in the browser, merge, zip, upload, the smoke test of DEPLOYMENT.md §3.
 
 ## 3. Decisions (owner, 2026-12-17)
