@@ -69,13 +69,18 @@ test.describe("static pages: a visitor", () => {
     page,
   }) => {
     await page.goto("/");
-    const legal = page
-      .getByRole("contentinfo")
-      .getByRole("navigation", { name: "Legal" });
-    await expect(legal.getByRole("link")).toHaveCount(PAGES.length);
+    // Release 2: About Us and Contact Us sit in the footer's Contact column (next to the
+    // email and Instagram links), the six policies in its Legal column.
+    const footer = page.getByRole("contentinfo");
+    const legal = footer.getByRole("navigation", { name: "Legal" });
+    const contact = footer.getByRole("navigation", { name: "Contact" });
+    await expect(legal.getByRole("link")).toHaveCount(PAGES.length - 2);
     for (const entry of PAGES) {
       await page.goto("/");
-      await legal.getByRole("link", { name: entry.name, exact: true }).click();
+      const column = ["/about", "/contact"].includes(entry.path)
+        ? contact
+        : legal;
+      await column.getByRole("link", { name: entry.name, exact: true }).click();
       await expectStaticPage(page, entry, "visitor");
     }
   });

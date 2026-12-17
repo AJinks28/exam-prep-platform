@@ -52,7 +52,7 @@ export function SiteHeader({ user }: SiteHeaderProps) {
                 <Link href="/login">Log in</Link>
               </Button>
               <Button asChild size="sm">
-                <Link href="/register">Register</Link>
+                <Link href="/register">Start free</Link>
               </Button>
             </>
           )}

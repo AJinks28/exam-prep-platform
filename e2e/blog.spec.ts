@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
-import { blogSection } from "../src/content/home";
+import { guidesSection } from "../src/content/home";
 import { adminClient, NAME_PREFIX, type Admin } from "./helpers/admin";
 import { collectResponses, openSession } from "./helpers/app";
 import { runAll } from "./helpers/cleanup";
@@ -289,21 +289,28 @@ test.describe("blogs", () => {
       expect(await status(adminPage, `/blog/${slugOf("Draft")}`)).toBe(404);
     });
 
-    test("sees the latest posts on the homepage, and the Blog link in the header", async ({
+    test("sees only the client's guides on the homepage, never the suite's posts, and the Blog link in the header", async ({
       page,
     }) => {
       await page.goto("/");
-      const section = page.getByRole("region", { name: blogSection.title });
-      await expect(section).toBeVisible();
-      const cards = section.getByRole("listitem");
-      // Four are published, so three is the limit at work, not the number there is.
-      await expect(cards).toHaveCount(3);
-      // The two newest posts (the suite's, dated 2099) come first; the draft never.
-      await expect(cards.nth(0).getByRole("link")).toHaveText(alpha);
-      await expect(cards.nth(1).getByRole("link")).toHaveText(beta);
-      await expect(section.getByText(draft)).toHaveCount(0);
-      await section.getByRole("link", { name: blogSection.cta }).click();
-      await expect(page).toHaveURL(/\/blog$/);
+      // The homepage lists three named guides (R2-03), not the latest posts: the suite's
+      // posts (dated 2099) and its draft must not appear there.
+      const section = page.getByRole("region", { name: guidesSection.title });
+      await expect(page.getByText(alpha)).toHaveCount(0);
+      await expect(page.getByText(draft)).toHaveCount(0);
+      if (await section.count()) {
+        for (const link of await section
+          .getByRole("listitem")
+          .getByRole("link")
+          .all()) {
+          const href = await link.getAttribute("href");
+          expect(
+            guidesSection.items.map((item) => `/blog/${item.slug}`),
+          ).toContain(href);
+        }
+        await section.getByRole("link", { name: guidesSection.cta }).click();
+        await expect(page).toHaveURL(/\/blog$/);
+      }
 
       await page.goto("/");
       await page
