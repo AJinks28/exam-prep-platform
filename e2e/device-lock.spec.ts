@@ -26,6 +26,12 @@ test.describe("single-device lock", () => {
   let admin: Admin;
   const made: string[] = [];
 
+  // Practice starts only once a subject is chosen (DEC-84): any subject will do, the
+  // action is refused for the replaced device before it starts anything.
+  async function chooseSubject(page: Page) {
+    await page.getByLabel("Subject").selectOption({ index: 1 });
+  }
+
   async function makeUser(
     options?: Parameters<typeof createUser>[1],
   ): Promise<TestUser> {
@@ -148,6 +154,7 @@ test.describe("single-device lock", () => {
     const student = await makeUser();
     const a = await openSession(browser, student);
     await a.page.goto("/practice");
+    await chooseSubject(a.page);
     const start = a.page.getByRole("button", { name: /^Start/ });
     await expect(start).toBeVisible();
 
@@ -172,6 +179,7 @@ test.describe("single-device lock", () => {
     const student = await makeUser();
     const a = await openSession(browser, student);
     await a.page.goto("/practice");
+    await chooseSubject(a.page);
     const b = await openSession(browser, student);
     await a.page.getByRole("button", { name: /^Start/ }).click();
     await expect(a.page.getByText(NOTICE)).toBeVisible();
@@ -198,6 +206,7 @@ test.describe("single-device lock", () => {
     const student = await makeUser();
     const a = await openSession(browser, student);
     await a.page.goto("/practice");
+    await chooseSubject(a.page);
     await expect(a.page.getByRole("button", { name: /^Start/ })).toBeVisible();
 
     // The account goes while the browser still holds a valid token.

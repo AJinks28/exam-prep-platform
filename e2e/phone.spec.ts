@@ -226,8 +226,8 @@ test.describe("every page fits a phone", () => {
   test("student pages: dashboard, plans, practice, tests, bookmarks", async () => {
     await check(page, "(student)/dashboard", "/dashboard");
     await check(page, "(student)/subscribe", "/subscribe");
-    await check(page, "(student)/practice", "/practice");
-    await check(page, "(student)/tests", "/tests");
+    await check(page, "(student)/practice/(list)", "/practice");
+    await check(page, "(student)/tests/(list)", "/tests");
     await check(page, "(student)/papers", "/papers");
     await check(page, "(student)/bookmarks", "/bookmarks");
   });
@@ -298,7 +298,7 @@ test.describe("every page fits a phone", () => {
   });
 
   test("admin pages: the overview, subjects, questions, tests, people and reports", async () => {
-    await check(adminPage, "admin", "/admin");
+    await check(adminPage, "admin/(overview)", "/admin");
     await check(adminPage, "admin/subjects", "/admin/subjects");
     await check(
       adminPage,

@@ -106,6 +106,11 @@ test.describe("admin students and subscriptions", () => {
     for (let pageNumber = 1; pageNumber <= 400; pageNumber += 1) {
       const url = `${base}${base.includes("?") ? "&" : "?"}page=${pageNumber}`;
       await adminPage.goto(url);
+      // The list page has a loading screen (release 2, R2-01 B): React swaps the real
+      // page in a moment after the load event, so wait for that before looking.
+      await expect(
+        adminPage.getByRole("status", { name: "Loading" }),
+      ).toHaveCount(0);
       const hit = adminPage.getByText(text).first();
       if (await hit.isVisible().catch(() => false)) return hit;
       const next = adminPage.getByRole("link", { name: "Next", exact: true });
