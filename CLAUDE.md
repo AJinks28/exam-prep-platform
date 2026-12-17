@@ -3,7 +3,7 @@ Read docs/PROJECT_APPROACH.md first (§0 rules, §1 current status, §3 scope). 
 Then read docs/SESSION_HANDOFF.md: how the work is done here, the traps already hit, and the plan for the next tasks. Starting a session? Do its section 2 ("First ten minutes") before anything else.
 
 ## Non-negotiables
-- Git identity: this repo uses a repo-local identity and SSH key. Before any commit, run `git config --show-origin user.email` and confirm it comes from `.git/config`. Never edit global git config, the remote, or the identity.
+- Git identity: since 2026-12-17 the work is on the owner's own laptop, whose global git identity is the owner's (the repo-local identity and SSH key were needed only on the earlier office laptop). Before any commit, run `git config user.email` and confirm it is the owner's address used in the repo's history; if it is anyone else's, stop and ask. Never edit global git config, the remote, or the identity.
 - Do not push, force-push, merge to main, deploy, or run destructive commands (dropping data, `git reset --hard`, `rm -rf`) unless I explicitly ask in the current conversation.
 - Never use the GitHub CLI (`gh`) in this repo, and never log it in or switch its account (`gh auth ...`). The CLI on this machine is signed in to a different identity than this repo's, and that must never change. The owner opens, reviews and merges pull requests in the browser. If a task seems to need `gh`, stop and ask.
 - Never read, print, log, or commit secrets. `.env*` files are git-ignored. Server-only keys never go in client code or NEXT_PUBLIC_ variables.

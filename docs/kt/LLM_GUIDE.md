@@ -27,7 +27,7 @@ ask in this conversation; database changes only as new migration files; ask befo
 adding a library. Do not start any work until I answer your summary.
 ```
 
-What a good answer looks like: a table of checks (git identity from `.git/config`, Node 22 or newer, 32 migrations local and remote, typecheck, lint, format, 767 unit tests, build), a short state summary, and a question. If it starts editing files, stop it.
+What a good answer looks like: a table of checks (git identity is the owner's address, CLAUDE.md, Node 22 or newer, 32 migrations local and remote, typecheck, lint, format, 767 unit tests, build), a short state summary, and a question. If it starts editing files, stop it.
 
 If the migration list times out, the development database is paused: restore it from the Supabase dashboard (the AI cannot).
 
@@ -192,7 +192,7 @@ These are in `CLAUDE.md` too. Repeat them if a session drifts.
 | Run `npm run test:rls` or the browser suite against production | They create and delete real users and rows. |
 | Edit `src/content/legal-client.ts` by hand | It is generated from the client's documents; regenerate it. |
 | Add a library, a page, a table or an environment variable without asking | Scope is fixed by section 3 of the approach doc. |
-| Change the git identity, the remote, or global git config | The repository uses its own identity and SSH key. If they look wrong, stop and tell the owner. |
+| Change the git identity, the remote, or global git config | Commits use the owner's own identity (their laptop, since 2026-12-17). If the email is anyone else's, stop and tell the owner. |
 | Report something as verified when it was only read, or as done when checks did not run | The project's records are trusted because they say plainly what was not checked. Keep that. |
 
 ## Part 4. Traps already hit
