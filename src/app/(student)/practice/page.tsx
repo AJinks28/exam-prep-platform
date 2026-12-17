@@ -25,7 +25,8 @@ export default async function PracticePage() {
 
   if (!subscribed) {
     // Without a plan a student practises the chapters marked free (DEC-87), one chapter
-    // at a time. The database refuses anything wider.
+    // at a time, or the whole of a subject whose chapters are all free (migration 34).
+    // The database refuses anything wider.
     const freeChapters = await fetchAll((from, to) =>
       supabase
         .from("chapters")
@@ -47,6 +48,28 @@ export default async function PracticePage() {
         ]),
       ).values(),
     ].sort((a, b) => a.name.localeCompare(b.name));
+    // A free subject is one with no paid chapter. Students read active chapters only,
+    // which is what the database counts too.
+    const paidChapters =
+      freeSubjects.length > 0
+        ? await supabase
+            .from("chapters")
+            .select("subject_id")
+            .in(
+              "subject_id",
+              freeSubjects.map((subject) => subject.id),
+            )
+            .eq("is_free", false)
+        : { data: [], error: null };
+    if (paidChapters.error) {
+      throw new Error(`chapter lookup failed: ${paidChapters.error.code}`);
+    }
+    const partlyPaid = new Set(
+      (paidChapters.data ?? []).map((chapter) => chapter.subject_id),
+    );
+    const wholeSubjectIds = freeSubjects
+      .map((subject) => subject.id)
+      .filter((id) => !partlyPaid.has(id));
 
     return (
       <div className="max-w-xl space-y-6">
@@ -60,10 +83,14 @@ export default async function PracticePage() {
               <p className="text-muted-foreground text-sm">
                 These chapters are free. Choose one to practise all of its
                 questions, with the explanation for each.
+                {wholeSubjectIds.length > 0
+                  ? " Where a whole subject is free, you can also practise all of its chapters together."
+                  : ""}
               </p>
             </div>
             <StartPracticeForm
               requireChapter
+              wholeSubjectIds={wholeSubjectIds}
               subjects={freeSubjects}
               chapters={freeChapters.map((chapter) => ({
                 id: chapter.id,

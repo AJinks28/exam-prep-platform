@@ -239,6 +239,45 @@ test.describe("free chapters and free papers", () => {
     await expect(page.locator("main")).toContainText(world.marker);
   });
 
+  test("without a plan: a subject whose chapters are all free can be practised whole (release 2, D8)", async () => {
+    // Chapter B made free for this test: every chapter of the subject is then free.
+    const freed = await admin
+      .from("chapters")
+      .update({ is_free: true })
+      .eq("id", chapterB.id);
+    if (freed.error) throw new Error("marking chapter B free");
+    try {
+      await page.goto("/practice");
+      const free = page.locator('section[aria-labelledby="free-practice"]');
+      await free.getByLabel("Subject").selectOption(world.subjectId);
+      const chapter = free.getByLabel("Chapter");
+      await expect(
+        chapter.locator("option", { hasText: "All chapters" }),
+      ).toHaveCount(1);
+      const start = free.getByRole("button", { name: "Start practice" });
+      // "All chapters" is the empty choice, so the button is ready at once.
+      await expect(start).toBeEnabled();
+      await start.click();
+      await expect(page).toHaveURL(/\/practice\/[0-9a-f-]{36}$/);
+
+      // The session is every question of both chapters, and an answer is judged.
+      const attempt = await latestAttempt(admin, student.id);
+      if (!attempt) throw new Error("the whole subject session was not stored");
+      const rows = await attemptRows(admin, attempt.id);
+      expect(rows).toHaveLength(world.questions.length + 2);
+      await page.getByRole("radio").first().check();
+      await page.getByRole("button", { name: "Check", exact: true }).click();
+      // Both chapters' explanations start with the world's marker.
+      await expect(page.locator("main")).toContainText(world.marker);
+    } finally {
+      const paidAgain = await admin
+        .from("chapters")
+        .update({ is_free: false })
+        .eq("id", chapterB.id);
+      if (paidAgain.error) throw new Error("marking chapter B paid again");
+    }
+  });
+
   test("without a plan: the free paper is listed, taken and reviewed; the paid paper is not listed and cannot be started", async () => {
     await page.goto("/papers");
     const free = page.locator('section[aria-labelledby="free-papers"]');

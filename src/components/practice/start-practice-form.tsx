@@ -12,8 +12,11 @@ type Props = {
   subjects: readonly { id: string; name: string }[];
   chapters: readonly { id: string; subjectId: string; name: string }[];
   // Free practice (DEC-87): a student without a plan practises one free chapter, so a
-  // chapter must be chosen and "All chapters" is not offered.
+  // chapter must be chosen and "All chapters" is not offered...
   requireChapter?: boolean;
+  // ...except for a subject whose chapters are all free (migration 34, release 2 D8),
+  // which can be practised whole.
+  wholeSubjectIds?: readonly string[];
 };
 
 // A subject, a chapter of it or all its chapters, and a difficulty (section 11.2,
@@ -23,12 +26,15 @@ export function StartPracticeForm({
   subjects,
   chapters,
   requireChapter = false,
+  wholeSubjectIds = [],
 }: Props) {
   const [subjectId, setSubjectId] = useState("");
   const [chapterId, setChapterId] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   const chaptersOfSubject = chapters.filter((c) => c.subjectId === subjectId);
+  const chapterRequired =
+    requireChapter && !wholeSubjectIds.includes(subjectId);
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -82,7 +88,7 @@ export function StartPracticeForm({
           <option value="">
             {subjectId === ""
               ? "Choose a subject first"
-              : requireChapter
+              : chapterRequired
                 ? "Choose a chapter"
                 : "All chapters"}
           </option>
@@ -118,7 +124,7 @@ export function StartPracticeForm({
       <Button
         type="submit"
         disabled={
-          pending || subjectId === "" || (requireChapter && chapterId === "")
+          pending || subjectId === "" || (chapterRequired && chapterId === "")
         }
         className="max-md:h-11"
       >

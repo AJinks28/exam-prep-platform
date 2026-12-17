@@ -1102,6 +1102,7 @@ export type Database = {
         Returns: string;
       };
       student_dashboard_stats: { Args: { p_user_id: string }; Returns: Json };
+      subject_is_free: { Args: { p_subject_id: string }; Returns: boolean };
       submit_test_attempt: {
         Args: { p_answers?: Json; p_attempt_id: string; p_user_id: string };
         Returns: {
