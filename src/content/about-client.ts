@@ -7,6 +7,7 @@
 // These are the client's statements, not ours: DEC-86 lists the ones that do not match
 // the platform today.
 
+import { clientContact } from "@/content/contact-client";
 import type { LegalBlock } from "@/content/legal";
 
 export const clientAbout: { intro: string; blocks: LegalBlock[] } = {
@@ -92,9 +93,18 @@ export const clientAbout: { intro: string; blocks: LegalBlock[] } = {
     },
     {
       heading: "Contact us",
-      content: [
-        { p: "Email: founder@pharmquest.in" },
-        { p: "Instagram: @pharmquest_india" },
+      // The PDF's two lines, as links (the owner's smoke test, 2026-12-17).
+      details: [
+        {
+          label: "Email",
+          value: clientContact.email,
+          href: `mailto:${clientContact.email}`,
+        },
+        {
+          label: "Instagram",
+          value: clientContact.instagram.handle,
+          href: clientContact.instagram.href,
+        },
       ],
     },
     {
