@@ -21,37 +21,44 @@ export default async function TestDetailsPage(
   if (!parsedId.success) notFound();
 
   const supabase = await createClient();
-  // Students read published tests only (RLS), so an unpublished test is not found.
-  const { data: test, error } = await supabase
-    .from("tests")
-    .select(
-      "id, title, description, test_type, duration_minutes, question_count, difficulty, subjects(name, is_previous_year), chapters(name, is_free)",
-    )
-    .eq("id", parsedId.data)
-    // RLS hides unpublished tests from students, not from an admin.
-    .eq("is_published", true)
-    // A student's own test is made and started in one step and taken once (DEC-82):
-    // it has no page to start it from again.
-    .is("owner_id", null)
-    .maybeSingle();
+  // The three reads do not depend on each other, so they run together (release 2,
+  // R2-01 C). Students read published tests only (RLS), so an unpublished test is not
+  // found.
+  const [testResult, subscribedResult, runningResult] = await Promise.all([
+    supabase
+      .from("tests")
+      .select(
+        "id, title, description, test_type, duration_minutes, question_count, difficulty, subjects(name, is_previous_year), chapters(name, is_free)",
+      )
+      .eq("id", parsedId.data)
+      // RLS hides unpublished tests from students, not from an admin.
+      .eq("is_published", true)
+      // A student's own test is made and started in one step and taken once (DEC-82):
+      // it has no page to start it from again.
+      .is("owner_id", null)
+      .maybeSingle(),
+    supabase.rpc("current_user_has_active_subscription"),
+    // A test left open past its time is closed first, so it does not count as running.
+    finaliseExpiredAttempts(user.id).then(() =>
+      supabase
+        .from("attempts")
+        .select("id, tests(title)")
+        .eq("user_id", user.id)
+        .eq("mode", "test")
+        .eq("status", "in_progress")
+        .maybeSingle(),
+    ),
+  ]);
+  const { data: test, error } = testResult;
   if (error) throw new Error(`test lookup failed: ${error.code}`);
   if (!test) notFound();
 
-  const { data: subscribed, error: subscribedError } = await supabase.rpc(
-    "current_user_has_active_subscription",
-  );
+  const { data: subscribed, error: subscribedError } = subscribedResult;
   if (subscribedError) {
     throw new Error(`subscription lookup failed: ${subscribedError.code}`);
   }
 
-  await finaliseExpiredAttempts(user.id);
-  const { data: running, error: runningError } = await supabase
-    .from("attempts")
-    .select("id, tests(title)")
-    .eq("user_id", user.id)
-    .eq("mode", "test")
-    .eq("status", "in_progress")
-    .maybeSingle();
+  const { data: running, error: runningError } = runningResult;
   if (runningError) {
     throw new Error(`attempt lookup failed: ${runningError.code}`);
   }
