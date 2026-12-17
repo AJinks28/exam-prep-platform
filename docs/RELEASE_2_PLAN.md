@@ -126,7 +126,7 @@ Not proposed: disabling the review, or a time limit on it (students need it to l
 
 - [ ] A fresh Opus session reviews the branch (security, correctness, delivery: LLM_GUIDE §2.2), and every finding is checked and fixed.
 - [ ] `npm run typecheck`, `lint`, `format:check`, `test`, `build:webpack`, each alone, exit 0; `npm audit --omit=dev` (the `semver` advisory of DEPLOYMENT.md C5).
-- [ ] After R2-00: the browser suite once against the **development** project, on a quiet machine.
+- [x] After R2-00: the browser suite once against the **development** project, on a quiet machine. **Done 2026-12-17 on the final code (59718c8):** the 14 files that had failures in the first full run 159 of 159 (the area-wide loading screens answered 200 for an unknown id, fixed by loading screens only on pages that cannot be not found; the device lock tests never chose a subject, needed since DEC-84; the rest were network drops on a phone hotspot), the other 13 files 105 passed, 21 skipped as in every run. Lint, typecheck, format, 780 unit tests, `build:webpack` pass; `npm audit --omit=dev` only the known `semver` advisory.
 - [ ] Docs: approach doc §1, §19, DEC entries (the next is DEC-91; DEC-91 is D8's migration), OQ entries (the next is OQ-38), `docs/QA_CHECKLIST.md`, `docs/DEMO.md`.
 - [ ] Owner: pull request in the browser, merge, zip, upload, the smoke test of DEPLOYMENT.md §3.
 
