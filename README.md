@@ -1,6 +1,8 @@
-# Exam Preparation Platform
+# PharmQuest: GPAT exam preparation platform
 
-Subscription-based MCQ practice and mock-test platform with a student app and an admin console.
+**Live site: <https://www.pharmquest.in>**
+
+Subscription-based MCQ practice, previous year papers and mock tests for GPAT, with a student app and an admin console.
 
 Stack: Next.js 16 (App Router), React, TypeScript, Tailwind CSS, shadcn/ui, Supabase (Postgres, Auth, Storage), Razorpay.
 
@@ -81,6 +83,7 @@ Supabase's built-in email sender only delivers to members of your Supabase proje
 | -------------------------------------- | -------------------------------------------------------------------- |
 | `npm run dev`                          | Development server on port 3000                                      |
 | `npm run build` / `npm start`          | Production build and server                                          |
+| `npm run build:webpack`                | The production build the live host (Hostinger) runs                  |
 | `npm run lint`                         | ESLint                                                               |
 | `npm run typecheck`                    | Generates Next route types, then runs the TypeScript compiler        |
 | `npm test`                             | Unit tests (Vitest), pure logic only                                 |
@@ -98,7 +101,7 @@ A task is done when lint, typecheck, build and tests all pass.
 - **First time:** `npx playwright install chromium`.
 - **Payment tests:** `e2e/payments.spec.ts` needs `NEXT_PUBLIC_RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET` set in the environment the app runs in (made-up values are enough: Checkout is replaced by a stand-in and orders are made in the database). One test asks the app to create a real order at Razorpay and is skipped, visibly, unless the key is a real `rzp_test_` key. `e2e/webhook.spec.ts` also needs `RAZORPAY_WEBHOOK_SECRET` (any value: the suite signs its deliveries with it). The suite refuses `rzp_live_` keys.
 - **What it makes:** users `e2e-...@example.test`, and subjects, questions, tests and plans named `E2E ...`, all deleted when it ends. If a run is killed, the next run sweeps what was left behind (only those names).
-- **How it runs:** it builds the app and starts it, then runs one test at a time. If a server is already on port 3000 it is used as it is: make sure that server points at the same Supabase project as `.env.local`, or the app and the test helpers will talk to different databases. A full run takes about 25 minutes (250 tests in 22 files; 228 without the webhook spec and the one header test with "webhook" in its title). Run it no more than once every few minutes: Supabase limits sign-ins per IP address (about 30 per 5 minutes), and a run makes a few dozen sign-in attempts (the number grows with the specs).
+- **How it runs:** it builds the app and starts it, then runs one test at a time. If a server is already on port 3000 it is used as it is: make sure that server points at the same Supabase project as `.env.local`, or the app and the test helpers will talk to different databases. A full run takes about 40 minutes on a steady connection (271 tests in 27 files; 21 are skipped when the Razorpay variables are not set). Run it no more than once every few minutes: Supabase limits sign-ins per IP address (about 30 per 5 minutes), and a run makes a few dozen sign-in attempts (the number grows with the specs).
 - **The clocks:** the "time runs out" tests move a deadline to a few seconds from now, so the computer's clock must be within a few seconds of the database's (any computer that syncs its time is).
 - **One spec:** `npx playwright test e2e/auth.spec.ts`. After a failure, `npx playwright show-trace test-results/<test>/trace.zip` shows what happened.
 - Credentials are generated per run and held in memory; none is committed. A trace of a failed test (`test-results/`, git-ignored) records what was typed, including that run's throwaway password, and is deleted with the folder.
@@ -123,15 +126,17 @@ A task is done when lint, typecheck, build and tests all pass.
 ```
 docs/                project reference (source of truth)
 supabase/            migrations, seed data, RLS test script
-src/app/             routes: (marketing), (auth), (student), admin, auth (api routes come with payments)
-src/components/      ui (shadcn), admin, auth, marketing, practice
-src/content/         homepage copy (placeholder, easy to replace)
+src/app/             routes: (marketing), (auth), (student), admin, auth, api (payments, webhooks)
+src/components/      ui (shadcn), admin, auth, blog, dashboard, marketing, practice, subscribe, tests
+src/content/         homepage, About Us, contact and policy text
 src/lib/             env, supabase clients, auth, validation, formatting, admin helpers,
                      import (bulk upload parsing), practice rules
 src/proxy.ts         session refresh and route guards (Next.js 16 proxy)
 ```
 
 ## Deployment note
+
+The live site, <https://www.pharmquest.in>, runs on Hostinger's managed Node.js hosting, with its own Supabase project in Mumbai, separate from the development one. A merge to `main` does not deploy: each release is uploaded as a zip made with `git archive` and built there with `npm run build:webpack`. Online payments are not switched on yet.
 
 **The step-by-step runbook for the production Supabase project and the host is `docs/DEPLOYMENT.md`; what the security review found and what to set in the production project is `docs/SECURITY_REVIEW.md`.**
 
